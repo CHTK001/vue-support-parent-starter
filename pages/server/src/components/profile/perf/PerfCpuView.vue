@@ -10,7 +10,7 @@ import { computed, ref } from "vue";
 import PerfChart from "./PerfChart.vue";
 import PerfHead from "./PerfHead.vue";
 import type { ChartSeries, DevicePage } from "./types";
-import type { PerfHist, PerfInfo, PerfSensorRow } from "./usePerfFeed";
+import type { PerfCpuDetail, PerfHist, PerfInfo, PerfSensorRow, PerfSnapshot } from "./usePerfFeed";
 import {
   MISSING,
   baseMhzOf,
@@ -30,24 +30,36 @@ const props = withDefaults(defineProps<{
   hist: PerfHist;
   spanSec: number;
   sensors?: PerfSensorRow[];
-}>(), { sensors: () => [] });
+  /** perf 性能扩展快照（CPU 规格 / 内核时间 / 每核内核时间） */
+  snap?: PerfSnapshot | null;
+}>(), { sensors: () => [], snap: null });
 
 const page = ref<DevicePage>("overview");
 /** 多核视图（按逻辑处理器铺小图）/ 整体视图（单条总利用率曲线）—— 对应图 3 的右键菜单 */
 const cpuMode = ref<"logical" | "overall">("logical");
 const menu = ref<{ x: number; y: number } | null>(null);
+/** 图 3 右键菜单「显示内核时间」：开启后整体 / 每核曲线叠加内核时间虚线 */
+const showKernel = ref(false);
+
+/** perf 快照的处理器详情（通道不支持时为 null） */
+const cpu = computed<PerfCpuDetail | null>(() => props.snap?.cpu ?? null);
 
 const spanText = computed(() => fmtSpan(props.spanSec));
 const cpuName = computed(() => String(props.info.cpuName ?? "").trim());
 const freqText = computed(() => (fin(props.info.cpuFreqMhz) && props.info.cpuFreqMhz > 0 ? fmtGhz(props.info.cpuFreqMhz) : ""));
 
-/** 每核占用（0-100）；通道不给时为空数组 */
+/** 每核占用（0-100）：perf 快照的 coreUsage 优先，其次画像的 cpuCoreUsage；都没有时为空数组 */
 const coreValues = computed<number[]>(() => {
-  const list = props.info.cpuCoreUsage;
+  const fromSnap = cpu.value?.coreUsage;
+  const list = Array.isArray(fromSnap) && fromSnap.length ? fromSnap : props.info.cpuCoreUsage;
   if (!Array.isArray(list) || !list.length) return [];
   return list.map(v => clamp(Number(v) || 0));
 });
-const coreCount = computed(() => Math.max(coreValues.value.length, fin(props.info.cpuCores) ? props.info.cpuCores : 0));
+/** 内核时间是否有可用采样（决定菜单项是否可点、是否画出虚线） */
+const hasKernel = computed(() => {
+  if (fin(cpu.value?.kernelPercent)) return true;
+  return props.hist.kernel.some(s => s.v != null);
+});
 /** 没有每核读数时退回整体视图 */
 const effectiveMode = computed<"logical" | "overall">(() => (coreValues.value.length ? cpuMode.value : "overall"));
 
@@ -59,19 +71,38 @@ function agoOf(idx: number): string {
 }
 
 function overallSeries(): ChartSeries[] {
-  return [{ values: props.hist.cpu.map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+  const list: ChartSeries[] = [{ values: props.hist.cpu.map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+  if (showKernel.value && hasKernel.value) {
+    list.push({ values: props.hist.kernel.map(s => s.v), color: "var(--argus-danger)", dashed: true });
+  }
+  return list;
 }
 function coreSeries(idx: number): ChartSeries[] {
-  return [{ values: (props.hist.core[idx] ?? []).map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+  const list: ChartSeries[] = [{ values: (props.hist.core[idx] ?? []).map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+  const k = props.hist.coreKernel[idx] ?? [];
+  if (showKernel.value && k.some(s => s.v != null)) {
+    list.push({ values: k.map(s => s.v), color: "var(--argus-danger)", dashed: true });
+  }
+  return list;
 }
 function overallTip(idx: number): string[] {
   const v = props.hist.cpu[idx]?.v;
-  return [agoOf(idx), `— 总利用率 ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+  const lines = [agoOf(idx), `— 总利用率 ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+  if (showKernel.value && hasKernel.value) {
+    const k = props.hist.kernel[idx]?.v;
+    lines.push(`-- 内核时间 ${fin(k) ? `${Math.round(clamp(k))}%` : MISSING}`);
+  }
+  return lines;
 }
 function coreTip(idx: number): (i: number) => string[] {
   return (i: number) => {
     const v = props.hist.core[i]?.[idx]?.v;
-    return [agoOf(idx), `— 核心 ${idx}  ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+    const lines = [agoOf(idx), `— 核心 ${i}  ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+    if (showKernel.value) {
+      const k = props.hist.coreKernel[i]?.[idx]?.v;
+      if (fin(k)) lines.push(`-- 内核时间 ${Math.round(clamp(k))}%`);
+    }
+    return lines;
   };
 }
 
@@ -106,32 +137,44 @@ const stats = computed<Stat[]>(() => {
   ];
 });
 
-/** 概览规格（右侧两列：标签列 + 数值列，对齐 Argus `info_list`） */
+/** 缓存容量（KB）→ "160 KB" / "1.0 MB"（对齐任务管理器口径） */
+function fmtCacheKb(kb: unknown): string {
+  if (!fin(kb) || kb <= 0) return MISSING;
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
+}
+
+/** 概览规格（右侧两列：标签列 + 数值列，对齐 Argus `info_list`）；优先取 perf 快照的处理器规格 */
 const specs = computed(() => {
   const i = props.info;
-  const base = baseMhzOf(i.cpuName);
+  const c = cpu.value;
+  const base = fin(c?.baseMhz) && c.baseMhz > 0 ? c.baseMhz : baseMhzOf(i.cpuName);
   return [
     { label: "基准速度", value: base ? fmtGhz(base) : MISSING },
-    { label: "插槽", value: MISSING },
-    { label: "内核", value: MISSING },
-    { label: "逻辑处理器", value: fin(i.cpuCores) && i.cpuCores > 0 ? String(i.cpuCores) : MISSING },
-    { label: "虚拟化", value: MISSING },
-    { label: "L1 缓存", value: MISSING },
-    { label: "L2 缓存", value: MISSING },
-    { label: "L3 缓存", value: MISSING },
-    { label: "温度上限", value: MISSING },
+    { label: "插槽", value: fin(c?.sockets) ? String(c.sockets) : MISSING },
+    { label: "内核", value: fin(c?.physicalCores) ? String(c.physicalCores) : MISSING },
+    { label: "逻辑处理器", value: fin(c?.logicalCores) ? String(c.logicalCores) : (fin(i.cpuCores) && i.cpuCores > 0 ? String(i.cpuCores) : MISSING) },
+    { label: "虚拟化", value: typeof c?.virtualization === "boolean" ? (c.virtualization ? "已启用" : "未启用") : MISSING },
+    { label: "L1 缓存", value: fmtCacheKb(c?.l1Kb) },
+    { label: "L2 缓存", value: fmtCacheKb(c?.l2Kb) },
+    { label: "L3 缓存", value: fmtCacheKb(c?.l3Kb) },
+    { label: "温度上限", value: fin(c?.temperatureLimitC) ? `${Math.round(c.temperatureLimitC)} °C` : MISSING },
   ];
 });
 
 /* ---- 详情页 ---- */
 
-const processRows = computed(() => [
-  { label: "厂商", value: cpuVendorOf(props.info.cpuName) },
-  { label: "家族 / 型号 / 步进", value: MISSING },
-  { label: "微码版本", value: MISSING },
-  { label: "温度来源", value: fin(props.info.cpuTempC) ? "ACPI 热区（WMI）" : "未检测到" },
-  { label: "内核传感器", value: MISSING },
-]);
+const processRows = computed(() => {
+  const c = cpu.value;
+  const vendor = String(c?.vendor ?? "").trim() || cpuVendorOf(props.info.cpuName);
+  const fms = [c?.family, c?.model, c?.stepping].every(v => String(v ?? "").trim()) ? `${c!.family} / ${c!.model} / ${c!.stepping}` : MISSING;
+  return [
+    { label: "厂商", value: vendor.toUpperCase() === "GENUINEINTEL" ? "GenuineIntel（Intel）" : vendor },
+    { label: "家族 / 型号 / 步进", value: fms },
+    { label: "微码版本", value: String(c?.microcode ?? "").trim() || MISSING },
+    { label: "温度来源", value: fin(props.info.cpuTempC) ? "ACPI 热区（WMI）" : "未检测到" },
+    { label: "内核传感器", value: MISSING },
+  ];
+});
 
 const tempSeries = computed<ChartSeries[]>(() => [{ values: props.hist.temp.map(s => s.v), color: "var(--argus-cpu)", fill: true }]);
 const tempLatest = computed(() => (fin(props.info.cpuTempC) ? `${Math.round(props.info.cpuTempC)} °C` : MISSING));
@@ -147,29 +190,34 @@ function tempTip(idx: number): string[] {
   return [agoOf(idx), `— 温度 ${fin(v) ? `${Math.round(v)} °C` : MISSING}`];
 }
 
-/** 内部传感器分组（图 2）：采集通道未提供时数值统一「—」 */
-const sensorGroups = computed(() => [
-  { title: "功耗与限制", rows: [
-    { label: "长时功耗上限 (PL1)", value: MISSING },
-    { label: "短时功耗上限 (PL2)", value: MISSING },
-    { label: "PL1 时间窗口", value: MISSING },
-    { label: "PL2 时间窗口", value: MISSING },
-    { label: "标称热设计功耗", value: MISSING },
-  ] },
-  { title: "电压与电流", rows: [{ label: "核心 VID", value: MISSING }] },
-  { title: "频率", rows: [
-    { label: "Ring 频率", value: MISSING },
-    { label: "Ring 最低频率限制", value: MISSING },
-    { label: "Ring 最高频率限制", value: MISSING },
-    { label: "平均核心频率", value: MISSING },
-    { label: "基准时钟", value: MISSING },
-  ] },
-  { title: "温度", rows: [
-    { label: "温度上限", value: MISSING },
-    { label: "Ring 倍频", value: MISSING },
-    { label: "平均有效频率", value: MISSING },
-  ] },
-]);
+/** 内部传感器分组（图 2）：PL1/PL2/VID/Ring 频率需 MSR 级采集保持「—」；基准时钟 / 温度上限取真实来源 */
+const sensorGroups = computed(() => {
+  const c = cpu.value;
+  const base = fin(c?.baseMhz) && c.baseMhz > 0 ? c.baseMhz : baseMhzOf(props.info.cpuName);
+  const limit = fin(c?.temperatureLimitC) ? `${Math.round(c.temperatureLimitC)} °C` : MISSING;
+  return [
+    { title: "功耗与限制", rows: [
+      { label: "长时功耗上限 (PL1)", value: MISSING },
+      { label: "短时功耗上限 (PL2)", value: MISSING },
+      { label: "PL1 时间窗口", value: MISSING },
+      { label: "PL2 时间窗口", value: MISSING },
+      { label: "标称热设计功耗", value: MISSING },
+    ] },
+    { title: "电压与电流", rows: [{ label: "核心 VID", value: MISSING }] },
+    { title: "频率", rows: [
+      { label: "Ring 频率", value: MISSING },
+      { label: "Ring 最低频率限制", value: MISSING },
+      { label: "Ring 最高频率限制", value: MISSING },
+      { label: "平均核心频率", value: MISSING },
+      { label: "基准时钟", value: base ? fmtGhz(base) : MISSING },
+    ] },
+    { title: "温度", rows: [
+      { label: "温度上限", value: limit },
+      { label: "Ring 倍频", value: MISSING },
+      { label: "平均有效频率", value: MISSING },
+    ] },
+  ];
+});
 
 /** ACPI / 系统传感器（后端 sensors 分区真实返回的行） */
 const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.kind ?? "").toLowerCase().includes("temp")));
@@ -200,6 +248,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
           </div>
           <PerfChart
             :series="coreSeries(idx)"
+            :times="hist.times"
             :max="100"
             :height="62"
             :tooltip="coreTip(idx)"
@@ -218,6 +267,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
           <span class="pv-frame__ymax">100%</span>
           <PerfChart
             :series="overallSeries()"
+            :times="hist.times"
             :max="100"
             :height="186"
             :tooltip="overallTip"
@@ -228,6 +278,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
           <span>{{ spanText }}</span>
           <span class="pv-frame__legend">
             <span><i :style="{ color: 'var(--argus-cpu)' }"></i>总利用率</span>
+            <span v-if="showKernel && hasKernel"><i class="is-dashed" :style="{ color: 'var(--argus-danger)' }"></i>内核时间</span>
           </span>
         </div>
       </div>
@@ -259,7 +310,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
             <dd :class="{ 'is-muted': r.value === MISSING }">{{ r.value }}</dd>
           </template>
         </dl>
-        <p class="pv-note">指令集、家族 / 型号 / 步进与微码版本需 CPUID 级采集，当前通道未提供。</p>
+        <p class="pv-note">家族 / 型号 / 步进与微码版本来自 Win32_Processor 与注册表；指令集需 CPUID 级采集，当前通道未提供。</p>
       </div>
 
       <div class="pv-card">
@@ -275,7 +326,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
             </div>
             <div class="pv-plot">
               <span class="pv-frame__ymax">100 °C</span>
-              <PerfChart :series="tempSeries" :max="100" :height="120" :tooltip="tempTip" aria-label="CPU 温度曲线" />
+              <PerfChart :series="tempSeries" :times="hist.times" :max="100" :height="120" :tooltip="tempTip" aria-label="CPU 温度曲线" />
             </div>
             <div class="pv-frame__axis">
               <span>{{ spanText }}</span>
@@ -324,8 +375,18 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
           <span class="cpu-menu__check">{{ effectiveMode === "logical" ? "✓" : "" }}</span>多核视图
         </button>
         <div class="cpu-menu__sep" role="separator"></div>
-        <button type="button" role="menuitemcheckbox" class="cpu-menu__item is-disabled" aria-checked="false" aria-disabled="true" disabled title="当前采集通道未提供内核时间">
-          <span class="cpu-menu__check"></span>显示内核时间
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          class="cpu-menu__item"
+          :class="{ 'is-disabled': !hasKernel }"
+          :aria-checked="showKernel && hasKernel"
+          :aria-disabled="!hasKernel"
+          :disabled="!hasKernel"
+          :title="hasKernel ? '在利用率曲线上叠加内核时间（虚线）' : '当前采集通道未提供内核时间'"
+          @click="showKernel = !showKernel; menu = null"
+        >
+          <span class="cpu-menu__check">{{ showKernel && hasKernel ? "✓" : "" }}</span>显示内核时间
         </button>
       </div>
     </div>

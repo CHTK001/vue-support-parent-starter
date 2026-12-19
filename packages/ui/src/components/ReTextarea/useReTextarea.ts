@@ -288,7 +288,8 @@ export function useDraft(options: {
     }
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved && !options.value.value) {
+      // 有草稿即回填（包括正在编辑已有模板的场景：本地未保存的修改比库里内容新）
+      if (saved) {
         options.value.value = saved;
         restored.value = true;
       }

@@ -3,15 +3,16 @@
  * 电池视图（Argus `performance_battery_npu.rs` 电池版式的同款 UI）：
  * 电量曲线 + 电量 / 状态 / 电压 / 剩余时间 / 健康度 / 循环次数 / 温度 / 容量读数 + 电池信息。
  *
- * <p>数据来源：batteries 分区（BatteryRowVO：name / percentage / state / timeToEmptySec /
- * timeToFullSec）与采样缓冲的电量曲线；电压、循环次数、容量等通道未提供时显示「—」。</p>
+ * <p>数据来源：perf 性能扩展快照的 batteries（电压 / 满充容量 / 循环次数 / 化学类型 / 厂商 /
+ * 型号 / 序列号）与 batteries 分区（BatteryRowVO：name / percentage / state / timeToEmptySec /
+ * timeToFullSec）及采样缓冲的电量曲线；通道未提供时显示「—」。</p>
  */
 import { computed } from "vue";
 import PerfChart from "./PerfChart.vue";
 import PerfHead from "./PerfHead.vue";
 import type { ChartSeries } from "./types";
-import type { PerfBatteryRow, PerfHist, PerfInfo } from "./usePerfFeed";
-import { MISSING, batteryStateText, fin, fmtAgo, fmtDuration, fmtSpan } from "./format";
+import type { PerfBatteryDetail, PerfBatteryRow, PerfHist, PerfInfo, PerfSnapshot } from "./usePerfFeed";
+import { MISSING, batteryStateText, fin, fmtAgo, fmtCount, fmtDuration, fmtSpan } from "./format";
 
 const props = withDefaults(defineProps<{
   battery: PerfBatteryRow;
@@ -19,16 +20,23 @@ const props = withDefaults(defineProps<{
   info: PerfInfo;
   hist: PerfHist;
   spanSec: number;
-}>(), {});
+  /** perf 性能扩展快照（电池详情） */
+  snap?: PerfSnapshot | null;
+}>(), { snap: null });
 
 const spanText = computed(() => fmtSpan(props.spanSec));
-const pct = computed(() => (fin(props.battery.percentage) ? Math.max(0, Math.min(100, props.battery.percentage)) : null));
-const stateText = computed(() => batteryStateText(props.battery.state));
-const model = computed(() => String(props.battery.name ?? "").trim() || "电池");
+/** perf 快照里当前电池的详情（通道不支持时为 null） */
+const detail = computed<PerfBatteryDetail | null>(() => props.snap?.batteries?.[props.index] ?? null);
+const pct = computed(() => {
+  const raw = fin(detail.value?.percentage) ? detail.value!.percentage : props.battery.percentage;
+  return fin(raw) ? Math.max(0, Math.min(100, raw)) : null;
+});
+const stateText = computed(() => batteryStateText(detail.value?.state ?? props.battery.state));
+const model = computed(() => String(detail.value?.model || props.battery.name || "").trim() || "电池");
 
 /** 剩余时间：放电看 timeToEmptySec，充电看 timeToFullSec */
 const remainingText = computed(() => {
-  const s = String(props.battery.state ?? "").toLowerCase();
+  const s = String(props.battery.state ?? detail.value?.state ?? "").toLowerCase();
   if (s === "discharging" && fin(props.battery.timeToEmptySec) && props.battery.timeToEmptySec > 0) {
     return fmtDuration(props.battery.timeToEmptySec);
   }
@@ -47,26 +55,32 @@ function batteryTip(idx: number): string[] {
   return [ago, `— 电量 ${fin(v) ? `${Math.round(v)}%` : MISSING}`];
 }
 
+/** 满充容量（mWh）/ 设计容量（mWh）：快照的 fullChargeMah / designMah */
+const fullChargeMah = computed(() => (fin(detail.value?.fullChargeMah) && detail.value!.fullChargeMah! > 0 ? detail.value!.fullChargeMah! : null));
+const designMah = computed(() => (fin(detail.value?.designMah) && detail.value!.designMah! > 0 ? detail.value!.designMah! : null));
+const healthPct = computed(() => (fullChargeMah.value != null && designMah.value != null ? Math.max(0, Math.min(100, (fullChargeMah.value / designMah.value) * 100)) : null));
+const voltageText = computed(() => (fin(detail.value?.voltageV) ? String(Math.round(detail.value!.voltageV! * 1000) / 1000) : MISSING));
+
 const stats = computed(() => [
   { title: "电量", value: pct.value != null ? String(Math.round(pct.value)) : MISSING, unit: pct.value != null ? "%" : "", note: "" },
   { title: "状态", value: stateText.value, unit: "", note: "" },
-  { title: "电压", value: MISSING, unit: "V", note: "" },
+  { title: "电压", value: voltageText.value, unit: "V", note: "" },
   { title: "剩余时间", value: remainingText.value, unit: "", note: remainingText.value === MISSING ? "通道未提供" : "" },
-  { title: "健康度", value: MISSING, unit: "%", note: "" },
-  { title: "循环次数", value: MISSING, unit: "", note: "" },
+  { title: "健康度", value: healthPct.value != null ? String(Math.round(healthPct.value)) : MISSING, unit: healthPct.value != null ? "%" : "", note: "" },
+  { title: "循环次数", value: fin(detail.value?.cycleCount) ? fmtCount(detail.value!.cycleCount) : MISSING, unit: "", note: "" },
   { title: "温度", value: MISSING, unit: "°C", note: "" },
-  { title: "容量", value: MISSING, unit: "mWh", note: "" },
-  { title: "满充容量", value: MISSING, unit: "mWh", note: "" },
-  { title: "设计容量", value: MISSING, unit: "mWh", note: "" },
+  { title: "容量", value: fullChargeMah.value != null ? fmtCount(fullChargeMah.value) : MISSING, unit: fullChargeMah.value != null ? "mWh" : "", note: "" },
+  { title: "满充容量", value: fullChargeMah.value != null ? fmtCount(fullChargeMah.value) : MISSING, unit: fullChargeMah.value != null ? "mWh" : "", note: "" },
+  { title: "设计容量", value: designMah.value != null ? fmtCount(designMah.value) : MISSING, unit: designMah.value != null ? "mWh" : "", note: "" },
 ]);
 
-const specs = [
-  { label: "化学类型", value: MISSING },
-  { label: "厂商", value: MISSING },
-  { label: "型号", value: model.value },
-  { label: "序列号", value: MISSING },
+const specs = computed(() => [
+  { label: "化学类型", value: String(detail.value?.chemistry ?? "").trim() || MISSING },
+  { label: "厂商", value: String(detail.value?.manufacturer ?? "").trim() || MISSING },
+  { label: "型号", value: String(detail.value?.model ?? "").trim() || model.value },
+  { label: "序列号", value: String(detail.value?.serial ?? "").trim() || MISSING },
   { label: "出厂日期", value: MISSING },
-];
+]);
 </script>
 
 <template>
@@ -81,7 +95,7 @@ const specs = [
       </div>
       <div class="pv-plot">
         <span class="pv-frame__ymax">100%</span>
-        <PerfChart :series="series" :max="100" :height="186" :tooltip="batteryTip" aria-label="电池电量曲线" />
+        <PerfChart :series="series" :times="hist.times" :max="100" :height="186" :tooltip="batteryTip" aria-label="电池电量曲线" />
       </div>
       <div class="pv-frame__axis">
         <span>{{ spanText }}</span>

@@ -7,17 +7,20 @@
 import type { PerfDevice } from "./types";
 import type {
   PerfBatteryRow,
+  PerfDiskDetail,
   PerfDiskRow,
   PerfGpuRow,
   PerfHist,
   PerfInfo,
+  PerfNetDetail,
   PerfNicRow,
+  PerfSnapshot,
 } from "./usePerfFeed";
 import {
   MISSING,
   batteryStateText,
+  clamp,
   fmtGhz,
-  fmtMb,
   fmtRate,
   fin,
   volumeOf,
@@ -41,6 +44,25 @@ export interface DeviceSource {
   gpus: PerfGpuRow[];
   batteries: PerfBatteryRow[];
   hist: PerfHist;
+  /** 性能扩展快照（perf 分区）：有则优先用物理磁盘 / 内存构成等更细的读数 */
+  snap?: PerfSnapshot | null;
+}
+
+/** 物理磁盘介质文案："SSD (NVMe)" / "HDD (USB)"；未知返回「—」 */
+export function physDiskType(d: Pick<PerfDiskDetail, "mediaType" | "busType"> | null | undefined): string {
+  if (!d) return MISSING;
+  const mediaRaw = String(d.mediaType ?? "").trim();
+  const busRaw = String(d.busType ?? "").trim();
+  const media = mediaRaw.toUpperCase();
+  const mediaText = media.includes("SSD") ? "SSD" : (media.includes("HDD") ? "HDD" : mediaRaw);
+  if (!mediaText && !busRaw) return MISSING;
+  return busRaw ? `${mediaText || "磁盘"} (${busRaw})` : mediaText;
+}
+
+/** 平均响应时间："0 ms" / "1.2 ms"（读不到返回「—」） */
+export function fmtRespMs(ms: unknown): string {
+  if (!fin(ms) || ms < 0) return MISSING;
+  return ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
 }
 
 /** 过滤掉协议过滤层伪网卡（WFP / QoS / 筛选器），保留系统真实可见的适配器 */
@@ -110,7 +132,7 @@ export function listedDisks(disks: PerfDiskRow[], info: PerfInfo): PerfDiskRow[]
 
 /** 生成左栏设备清单 */
 export function buildDevices(src: DeviceSource): PerfDevice[] {
-  const { info, gpus, batteries, hist } = src;
+  const { info, gpus, batteries, hist, snap } = src;
   const devices: PerfDevice[] = [];
 
   // CPU
@@ -127,12 +149,17 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
     previewMax: 100,
   });
 
-  // 内存
-  const totalMb = fin(info.memoryTotalMb) ? info.memoryTotalMb : null;
-  const usedMb = fin(info.memoryUsedMb) ? info.memoryUsedMb : null;
-  const memPct = fin(info.memoryUsage)
-    ? Math.round(Math.max(0, Math.min(100, info.memoryUsage)))
-    : (totalMb && usedMb != null ? Math.round((usedMb / totalMb) * 100) : null);
+  // 内存（perf 快照的内存构成优先：总量 / 可用 → 使用中，口径与 Windows 任务管理器一致）
+  const memDetail = snap?.memory ?? null;
+  const totalMb = fin(memDetail?.totalBytes) && memDetail.totalBytes > 0
+    ? memDetail.totalBytes / 1048576
+    : (fin(info.memoryTotalMb) && info.memoryTotalMb > 0 ? info.memoryTotalMb : null);
+  const usedMb = fin(memDetail?.totalBytes) && fin(memDetail?.availableBytes)
+    ? Math.max(0, (memDetail.totalBytes - memDetail.availableBytes) / 1048576)
+    : (fin(info.memoryUsedMb) ? info.memoryUsedMb : null);
+  const memPct = totalMb && usedMb != null
+    ? Math.round(Math.max(0, Math.min(100, (usedMb / totalMb) * 100)))
+    : (fin(info.memoryUsage) ? Math.round(Math.max(0, Math.min(100, info.memoryUsage))) : null);
   // 口径对齐 Argus「28.0 / 31.9 GB (88%)」：单位只写在总量上，避免 140px 行宽被省略号截断
   const memSub = totalMb && usedMb != null
     ? `${(usedMb / 1024).toFixed(1)} / ${(totalMb / 1024).toFixed(1)} GB${memPct != null ? ` (${memPct}%)` : ""}`
@@ -148,38 +175,77 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
     previewMax: totalMb,
   });
 
-  // 磁盘（每个分区一行，对齐 Argus「磁盘 N (卷)」）
-  const disks = listedDisks(src.disks, info);
-  disks.forEach((d, i) => {
-    const vol = volumeOf(d.mount);
-    const usagePct = fin(d.usage) ? `${Math.round(Math.max(0, Math.min(100, d.usage)))}%` : MISSING;
-    // 缩略行宽有限（约 140px），容量用整数 GB："78%  101/130 GB"，对齐 Argus「SSD (NVMe) 19% 37 °C」的紧凑口径
-    const capText = fin(d.totalGb) && fin(d.usedGb) ? `${Math.round(d.usedGb)}/${Math.round(d.totalGb)} GB` : "";
-    devices.push({
-      key: `disk:${i}`,
-      kind: "disk",
-      index: i,
-      title: `磁盘 ${i}${vol ? ` (${vol})` : ""}`,
-      sub: [usagePct, capText].filter(Boolean).join("  "),
-      color: DEVICE_COLOR.disk,
-      preview: fin(d.usage) ? [d.usage] : [],
-      previewMax: 100,
+  // 磁盘：有 perf 快照时按物理磁盘出（磁盘 0 (C: D:)、活动时间 / 响应时间 + 单盘活动曲线）；
+  // 没有快照时退回分区容量清单
+  const physDisks = Array.isArray(snap?.disks) ? snap!.disks! : [];
+  if (physDisks.length) {
+    for (const d of physDisks) {
+      const idx = fin(d.index) && d.index >= 0 ? Math.round(d.index) : 0;
+      const vols = Array.isArray(d.volumes) ? d.volumes.filter(Boolean).join(" ") : "";
+      const activeText = fin(d.activePercent) ? `${Math.round(clamp(d.activePercent))}%` : MISSING;
+      const respText = fmtRespMs(d.avgResponseMs);
+      devices.push({
+        key: `disk:${idx}`,
+        kind: "disk",
+        index: idx,
+        title: `磁盘 ${idx}${vols ? ` (${vols})` : ""}`,
+        sub: [activeText, respText].join("  "),
+        color: DEVICE_COLOR.disk,
+        preview: (hist.diskActive[idx] ?? []).map(s => s.v),
+        previewMax: 100,
+      });
+    }
+  } else {
+    const disks = listedDisks(src.disks, info);
+    disks.forEach((d, i) => {
+      const vol = volumeOf(d.mount);
+      const usagePct = fin(d.usage) ? `${Math.round(Math.max(0, Math.min(100, d.usage)))}%` : MISSING;
+      // 缩略行宽有限（约 140px），容量用整数 GB："78%  101/130 GB"
+      const capText = fin(d.totalGb) && fin(d.usedGb) ? `${Math.round(d.usedGb)}/${Math.round(d.totalGb)} GB` : "";
+      devices.push({
+        key: `disk:${i}`,
+        kind: "disk",
+        index: i,
+        title: `磁盘 ${i}${vol ? ` (${vol})` : ""}`,
+        sub: [usagePct, capText].filter(Boolean).join("  "),
+        color: DEVICE_COLOR.disk,
+        preview: fin(d.usage) ? [d.usage] : [],
+        previewMax: 100,
+      });
     });
-  });
+  }
 
-  // 网卡
+  // 网卡：perf 快照 nets 带每接口收发速率（按接口名对齐）；没有该接口的计数时，
+  // 仅主网卡用整机速率兜底并注明不是单卡口径
   const nics = listedNics(src.nics);
   const titles = nicTitles(nics);
   const primary = primaryNicIndex(nics, info.privateIp);
+  const netByName = new Map<string, PerfNetDetail>();
+  for (const n of snap?.nets ?? []) {
+    const key = String(n?.name ?? "").trim().toLowerCase();
+    if (key) netByName.set(key, n);
+  }
   nics.forEach((n, i) => {
     const up = String(n.status ?? "").toUpperCase() === "UP";
+    const own = netByName.get(String(n.displayName || n.name || "").trim().toLowerCase()) ?? null;
+    const ownRx = own && fin(own.rxKbps) ? own.rxKbps : null;
+    const ownTx = own && fin(own.txKbps) ? own.txKbps : null;
     let sub: string;
-    if (i === primary) {
-      sub = `收 ${fmtRate(info.networkRxKb)} 发 ${fmtRate(info.networkTxKb)}`;
-    } else if (up) {
-      sub = "收 — 发 —";
-    } else {
+    let preview: Array<number | null> = [];
+    let preview2: Array<number | null> | null = null;
+    if (!up) {
       sub = "已断开";
+    } else if (ownRx != null || ownTx != null) {
+      sub = `收 ${fmtRate(ownRx)} 发 ${fmtRate(ownTx)}`;
+      const key = String(own?.name ?? "").trim();
+      preview = (hist.netRxByName[key] ?? []).map(s => s.v);
+      preview2 = (hist.netTxByName[key] ?? []).map(s => s.v);
+    } else if (i === primary) {
+      sub = `收 ${fmtRate(info.networkRxKb)} 发 ${fmtRate(info.networkTxKb)}`;
+      preview = hist.netRx.map(s => s.v);
+      preview2 = hist.netTx.map(s => s.v);
+    } else {
+      sub = "收 — 发 —";
     }
     devices.push({
       key: `net:${i}`,
@@ -188,16 +254,19 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
       title: titles[i],
       sub,
       color: DEVICE_COLOR.net,
-      preview: i === primary ? hist.netRx.map(s => s.v) : [],
-      preview2: i === primary ? hist.netTx.map(s => s.v) : null,
+      preview,
+      preview2,
     });
   });
 
-  // GPU
+  // GPU（perf 快照的引擎总量优先，其次 gpus 分区，最后画像兜底）
   const gpuModel = String(info.gpu ?? "").trim();
-  const gpuList: PerfGpuRow[] = gpus.length
-    ? gpus
-    : (gpuModel ? [{ name: gpuModel, usage: fin(info.gpuPercent) ? info.gpuPercent : null, temperatureC: fin(info.gpuTempC) ? info.gpuTempC : null, powerW: fin(info.gpuPowerW) ? info.gpuPowerW : null }] : []);
+  const snapGpus = Array.isArray(snap?.gpus) && snap!.gpus!.length ? snap!.gpus! : [];
+  const gpuList: PerfGpuRow[] = snapGpus.length
+    ? snapGpus.map(g => ({ name: g.name ?? undefined, usage: g.usagePercent ?? null }))
+    : gpus.length
+      ? gpus
+      : (gpuModel ? [{ name: gpuModel, usage: fin(info.gpuPercent) ? info.gpuPercent : null, temperatureC: fin(info.gpuTempC) ? info.gpuTempC : null, powerW: fin(info.gpuPowerW) ? info.gpuPowerW : null }] : []);
   gpuList.forEach((g, i) => {
     const pct = fin(g.usage) ? `${Math.round(Math.max(0, Math.min(100, g.usage)))}%` : MISSING;
     const temp = fin(g.temperatureC) ? `${Math.round(g.temperatureC)} °C` : "";
@@ -213,8 +282,12 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
     });
   });
 
-  // 电池
-  batteries.forEach((b, i) => {
+  // 电池（perf 快照的电池详情优先，其次 batteries 分区）
+  const snapBats = Array.isArray(snap?.batteries) && snap!.batteries!.length ? snap!.batteries! : [];
+  const batList: PerfBatteryRow[] = snapBats.length
+    ? snapBats.map(b => ({ name: b.name ?? undefined, percentage: b.percentage ?? null, state: b.state ?? undefined }))
+    : batteries;
+  batList.forEach((b, i) => {
     const pct = fin(b.percentage) ? `${Math.round(Math.max(0, Math.min(100, b.percentage)))}%` : MISSING;
     const state = batteryStateText(b.state);
     devices.push({

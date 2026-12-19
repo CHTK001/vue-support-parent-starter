@@ -77,7 +77,17 @@ type FlowNodeEventAdapter = {
 };
 
 const MAX_HISTORY = 100;
-const CARD_DEPTH = 12;
+/** 盘片栈造型：底座薄板 / 中间彩带 / 顶盖薄板，层间留缝 */
+const SLAB_RADIUS = 12;
+const SLAB_BOTTOM = 14;
+const SLAB_MIDDLE = 40;
+const SLAB_TOP = 12;
+const SLAB_GAP = 7;
+const SLAB_TOP_Z = SLAB_BOTTOM + SLAB_GAP + SLAB_MIDDLE + SLAB_GAP + SLAB_TOP;
+/** 展台比块体外扩的边距（玻璃托板 + 四角托架都按它定位） */
+const PLATE_MARGIN = 30;
+/** 地面名牌离块体底边的距离 */
+const PILL_GAP = 16;
 
 function copy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -1049,52 +1059,17 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const color = toThreeColor(visual.color, this.container, "#4f7cff");
     const modelKind = this.nodeModelKind(node);
     if (modelKind === "slab") {
-      // A 平面卡+立体描边（designed-to-scale 图解语言）：卡面近白、类型色只做描边与左侧条，
-      // 不再整卡纯色填充；文字/图标/摘要合成为同一张面片贴正面，避免色块与文字两层漂移。
-      const tint = color;
+      /*
+       * 盘片栈（isometric 层叠板）：底层浅板 + 中层类型色彩带 + 顶层浅盖板，
+       * 底部一圈浅色托架当「展台」，名字落在栈体下方一枚渐变胶囊里。
+       * 参考图的语言是「平台 + 层叠数据块 + 彩色标签」，这里一一对应。
+       */
+      const accent = color;
       const surface = toThreeColor("var(--bg-container)", this.container, "#ffffff");
-      const bodyGeometry = new THREE.ExtrudeGeometry(roundedShape(visual.width, visual.height, 9, visual.diamond), {
-        depth: CARD_DEPTH, bevelEnabled: true, bevelSegments: 2, bevelSize: 1.2, bevelThickness: 1.2, curveSegments: 6,
-      });
-      const body = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial({ color: surface, roughness: 0.55, metalness: 0.02 }));
-      body.userData = { kind: "node", id } satisfies EntityHit;
-      group.add(body);
-
-      // 类型色边框：沿卡外轮廓一圈细线（正面 z 处），与边框令牌同在正面合成视觉
-      const borderPoints = this.cardOutlinePoints(visual.width, visual.height, visual.diamond, 9);
-      if (borderPoints.length > 1) {
-        const border = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(borderPoints.map(([x, y]) => new THREE.Vector3(x, y, CARD_DEPTH + 1.6))),
-          new THREE.LineBasicMaterial({ color: tint }),
-        );
-        border.userData = { kind: "node", id } satisfies EntityHit;
-        group.add(border);
-      }
-      // 左侧类型色条：窄高条贴在卡面左缘内侧（非菱形）
-      if (!visual.diamond) {
-        const bar = new THREE.Mesh(
-          new THREE.PlaneGeometry(5, visual.height - 12),
-          new THREE.MeshBasicMaterial({ color: tint }),
-        );
-        bar.position.set(-visual.width / 2 + 5.5, 0, CARD_DEPTH + 1.4);
-        bar.userData = { kind: "node", id } satisfies EntityHit;
-        group.add(bar);
-      }
-      // 底部投影：卡下方一层柔和暗面（正交相机下只见偏移暗边，制造“浮起的卡”而非实心砖）
-      const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(visual.width, visual.height),
-        new THREE.MeshBasicMaterial({ color: toThreeColor("var(--text-primary)", this.container, "#20242b"), transparent: true, opacity: 0.12, depthWrite: false }),
-      );
-      shadow.position.set(3.5, -4.5, 0.6);
-      shadow.userData = { kind: "node", id } satisfies EntityHit;
-      group.add(shadow);
-
-      const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 240;
-      this.drawCard(canvas, node, visual);
-      const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(visual.width - 2, visual.height - 2), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
-      face.position.z = CARD_DEPTH + 1.1; face.userData = { kind: "node", id } satisfies EntityHit;
-      group.add(face);
+      this.addSlabStack(group, visual, accent, surface, id);
+      const pill = this.makeNodePill(node, visual);
+      pill.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(pill);
     } else {
       // 非卡片模型：立体造型 + 顶部浮动标签（造型信息量小，文字单独承载）
       // visual.color 可能是 `var(--status-success)` 这类 CSS 变量串，three 不认；
@@ -1108,19 +1083,17 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
         if ((object as THREE.Mesh).isMesh) object.userData = { kind: "node", id } satisfies EntityHit;
       });
       group.add(built.group);
-      const label = this.makeModelLabel(node, visual);
-      // 细窄胶囊放进节点上方的空隙（节点纵向间距 84，卡片高 64 → 余 20px）
-      label.position.set(0, visual.height / 2 + 11, 8);
+      const label = this.makeNodePill(node, visual);
       label.userData = { kind: "node", id } satisfies EntityHit;
       group.add(label);
     }
 
     const outlineGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-visual.width / 2 - 3, -visual.height / 2 - 3, CARD_DEPTH + 2),
-      new THREE.Vector3(visual.width / 2 + 3, -visual.height / 2 - 3, CARD_DEPTH + 2),
-      new THREE.Vector3(visual.width / 2 + 3, visual.height / 2 + 3, CARD_DEPTH + 2),
-      new THREE.Vector3(-visual.width / 2 - 3, visual.height / 2 + 3, CARD_DEPTH + 2),
-      new THREE.Vector3(-visual.width / 2 - 3, -visual.height / 2 - 3, CARD_DEPTH + 2),
+      new THREE.Vector3(-visual.width / 2 - 3, -visual.height / 2 - 3, SLAB_TOP_Z + 2),
+      new THREE.Vector3(visual.width / 2 + 3, -visual.height / 2 - 3, SLAB_TOP_Z + 2),
+      new THREE.Vector3(visual.width / 2 + 3, visual.height / 2 + 3, SLAB_TOP_Z + 2),
+      new THREE.Vector3(-visual.width / 2 - 3, visual.height / 2 + 3, SLAB_TOP_Z + 2),
+      new THREE.Vector3(-visual.width / 2 - 3, -visual.height / 2 - 3, SLAB_TOP_Z + 2),
     ]);
     const outline = new THREE.Line(outlineGeometry, new THREE.LineDashedMaterial({ color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"), dashSize: 7, gapSize: 4, linewidth: 2 }));
     outline.computeLineDistances(); outline.visible = this.selected.has(id); group.add(outline);
@@ -1135,8 +1108,8 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const ports = visual.diamond ? ["top", "right", "bottom"] : ["top", "right", "bottom", "left"];
     ports.forEach((port) => {
       const point = this.portLocalPoint(port, visual.width, visual.height);
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 10), new THREE.MeshStandardMaterial({ color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"), roughness: 0.35 }));
-      sphere.position.set(point.x, point.y, CARD_DEPTH + 5);
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(3.4, 12, 10), new THREE.MeshStandardMaterial({ color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"), roughness: 0.35 }));
+      sphere.position.set(point.x, point.y, 2);
       sphere.userData = { kind: "port", id, port } satisfies EntityHit;
       group.add(sphere);
     });
@@ -1157,158 +1130,175 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   }
 
   /**
-   * 非卡片模型的浮动标签：名称（可选的类型副标题）贴一枚半透明胶囊。
+   * 盘片栈：底座浅板 + 中层类型色彩带 + 顶层浅盖板，叠在一张虚拟「展台」上。
    *
-   * <p>立体模型本身放不下两行文字，所以文字单独成面片挂在 {@link buildNodeModel}
-   * 给出的 {@code labelAnchor} 上；面片与 XY 平面平行，正交相机下始终正对观察者。</p>
+   * <p>层与层之间留 5px 缝，缝里透出下一层的边，三层读起来是一沓盘片而不是实心方块；
+   * 展台由半透明托盘 + 四角 L 形托架画出，对应参考图里那块浅色平台。</p>
    */
-  private makeModelLabel(node: FlowNode, visual: NodeVisual): THREE.Mesh {
-    // 画布比例 512:64 对应平面 (width*0.62, 22)：细窄胶囊，正好塞进节点之间的 20px 空隙
+  private addSlabStack(group: THREE.Group, visual: NodeVisual, accent: THREE.Color, surface: THREE.Color, id: string): void {
+    const plate = (z: number, depth: number, color: THREE.Color, inset: number) => {
+      const geometry = new THREE.ExtrudeGeometry(
+        roundedShape(visual.width - inset, visual.height - inset, Math.max(4, SLAB_RADIUS - inset / 2), visual.diamond),
+        { depth, bevelEnabled: true, bevelSegments: 1, bevelSize: 1.1, bevelThickness: 1.1, curveSegments: 10 },
+      );
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.66, metalness: 0.03 }));
+      mesh.position.z = z;
+      mesh.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(mesh);
+      return mesh;
+    };
+
+    // 展台托盘：极淡的底板投影，托住整个栈
+    const tray = new THREE.Mesh(
+      new THREE.PlaneGeometry(visual.width + 26, visual.height + 26),
+      new THREE.MeshBasicMaterial({ color: toThreeColor("var(--text-primary)", this.container, "#20242b"), transparent: true, opacity: 0.05, depthWrite: false }),
+    );
+    tray.position.set(2, -3, -1.5);
+    tray.userData = { kind: "node", id } satisfies EntityHit;
+    group.add(tray);
+
+    // 三层盘片：底层 → 彩带（比白板略宽，正面整条露出来）→ 顶盖（收一圈）
+    plate(0, SLAB_BOTTOM, surface.clone(), 0);
+    plate(SLAB_BOTTOM + SLAB_GAP, SLAB_MIDDLE, accent.clone(), -2);
+    const topZ = SLAB_BOTTOM + SLAB_GAP + SLAB_MIDDLE + SLAB_GAP;
+    plate(topZ, SLAB_TOP, surface.clone(), 10);
+
+    // 顶面高光 + 状态环
     const canvas = document.createElement("canvas");
     canvas.width = 512;
-    canvas.height = 64;
+    canvas.height = 176;
+    this.drawPlateFace(canvas, visual);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(visual.width - 4, visual.height - 4),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+    );
+    face.position.z = topZ + SLAB_TOP + 0.4;
+    face.userData = { kind: "node", id } satisfies EntityHit;
+    group.add(face);
+
+    // 展台托架：四角 L 形（参考图里那块平台的边框）
+    const armColor = toThreeColor("var(--border-default)", this.container, "#d7dce5");
+    const armLength = Math.min(22, visual.width * 0.12);
+    const hw = visual.width / 2 + 11;
+    const hh = visual.height / 2 + 11;
+    const corners: Array<[number, number, number, number]> = [
+      [-hw, -hh, 1, 1], [hw, -hh, -1, 1], [-hw, hh, 1, -1], [hw, hh, -1, -1],
+    ];
+    corners.forEach(([x, y, sx, sy]) => {
+      const arm = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + armLength * sx, y, -0.5),
+          new THREE.Vector3(x, y, -0.5),
+          new THREE.Vector3(x, y + armLength * sy, -0.5),
+        ]),
+        new THREE.LineBasicMaterial({ color: armColor, transparent: true, opacity: 0.9 }),
+      );
+      arm.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(arm);
+    });
+  }
+
+  /**
+   * 节点名牌：渐变胶囊 + 白字，压在栈体下方（图面内，跟着视角一起倾斜）。
+   *
+   * <p>参考图里名字在彩色标签上、块体本身不带字：块保持纯几何，标签承担
+   * 名称与副文案（状态文本 / 摘要 / 类型），两种信息不再挤同一张卡面。</p>
+   */
+  private makeNodePill(node: FlowNode, visual: NodeVisual): THREE.Mesh {
+    const label = node.label || "";
+    const second = visual.stateText || visual.summary;
+    const lines = second ? [label, second] : [label];
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = lines.length > 1 ? 208 : 136;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      const text = cssValue(this.container, "--text-primary", "#20242b");
-      const muted = cssValue(this.container, "--text-tertiary", "#7a8392");
-      const surface = cssValue(this.container, "--bg-container", "#ffffff");
-      const border = cssValue(this.container, "--border-default", "#d7dce5");
-      const font = cssValue(this.container, "--font-sans", "sans-serif");
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const accent = toThreeColor(visual.color, this.container, "#4f7cff");
+      const light = accent.clone().lerp(new THREE.Color("#ffffff"), 0.22).getStyle();
+      const deep = accent.clone().multiplyScalar(0.82).getStyle();
+      const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      gradient.addColorStop(0, light);
+      gradient.addColorStop(1, deep);
       ctx.beginPath();
-      ctx.roundRect(2, 6, canvas.width - 4, 52, 24);
-      ctx.fillStyle = surface;
-      ctx.globalAlpha = 0.96;
+      ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, 34);
+      ctx.fillStyle = gradient;
       ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.textAlign = "center";
+
+      const ink = cssValue(this.container, "--text-inverse", "#ffffff");
+      const font = cssValue(this.container, "--font-family-base", "sans-serif");
+      const textLeft = 40;
+      ctx.fillStyle = ink;
+      ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = text;
-      ctx.font = `600 34px ${font}`;
-      const name = node.label.length > 8 ? `${node.label.slice(0, 8)}…` : node.label;
-      const hasType = !!visual.typeLabel && visual.typeLabel !== node.label;
-      if (hasType) {
-        // 有类型副标题时：名称缩到左半，类型用弱色跟在后面
-        ctx.font = `600 30px ${font}`;
-        ctx.fillText(name, canvas.width * 0.32, 32);
-        ctx.fillStyle = muted;
-        ctx.font = `400 24px ${font}`;
-        ctx.fillText(`· ${visual.typeLabel}`, canvas.width * 0.66, 34);
+      if (lines.length > 1) {
+        ctx.font = `600 46px ${font}`;
+        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2 - 28, canvas.width - textLeft - 34);
+        ctx.globalAlpha = 0.85;
+        ctx.font = `400 34px ${font}`;
+        this.drawEllipsis(ctx, lines[1], textLeft, canvas.height / 2 + 32, canvas.width - textLeft - 34);
+        ctx.globalAlpha = 1;
       } else {
-        ctx.fillText(name, canvas.width / 2, 32);
+        ctx.font = `600 50px ${font}`;
+        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2, canvas.width - textLeft - 34);
       }
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.Mesh(
-      new THREE.PlaneGeometry(visual.width * 0.62, 22),
+    const pillWidth = Math.max(88, visual.width * 0.86);
+    const pillHeight = pillWidth * (canvas.height / canvas.width);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(pillWidth, pillHeight),
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     );
+    mesh.position.set(0, -visual.height / 2 - pillHeight / 2 - 12, 1.5);
+    return mesh;
   }
 
-  /** 卡外轮廓点（正面边框线用）：与 roundedShape 同尺寸，菱形走四点、卡片走圆角矩形采样。 */
-  private cardOutlinePoints(width: number, height: number, diamond: boolean, radius: number): Array<[number, number]> {
-    const hw = width / 2; const hh = height / 2;
-    if (diamond) return [[0, hh], [hw, 0], [0, -hh], [-hw, 0], [0, hh]];
-    const r = Math.min(radius, hw, hh);
-    const pts: Array<[number, number]> = [];
-    const corners: Array<[number, number, number]> = [
-      [hw - r, hh - r, 0], [-hw + r, hh - r, Math.PI / 2], [-hw + r, -hh + r, Math.PI], [hw - r, -hh + r, Math.PI * 1.5],
-    ];
-    for (const [cx, cy, start] of corners) {
-      for (let i = 0; i <= 4; i++) {
-        const a = start + (i / 4) * (Math.PI / 2);
-        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-      }
-    }
-    pts.push(pts[0]);
-    return pts;
-  }
-
-  private drawCard(canvas: HTMLCanvasElement, node: FlowNode, visual: NodeVisual): void {
-    const ctx = canvas.getContext("2d"); if (!ctx) return;
-    const w = canvas.width; const h = canvas.height;
-    const surface = cssValue(this.container, "--bg-container", "#ffffff");
-    const text = cssValue(this.container, "--text-primary", "#20242b");
-    const muted = cssValue(this.container, "--text-tertiary", "#7a8392");
-    const border = cssValue(this.container, "--border-default", "#d7dce5");
+  /** 顶面纹理：斜向高光 + 执行状态环（文字已挪到栈体下方的名牌） */
+  private drawPlateFace(canvas: HTMLCanvasElement, visual: NodeVisual): void {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
+
+    const ink = cssValue(this.container, "--text-inverse", "#ffffff");
+    // 斜向高光：白 → 透明，顶面读作硬质塑料而不是纸片
     ctx.save();
-    if (visual.diamond) {
-      // 菱形仍在面片上画白底+边框（无 3D 边框线补充）；卡片面片改透明底，由 3D 卡体+边框线+左条承载底与框
-      ctx.beginPath();
-      ctx.moveTo(w / 2, 2); ctx.lineTo(w - 2, h / 2); ctx.lineTo(w / 2, h - 2); ctx.lineTo(2, h / 2); ctx.closePath();
-      ctx.fillStyle = surface; ctx.fill(); ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke();
-    }
-    const iconX = visual.diamond ? w / 2 : 78;
-    const iconY = visual.diamond ? h * 0.33 : h / 2;
-    const iconSize = visual.diamond ? 0 : 52;
-    const fontFamily = cssValue(this.container, "--font-sans", "sans-serif");
-    if (!visual.diamond) {
-      ctx.beginPath(); ctx.roundRect(32, h / 2 - iconSize / 2, iconSize, iconSize, 12);
-      ctx.fillStyle = toThreeColor(visual.color, this.container, "#4f7cff").getStyle(); ctx.fill();
-      const image = visual.image ? this.imageCache.get(visual.image) : undefined;
-      if (image?.complete && image.naturalWidth) {
-        const ratio = Math.min(40 / image.naturalWidth, 40 / image.naturalHeight);
-        ctx.drawImage(image, 38, h / 2 - image.naturalHeight * ratio / 2, image.naturalWidth * ratio, image.naturalHeight * ratio);
-      } else {
-        this.drawIcon(ctx, visual.icon || DEFAULT_FLOW_ICON, 38, h / 2 - 20, 40, "#ffffff");
-      }
-    }
-    const title = node.label || "";
-    ctx.fillStyle = text; ctx.textBaseline = "middle";
-    ctx.font = `600 36px ${fontFamily}`;
-    if (visual.diamond) {
-      ctx.textAlign = "center";
-      ctx.font = `600 31px ${fontFamily}`;
-      this.drawEllipsis(ctx, title, iconX, iconY + 15, w * 0.55);
-      ctx.fillStyle = muted; ctx.font = `26px ${fontFamily}`;
-      ctx.fillText(visual.typeLabel, iconX, iconY + 60, w * 0.62);
-    } else {
-      ctx.textAlign = "left";
-      this.drawEllipsis(ctx, title, 108, h * 0.38, w - 134);
-      const summary = visual.stateText || visual.summary || (visual.typeLabel !== title ? visual.typeLabel : "");
-      if (summary) {
-        ctx.fillStyle = muted; ctx.font = `26px ${fontFamily}`;
-        this.drawEllipsis(ctx, summary, 108, h * (visual.stateText ? 0.75 : 0.70), w - 134);
-      }
-      if (visual.badges.length) {
-        ctx.textAlign = "right"; ctx.fillStyle = muted; ctx.font = `22px ${fontFamily}`;
-        ctx.fillText(visual.badges.slice(0, 2).join(" · "), w - 24, h - 25, w * 0.34);
-      }
-      /*
-       * 状态环：执行中 / 回放完成时右上角一枚状态色圆点 + 白色对勾。
-       *
-       * 与 X6 卡片右侧的状态环同一套语言；2.5D 是 Canvas 贴图，画不了 CSS 环，
-       * 所以直接用 arc + 折线。颜色取宿主传的 strokeColor，loop 态回落到品牌色。
-       */
-      const statusColor = visual.strokeColor || (visual.looping ? cssValue(this.container, "--brand-500", "#4f7cff") : "");
-      if (statusColor) {
-        // strokeColor 可能写成 var(--status-success)：Canvas2D 不认 var()，先解析
-        const resolved = statusColor.startsWith("var(")
-          ? cssValue(this.container, statusColor.slice(4, -1).split(",")[0].trim(), "#4f7cff")
-          : statusColor;
-        const cx = w - 46;
-        const cy = 46;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 17, 0, Math.PI * 2);
-        ctx.fillStyle = resolved;
-        ctx.fill();
-        ctx.strokeStyle = cssValue(this.container, "--text-inverse", "#ffffff");
-        ctx.lineWidth = 4;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(cx - 7, cy + 1);
-        ctx.lineTo(cx - 1.5, cy + 7);
-        ctx.lineTo(cx + 8, cy - 6);
-        ctx.stroke();
-      }
-    }
+    ctx.globalAlpha = 0.5;
+    const sheen = ctx.createLinearGradient(0, 0, w * 0.9, h);
+    sheen.addColorStop(0, ink);
+    sheen.addColorStop(1, "transparent");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
     ctx.restore();
+
+    /*
+     * 状态环：执行中 / 回放完成时右上角一枚状态色圆点 + 白色对勾。
+     * 与 X6 卡片同一套语言；2.5D 是 Canvas 贴图，画不了 CSS 环。
+     */
+    const statusColor = visual.strokeColor || (visual.looping ? cssValue(this.container, "--brand-500", "#4f7cff") : "");
+    if (!statusColor) return;
+    const resolved = statusColor.startsWith("var(")
+      ? cssValue(this.container, statusColor.slice(4, -1).split(",")[0].trim(), "#4f7cff")
+      : statusColor;
+    const cx = w - 44;
+    const cy = 44;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fillStyle = resolved;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 6.5, cy + 1);
+    ctx.lineTo(cx - 1.5, cy + 6.5);
+    ctx.lineTo(cx + 7.5, cy - 6);
+    ctx.stroke();
   }
 
   private drawEllipsis(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number): void {
@@ -1534,7 +1524,11 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private updateCamera(): void {
     const width = Math.max(1, this.container.clientWidth); const height = Math.max(1, this.container.clientHeight);
     this.camera.zoom = this.scale;
-    this.camera.position.set(this.center.x + 360, -this.center.y - 300, 1500);
+    /*
+     * 等距视角：方位 40°、仰角 45°（原先是 360/-300/1500，几乎俯视，卡面读起来是正视图）。
+     * 压到 45° 后盘片栈的侧壁露出来，才像参考图里立在地面上的数据块。
+     */
+    this.camera.position.set(this.center.x + 660, -this.center.y - 540, 840);
     this.camera.lookAt(this.center.x, -this.center.y, 0);
     this.camera.left = -width / 2; this.camera.right = width / 2; this.camera.top = height / 2; this.camera.bottom = -height / 2;
     this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
@@ -1543,12 +1537,12 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private buildGrid(): void {
     this.clearGroup(this.gridLayer);
     if (!this.gridVisible) { this.render(); return; }
-    const vertices: number[] = []; const extent = 5000; const step = 32;
+    const vertices: number[] = []; const extent = 5000; const step = 40;
     for (let i = -extent; i <= extent; i += step) {
       vertices.push(-extent, i, -25, extent, i, -25, i, -extent, -25, i, extent, -25);
     }
     const geometry = new THREE.BufferGeometry(); geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-    const material = new THREE.LineBasicMaterial({ color: toThreeColor("var(--border-subtle)", this.container, "#e3e7ee"), transparent: true, opacity: 0.55 });
+    const material = new THREE.LineBasicMaterial({ color: toThreeColor("var(--border-subtle)", this.container, "#e3e7ee"), transparent: true, opacity: 0.38 });
     this.gridLayer.add(new THREE.LineSegments(geometry, material));
     this.render();
   }

@@ -45,6 +45,7 @@ import { createDatasourceManageRoutes, createBackupRoutes } from "@pages/datasou
 import { createDatasourceHubRoutes } from "@pages/datasource-hub/src/routes";
 import { createServerHostRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
 import { createDockerRoutes } from "@pages/docker/src/routes";
+import { createAcmeRoutes } from "@pages/acme/src/routes";
 // 内网穿透：统一隧道管理页，通过 @pages/tunnel/src/routes 的 createTunnelRoutes 展开。
 import { createTunnelRoutes } from "@pages/tunnel/src/routes";
 import { colabRoutes } from "@pages/colabbook/src/routes";
@@ -288,6 +289,12 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 镜像库 / 模板六个页签。资产页右键「工作台 → Docker（独立页）」会带
   // /docker?hostId= 跳到这里，因此菜单项直接由包的工厂产出，宿主不再维护副本。
   ...createDockerRoutes(),
+
+  // ==================== ACME 证书 ====================
+  // 证书是独立页面包（@pages/acme），账户 / 证书 / 订单在同页按页签切分；
+  // 后端已从 common-server 独立为 spring-api-support-common-acme-starter，
+  // 端点保持 /v1/cert/**。宿主只展开工厂产出的数组，不再持有页面副本。
+  ...createAcmeRoutes(),
 
   // Group: 内网穿透 - 由 @pages/tunnel/src/routes 提供
   // /grp-tunnel 分组 + 单个 /tunnel 叶子（提供方是页面里的一个字段，不再分成两个菜单）

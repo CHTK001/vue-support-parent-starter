@@ -3,19 +3,23 @@
  * 磁盘视图（参考图 5–6）：概览为「活动时间 + 磁盘传输速率」两张曲线与 9 项读数；
  * 详情为「健康状况 / 设备信息 / SMART 属性」三张卡。
  *
- * <p>后端当前只提供分区容量（totalGb / usedGb / usage）与整机读写速率，
- * 单盘活动时间、响应时间、温度与 S.M.A.R.T. 表通道未提供，统一显示「—」或通道说明，
- * 不拿容量使用率冒充活动时间。</p>
+ * <p>数据来源：perf 性能扩展快照的物理磁盘（活动时间 / 平均响应时间 / 读写速率 / 读写总量 /
+ * 介质类型 / 固件 / 序列号 / 健康状态 / 卷），曲线取采样缓冲里的每盘历史；
+ * 没有快照时退回分区容量口径（全机合计读写）。温度 / 剩余寿命 / 通电时间与 S.M.A.R.T. 表
+ * 需管理员权限，读不到时显示「—」，不拿容量使用率冒充活动时间。</p>
  */
 import { computed, ref } from "vue";
 import PerfChart from "./PerfChart.vue";
 import PerfHead from "./PerfHead.vue";
 import type { ChartSeries, DevicePage } from "./types";
-import type { PerfDiskIoRow, PerfDiskRow, PerfHist, PerfInfo } from "./usePerfFeed";
-import { MISSING, fin, fmtAgo, fmtClock, fmtRate, fmtSpan, volumeOf } from "./format";
+import type { PerfDiskDetail, PerfDiskIoRow, PerfDiskRow, PerfHist, PerfInfo, PerfSample } from "./usePerfFeed";
+import { fmtRespMs, physDiskType } from "./devices";
+import { MISSING, clamp, fin, fmt1, fmtAgo, fmtClock, fmtRate, fmtSpan, volumeOf } from "./format";
 
 const props = withDefaults(defineProps<{
   disk: PerfDiskRow;
+  /** perf 快照的物理磁盘（有则优先：活动时间 / 响应 / 读写速率 / 健康 / 设备信息） */
+  phys?: PerfDiskDetail | null;
   index: number;
   info: PerfInfo;
   hist: PerfHist;
@@ -23,14 +27,23 @@ const props = withDefaults(defineProps<{
   sampledAt?: number;
   diskIo?: PerfDiskIoRow[];
   diskIoError?: string;
-}>(), { sampledAt: 0, diskIo: () => [], diskIoError: "" });
+}>(), { phys: null, sampledAt: 0, diskIo: () => [], diskIoError: "" });
 
 const page = ref<DevicePage>("overview");
 const radix = ref<"dec" | "hex">("dec");
 
+/** perf 快照的物理磁盘（通道不支持时为 null → 退回分区口径） */
+const phys = computed<PerfDiskDetail | null>(() => props.phys ?? null);
+/** 物理磁盘序号（对应采样缓冲的每盘历史下标） */
+const physIdx = computed(() => (fin(phys.value?.index) && phys.value.index >= 0 ? Math.round(phys.value.index) : props.index));
+
 const vol = computed(() => volumeOf(props.disk.mount));
-const title = computed(() => `磁盘 ${props.index}${vol.value ? ` (${vol.value})` : ""}`);
-const model = computed(() => String(props.disk.name ?? "").trim());
+const title = computed(() => {
+  const vols = Array.isArray(phys.value?.volumes) ? phys.value!.volumes!.filter(Boolean).join(" ") : "";
+  const suffix = vols || vol.value;
+  return `磁盘 ${props.index}${suffix ? ` (${suffix})` : ""}`;
+});
+const model = computed(() => (String(phys.value?.model ?? "").trim() || String(props.disk.name ?? "").trim()));
 const spanText = computed(() => fmtSpan(props.spanSec));
 
 const totalGb = computed(() => (fin(props.disk.totalGb) && props.disk.totalGb > 0 ? props.disk.totalGb : null));
@@ -41,8 +54,9 @@ const usagePct = computed(() => {
   return null;
 });
 
-/** 介质类型：后端只给卷标名，能识别就写，识别不了留「—」 */
+/** 介质类型：优先快照的 mediaType + busType（"SSD (NVMe)"）；否则按卷标名猜 */
 const diskType = computed(() => {
+  if (phys.value && (phys.value.mediaType || phys.value.busType)) return physDiskType(phys.value);
   const name = String(props.disk.name ?? "");
   if (/NVMe/i.test(name)) return "SSD (NVMe)";
   if (/SSD/i.test(name)) return "SSD";
@@ -50,11 +64,12 @@ const diskType = computed(() => {
   return MISSING;
 });
 
-/** 容量字节数文本（"466 GB (500,107,862,016 字节)" 口径） */
+/** 容量字节数文本（"466 GB (500,107,862,016 字节)" 口径）：快照 sizeBytes 优先 */
 const capacityBytes = computed(() => {
-  if (totalGb.value == null) return MISSING;
-  const bytes = Math.round(totalGb.value * 1024 * 1024 * 1024);
-  return `${Math.round(totalGb.value)} GB (${bytes.toLocaleString("en-US")} 字节)`;
+  const sizeB = phys.value?.sizeBytes;
+  const bytes = fin(sizeB) && sizeB > 0 ? sizeB : (totalGb.value != null ? Math.round(totalGb.value * 1024 * 1024 * 1024) : null);
+  if (bytes == null) return MISSING;
+  return `${Math.round(bytes / 1024 / 1024 / 1024)} GB (${bytes.toLocaleString("en-US")} 字节)`;
 });
 
 /** 与当前盘匹配的磁盘 IO 累计行（名称含盘符或序号；只有一块盘时取首行） */
@@ -69,49 +84,146 @@ const ioRow = computed<PerfDiskIoRow | null>(() => {
   return hit ?? (rows.length === 1 ? rows[0] : null);
 });
 
-/** 全机磁盘读写曲线（单盘速率未提供，图上以「全机合计」小字注明口径） */
-const rateSeries = computed<ChartSeries[]>(() => [
-  { values: props.hist.diskRead.map(s => s.v), color: "var(--argus-io)", fill: false },
-  { values: props.hist.diskWrite.map(s => s.v), color: "var(--argus-io)", dashed: true, fill: false },
-]);
+/** 取曲线最后一个非空值 */
+function lastOf(list: PerfSample[]): number | null {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].v != null) return list[i].v;
+  }
+  return null;
+}
+
+/** 本盘历史（perf 快照的每盘缓冲；无快照时为空，改用全机合计） */
+const activeHist = computed<PerfSample[]>(() => props.hist.diskActive[physIdx.value] ?? []);
+const readHist = computed<PerfSample[]>(() => props.hist.diskReadByDisk[physIdx.value] ?? []);
+const writeHist = computed<PerfSample[]>(() => props.hist.diskWriteByDisk[physIdx.value] ?? []);
+
+/** 活动时间曲线：单盘活动时间（有快照才画） */
+const activeSeries = computed<ChartSeries[]>(() => [{ values: activeHist.value.map(s => s.v), color: "var(--argus-io)", fill: true }]);
+const hasActive = computed(() => fin(phys.value?.activePercent) || activeHist.value.some(s => s.v != null));
+const activeValue = computed<number | null>(() => {
+  if (fin(phys.value?.activePercent)) return clamp(phys.value.activePercent);
+  const v = lastOf(activeHist.value);
+  return v != null ? clamp(v) : null;
+});
+function activeTip(idx: number): string[] {
+  const times = props.hist.times;
+  const ago = times.length ? fmtAgo((times[times.length - 1] - times[Math.max(0, Math.min(times.length - 1, idx))]) / 1000) : "";
+  const v = activeHist.value[idx]?.v;
+  return [ago, `— 活动时间 ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+}
+
+/** 磁盘传输速率曲线：有快照按本盘读 / 写（KB/s），否则退回全机合计并注明口径 */
+const rateSeries = computed<ChartSeries[]>(() => {
+  if (phys.value) {
+    return [
+      { values: readHist.value.map(s => s.v), color: "var(--argus-io)", fill: false },
+      { values: writeHist.value.map(s => s.v), color: "var(--argus-io)", dashed: true, fill: false },
+    ];
+  }
+  return [
+    { values: props.hist.diskRead.map(s => s.v), color: "var(--argus-io)", fill: false },
+    { values: props.hist.diskWrite.map(s => s.v), color: "var(--argus-io)", dashed: true, fill: false },
+  ];
+});
+const rateReadNow = computed<number | null>(() => {
+  if (phys.value) return fin(phys.value.readKbps) ? phys.value.readKbps : lastOf(readHist.value);
+  return fin(props.info.diskReadKbs) ? props.info.diskReadKbs : lastOf(props.hist.diskRead);
+});
+const rateWriteNow = computed<number | null>(() => {
+  if (phys.value) return fin(phys.value.writeKbps) ? phys.value.writeKbps : lastOf(writeHist.value);
+  return fin(props.info.diskWriteKbs) ? props.info.diskWriteKbs : lastOf(props.hist.diskWrite);
+});
 function rateTip(idx: number): string[] {
   const times = props.hist.times;
   const ago = times.length ? fmtAgo((times[times.length - 1] - times[Math.max(0, Math.min(times.length - 1, idx))]) / 1000) : "";
-  return [
-    ago,
-    `— 读取 ${fmtRate(props.hist.diskRead[idx]?.v)}`,
-    `-- 写入 ${fmtRate(props.hist.diskWrite[idx]?.v)}`,
-  ];
+  const r = phys.value ? readHist.value[idx]?.v : props.hist.diskRead[idx]?.v;
+  const w = phys.value ? writeHist.value[idx]?.v : props.hist.diskWrite[idx]?.v;
+  return [ago, `— 读取 ${fmtRate(r)}`, `-- 写入 ${fmtRate(w)}`];
 }
 
-const stats = computed(() => [
-  { title: "活动时间", value: MISSING, unit: "%", note: "" },
-  { title: "平均响应时间", value: MISSING, unit: "毫秒", note: "" },
-  { title: "读取速度", value: fmtRate(props.info.diskReadKbs), unit: "", note: "全机合计" },
-  { title: "写入速度", value: fmtRate(props.info.diskWriteKbs), unit: "", note: "全机合计" },
-  { title: "温度", value: MISSING, unit: "°C", note: "" },
-  { title: "容量", value: totalGb.value != null ? String(Math.round(totalGb.value)) : MISSING, unit: totalGb.value != null ? "GB" : "", note: totalGb.value != null && usedGb.value != null ? `已用 ${usedGb.value.toFixed(1)} GB` : "" },
-  { title: "类型", value: diskType.value, unit: "", note: "" },
-  { title: "卷", value: vol.value || "无", unit: "", note: "" },
-  { title: "警告温度", value: MISSING, unit: "°C", note: "" },
-]);
+/** 健康状态中文（快照的 HealthStatus：Healthy / Warning / Unhealthy） */
+const healthText = computed(() => {
+  const h = String(phys.value?.health ?? "").trim();
+  if (!h) return MISSING;
+  const low = h.toLowerCase();
+  if (low === "healthy" || low === "ok") return "良好";
+  if (low === "warning") return "警告";
+  if (low === "unhealthy") return "不良";
+  return h;
+});
+const healthOk = computed(() => {
+  const low = String(phys.value?.health ?? "").trim().toLowerCase();
+  return low === "healthy" || low === "ok";
+});
 
-/** 健康卡的三条进度条：状态 / 剩余寿命 / 温度 / 可用备用空间（值均未提供，仅保留版式） */
-const healthMeters = computed(() => [
-  { key: "life", label: "剩余寿命", value: MISSING, note: "" },
-  { key: "temp", label: "温度", value: MISSING, note: "警告 — °C - 严重 — °C" },
-  { key: "spare", label: "可用备用空间", value: MISSING, note: "阈值 —" },
-]);
+const stats = computed(() => {
+  const p = phys.value;
+  const capGb = fin(p?.sizeBytes) && p.sizeBytes > 0 ? p.sizeBytes / 1073741824 : totalGb.value;
+  const usedNote = usedGb.value != null && capGb != null ? `${p && vol.value ? `${vol.value} ` : ""}已用 ${usedGb.value.toFixed(1)} GB` : "";
+  const vols = Array.isArray(p?.volumes) ? p!.volumes!.filter(Boolean).join(" ") : "";
+  return [
+    { title: "活动时间", value: activeValue.value != null ? String(Math.round(activeValue.value)) : MISSING, unit: "%", note: "" },
+    { title: "平均响应时间", value: fin(p?.avgResponseMs) ? fmt1(p!.avgResponseMs) : MISSING, unit: "毫秒", note: "" },
+    { title: "读取速度", value: fmtRate(rateReadNow.value), unit: "", note: p ? "" : "全机合计" },
+    { title: "写入速度", value: fmtRate(rateWriteNow.value), unit: "", note: p ? "" : "全机合计" },
+    { title: "温度", value: fin(p?.temperatureC) ? String(Math.round(p!.temperatureC!)) : MISSING, unit: "°C", note: fin(p?.temperatureC) ? "" : "SMART 不可用" },
+    { title: "容量", value: capGb != null ? String(Math.round(capGb)) : MISSING, unit: capGb != null ? "GB" : "", note: usedNote },
+    { title: "类型", value: diskType.value, unit: "", note: "" },
+    { title: "卷", value: vols || vol.value || "无", unit: "", note: "" },
+    { title: "警告温度", value: fin(p?.temperatureMaxC) ? String(Math.round(p!.temperatureMaxC!)) : MISSING, unit: "°C", note: "" },
+  ];
+});
 
-/** 健康卡数据行（6 项） */
-const healthFacts = computed(() => [
-  { title: "读取总量", value: ioRow.value && fin(ioRow.value.readBytes) ? fmtBytesShort(ioRow.value.readBytes) : MISSING },
-  { title: "写入总量", value: ioRow.value && fin(ioRow.value.writtenBytes) ? fmtBytesShort(ioRow.value.writtenBytes) : MISSING },
-  { title: "通电时间", value: MISSING },
-  { title: "通电次数", value: MISSING },
-  { title: "不安全关机", value: MISSING },
-  { title: "介质错误", value: MISSING },
-]);
+/** 健康卡的进度条：剩余寿命（100 − 磨损）/ 温度（含警告温度）/ 可用备用空间；SMART 计数器读不到时为「—」 */
+const lifeLeft = computed<number | null>(() => (fin(phys.value?.wearPercent) ? clamp(100 - phys.value!.wearPercent!) : null));
+const healthMeters = computed(() => {
+  const p = phys.value;
+  const temp = fin(p?.temperatureC) ? p!.temperatureC! : null;
+  const maxT = fin(p?.temperatureMaxC) ? p!.temperatureMaxC! : null;
+  return [
+    {
+      key: "life",
+      label: "剩余寿命",
+      value: lifeLeft.value != null ? `${Math.round(lifeLeft.value)}%` : MISSING,
+      meter: lifeLeft.value ?? 0,
+      note: lifeLeft.value != null ? `已用寿命 ${fmt1(p?.wearPercent)}%` : "需管理员权限读取 SMART",
+    },
+    {
+      key: "temp",
+      label: "温度",
+      value: temp != null ? `${Math.round(temp)} °C` : MISSING,
+      meter: temp != null ? clamp(temp) : 0,
+      note: `警告 ${maxT != null ? `${Math.round(maxT)} °C` : MISSING} - 严重 ${MISSING} °C`,
+    },
+    { key: "spare", label: "可用备用空间", value: MISSING, meter: 0, note: "阈值 —" },
+  ];
+});
+const healthPct = computed(() => {
+  const v = healthText.value;
+  if (v === "良好") return 100;
+  if (v === "警告") return 60;
+  if (v === "不良") return 20;
+  return 0;
+});
+
+/** 健康卡数据行（6 项）：读写总量取快照累计字节，其次 disk-io 分区 */
+const healthFacts = computed(() => {
+  const p = phys.value;
+  const readB = fin(p?.readTotalBytes) ? p!.readTotalBytes! : (ioRow.value && fin(ioRow.value.readBytes) ? ioRow.value.readBytes : null);
+  const writeB = fin(p?.writeTotalBytes) ? p!.writeTotalBytes! : (ioRow.value && fin(ioRow.value.writtenBytes) ? ioRow.value.writtenBytes : null);
+  const hours = p?.powerOnHours;
+  const mediaErr = fin(p?.readErrorsUncorrected) || fin(p?.writeErrorsUncorrected)
+    ? String((p!.readErrorsUncorrected ?? 0) + (p!.writeErrorsUncorrected ?? 0))
+    : MISSING;
+  return [
+    { title: "读取总量", value: readB != null ? fmtBytesShort(readB) : MISSING },
+    { title: "写入总量", value: writeB != null ? fmtBytesShort(writeB) : MISSING },
+    { title: "通电时间", value: fin(hours) ? `${Math.round(hours)} 小时` : MISSING },
+    { title: "通电次数", value: MISSING },
+    { title: "不安全关机", value: MISSING },
+    { title: "介质错误", value: mediaErr },
+  ];
+});
 
 function fmtBytesShort(bytes: number): string {
   const gb = bytes / 1024 / 1024 / 1024;
@@ -120,27 +232,59 @@ function fmtBytesShort(bytes: number): string {
 }
 
 /** 设备信息两列 */
-const deviceLeft = computed(() => [
-  { label: "型号", value: model.value || MISSING },
-  { label: "固件版本", value: MISSING },
-  { label: "序列号", value: MISSING },
-  { label: "容量", value: capacityBytes.value },
-  { label: "卷", value: vol.value || "无" },
-]);
-const deviceRight = computed(() => [
-  { label: "接口", value: MISSING },
-  { label: "传输模式", value: MISSING },
-  { label: "标准", value: String(props.disk.fsType ?? "").trim() || MISSING },
-  { label: "扇区大小", value: MISSING },
-  { label: "支持的功能", value: MISSING },
-]);
+const deviceLeft = computed(() => {
+  const p = phys.value;
+  const vols = Array.isArray(p?.volumes) && p!.volumes!.length ? p!.volumes!.filter(Boolean).join(" ") : "";
+  return [
+    { label: "型号", value: model.value || MISSING },
+    { label: "固件版本", value: String(p?.firmware ?? "").trim() || MISSING },
+    { label: "序列号", value: String(p?.serial ?? "").trim() || MISSING },
+    { label: "容量", value: capacityBytes.value },
+    { label: "卷", value: vols || vol.value || "无" },
+    { label: "分区样式", value: String(p?.partitionStyle ?? "").trim() || MISSING },
+  ];
+});
+const deviceRight = computed(() => {
+  const p = phys.value;
+  return [
+    { label: "接口", value: String(p?.busType ?? "").trim() || MISSING },
+    { label: "传输模式", value: String(p?.mediaType ?? "").trim() || MISSING },
+    { label: "标准", value: String(props.disk.fsType ?? "").trim() || MISSING },
+    { label: "扇区大小", value: MISSING },
+    { label: "支持的功能", value: MISSING },
+  ];
+});
 
-/** SMART 三分组表头（图 6：健康 / 使用情况 / 温度） */
-const smartGroups = [
-  { key: "health", title: "健康", rows: ["严重警告", "可用备用空间", "可用备用空间阈值", "已用寿命", "介质与数据完整性错误", "错误日志条目"] },
-  { key: "usage", title: "使用情况", rows: ["读取数据单位", "写入数据单位", "主机读取命令", "主机写入命令", "控制器忙碌时间", "通电次数", "通电时间", "不安全关机次数"] },
-  { key: "temp", title: "温度", rows: ["综合温度", "温度传感器 1", "温度传感器 2", "警告温度时间", "严重温度时间", "热管理温度 1 转换次数", "热管理温度 2 转换次数", "热管理温度 1 总时间", "热管理温度 2 总时间"] },
-];
+/** SMART 表某项的（数值 / 原始值）：只有存储可靠性计数器确实提供的项才填，其余保持「—」 */
+function smartCell(group: string, row: string): { value: string; raw: string } {
+  const p = phys.value;
+  const none = { value: MISSING, raw: MISSING };
+  if (!p) return none;
+  if (group === "health") {
+    if (row === "已用寿命" && fin(p.wearPercent)) return { value: `${Math.round(p.wearPercent)} %`, raw: String(p.wearPercent) };
+    if (row === "介质与数据完整性错误" && (fin(p.readErrorsUncorrected) || fin(p.writeErrorsUncorrected))) {
+      const n = (p.readErrorsUncorrected ?? 0) + (p.writeErrorsUncorrected ?? 0);
+      return { value: String(n), raw: String(n) };
+    }
+    return none;
+  }
+  if (group === "usage") {
+    if (row === "通电时间" && fin(p.powerOnHours)) return { value: `${Math.round(p.powerOnHours)} h`, raw: String(p.powerOnHours) };
+    return none;
+  }
+  if (group === "temp") {
+    if (row === "综合温度" && fin(p.temperatureC)) return { value: `${Math.round(p.temperatureC)} °C`, raw: String(p.temperatureC) };
+    return none;
+  }
+  return none;
+}
+
+/** SMART 三分组表（图 6：健康 / 使用情况 / 温度） */
+const smartGroups = computed(() => [
+  { key: "health", title: "健康", names: ["严重警告", "可用备用空间", "可用备用空间阈值", "已用寿命", "介质与数据完整性错误", "错误日志条目"] },
+  { key: "usage", title: "使用情况", names: ["读取数据单位", "写入数据单位", "主机读取命令", "主机写入命令", "控制器忙碌时间", "通电次数", "通电时间", "不安全关机次数"] },
+  { key: "temp", title: "温度", names: ["综合温度", "温度传感器 1", "温度传感器 2", "警告温度时间", "严重温度时间", "热管理温度 1 转换次数", "热管理温度 2 转换次数", "热管理温度 1 总时间", "热管理温度 2 总时间"] },
+].map(g => ({ key: g.key, title: g.title, rows: g.names.map(name => ({ name, ...smartCell(g.key, name) })) })));
 </script>
 
 <template>
@@ -153,25 +297,38 @@ const smartGroups = [
       <div class="pv-frame disk-frame" :style="{ '--tone': 'var(--argus-io)' }">
         <div class="pv-frame__cap">
           <span class="pv-frame__label">活动时间</span>
-          <span class="pv-frame__value">{{ MISSING }}<small>%</small></span>
+          <span class="pv-frame__value">{{ activeValue != null ? Math.round(activeValue) : MISSING }}<small v-if="activeValue != null">%</small></span>
         </div>
-        <p class="pv-empty disk-empty">通道未提供单盘活动时间</p>
-        <div class="pv-frame__axis">
-          <span>{{ spanText }}</span>
-        </div>
+        <template v-if="hasActive">
+          <div class="pv-plot">
+            <span class="pv-frame__ymax">100%</span>
+            <PerfChart :series="activeSeries" :times="hist.times" :max="100" :height="150" :tooltip="activeTip" aria-label="磁盘活动时间曲线" />
+          </div>
+          <div class="pv-frame__axis">
+            <span>{{ spanText }}</span>
+            <span class="pv-frame__legend"><span><i :style="{ color: 'var(--argus-io)' }"></i>活动时间</span></span>
+          </div>
+        </template>
+        <template v-else>
+          <p class="pv-empty disk-empty">通道未提供单盘活动时间</p>
+          <div class="pv-frame__axis">
+            <span>{{ spanText }}</span>
+          </div>
+        </template>
       </div>
 
-      <!-- 磁盘传输速率（单盘速率通道未提供，按整机读写曲线标注口径） -->
+      <!-- 磁盘传输速率：有 perf 快照按本盘读 / 写曲线，否则退回整机合计并注明口径 -->
       <div class="pv-frame disk-frame" :style="{ '--tone': 'var(--argus-io)' }">
         <div class="pv-frame__cap">
-          <span class="pv-frame__label">磁盘传输速率<small>全机合计</small></span>
-          <span class="pv-frame__value">{{ fmtRate(info.diskReadKbs) }}</span>
+          <span class="pv-frame__label">磁盘传输速率<small v-if="!phys">全机合计</small></span>
+          <span class="pv-frame__value">{{ fmtRate(rateReadNow) }}</span>
         </div>
         <PerfChart
           :series="rateSeries"
+          :times="hist.times"
           :height="150"
           :tooltip="rateTip"
-          aria-label="磁盘读写速率曲线（全机合计）"
+          :aria-label="phys ? '磁盘读写速率曲线' : '磁盘读写速率曲线（全机合计）'"
         />
         <div class="pv-frame__axis">
           <span>{{ spanText }}</span>
@@ -206,17 +363,17 @@ const smartGroups = [
           <div class="disk-meter">
             <div class="disk-meter__cap">
               <span>状态</span>
-              <b class="is-muted">{{ MISSING }}</b>
+              <b :class="{ 'is-muted': healthText === MISSING }">{{ healthText }}</b>
             </div>
-            <div class="disk-meter__track"><i style="width: 0%" /></div>
-            <small class="disk-meter__note">通道未提供 S.M.A.R.T. 状态</small>
+            <div class="disk-meter__track"><i :style="{ width: `${healthPct}%` }" /></div>
+            <small class="disk-meter__note">{{ phys ? "物理磁盘健康状态（Get-PhysicalDisk）" : "通道未提供物理磁盘健康状态" }}</small>
           </div>
           <div v-for="m in healthMeters" :key="m.key" class="disk-meter">
             <div class="disk-meter__cap">
               <span>{{ m.label }}</span>
-              <b class="is-muted">{{ m.value }}</b>
+              <b :class="{ 'is-muted': m.value === MISSING }">{{ m.value }}</b>
             </div>
-            <div class="disk-meter__track"><i style="width: 0%" /></div>
+            <div class="disk-meter__track"><i :style="{ width: `${m.meter}%` }" /></div>
             <small class="disk-meter__note">{{ m.note || "通道未提供" }}</small>
           </div>
         </div>
@@ -260,12 +417,14 @@ const smartGroups = [
         <div class="disk-smart">
           <div v-for="g in smartGroups" :key="g.key" class="disk-smart__col">
             <div class="disk-smart__head"><span>{{ g.title }}</span><span>数值</span><span>原始值</span></div>
-            <div v-for="row in g.rows" :key="row" class="disk-smart__row">
-              <span>{{ row }}</span><span class="is-muted">{{ MISSING }}</span><span class="is-muted">{{ MISSING }}</span>
+            <div v-for="row in g.rows" :key="row.name" class="disk-smart__row">
+              <span>{{ row.name }}</span>
+              <span :class="{ 'is-muted': row.value === MISSING }">{{ row.value }}</span>
+              <span :class="{ 'is-muted': row.raw === MISSING }">{{ row.raw }}</span>
             </div>
           </div>
         </div>
-        <p class="pv-note">当前采集通道未提供 S.M.A.R.T. / NVMe 健康日志（需管理员权限或厂商驱动），表中数值显示「—」。</p>
+        <p class="pv-note">S.M.A.R.T. 读数来自存储可靠性计数器（由 SYSTEM 级特权采集器读取后合并）；固件未上报的项（可用备用空间、通电次数、警告 / 严重温度时间、热管理转换次数等）显示「—」。</p>
       </section>
     </template>
   </div>

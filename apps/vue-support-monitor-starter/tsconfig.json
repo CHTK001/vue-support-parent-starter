@@ -19,6 +19,8 @@
       "@pages/generator": ["../../pages/generator/src/index.ts"],
       "@pages/docker/*": ["../../pages/docker/*"],
       "@pages/docker": ["../../pages/docker/src/index.ts"],
+      "@pages/acme/*": ["../../pages/acme/*"],
+      "@pages/acme": ["../../pages/acme/src/index.ts"],
       "@pages/monitor/*": ["../../pages/monitor/*"],
       "@pages/monitor": ["../../pages/monitor/src/index.ts"],
       // OSGi 插件中心（@pages/osgi）：分组「插件中心」+ 叶子 /collect/osgi，
@@ -166,6 +168,7 @@
     "../../pages/filesystem/src/**/*.d.ts",
     "../../pages/datasource/src/**/*.d.ts",
     "../../pages/docker/src/**/*.d.ts",
+    "../../pages/acme/src/**/*.d.ts",
       "../../pages/device/src/**/*.d.ts",
       "../../pages/debug/src/**/*.d.ts",
       "../../pages/screen/src/**/*.d.ts",

@@ -27,6 +27,7 @@ import type {
   DeltaPage,
   DeltaShardStat,
   DlCollectorSpec,
+  DlMetricsHistory,
   DlService,
   DlSpiCatalog,
   DlSubscription,
@@ -196,6 +197,9 @@ export function createDatalakeApi(apiBase = "") {
       request<DlSpiCatalog>("GET", kind ? `/spi?kind=${encodeURIComponent(kind)}` : "/spi", undefined, apiBase),
     getMetrics: () =>
       request<{ at: number; services: DlService[] }>("GET", "/metrics", undefined, apiBase),
+    /** 最近 N 分钟指标趋势（全域聚合采样点，总览页趋势图用） */
+    metricsHistory: (minutes = 30) =>
+      request<DlMetricsHistory>("GET", `/metrics/history?minutes=${encodeURIComponent(String(minutes))}`, undefined, apiBase),
     listSubscriptions: () => request<DlSubscription[]>("GET", "/subscriptions", undefined, apiBase),
     disableSubscriber: (id: string) =>
       request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/disable`, {}, apiBase),

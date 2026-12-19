@@ -644,8 +644,6 @@ export * from './hostProfile';
 // 实现见 hostFile.ts，统一从本文件转出。
 export * from './hostFile';
 
-// ===== ACME 证书 =====
-// 实现见 acmeApi.ts，统一从本文件转出。
-export * from './acmeApi';
+// ACME 证书 API 已随业务迁出：见 @pages/acme（pages/acme/src/api/acmeApi.ts）
 export * from './serviceManage';
 

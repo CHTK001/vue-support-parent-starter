@@ -556,6 +556,7 @@ export default createVite({
     "@pages/cdp": "pages/cdp/src",
     "@pages/device": "pages/device",
     "@pages/docker": "pages/docker",
+    "@pages/acme": "pages/acme",
     // pages/tunnel 已交付：内网穿透路由（单页面 TunnelPage，提供方在页内选）
     "@pages/tunnel": "pages/tunnel",
     // 可视化大屏（@pages/bigscreen）：three-screen-lab 七屏整体迁入 pages/screen
@@ -672,9 +673,14 @@ export default createVite({
         target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
-      // deltaLake 历史/时间旅行（spring-support-delta-lake-starter，与数据湖同宿主 18196）。
+      // deltaLake 历史/时间旅行（spring-support-travel-starter，与数据湖同宿主 18196）。
       // 必须排在 /v2 之前：否则落到默认 /v2 → 8082（未监听该端点）→ 404。
       "/v2/delta-history": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
+        changeOrigin: true,
+      },
+      // 时间回溯（/v2/travel/**：变更台账、洞察、行版本链、回滚预览、清理/捕获），与数据湖同宿主 18196。
+      "/v2/travel": {
         target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
@@ -965,6 +971,10 @@ export default createVite({
         changeOrigin: true,
       },
       "/v2/delta-history": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
+        changeOrigin: true,
+      },
+      "/v2/travel": {
         target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },

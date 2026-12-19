@@ -10,31 +10,60 @@ import { computed } from "vue";
 import PerfChart from "./PerfChart.vue";
 import PerfHead from "./PerfHead.vue";
 import type { ChartSeries } from "./types";
-import type { PerfHist, PerfInfo, PerfMemModuleRow } from "./usePerfFeed";
-import { MISSING, fin, fmtAgo, fmtMb, fmtSpan, fmtCount } from "./format";
+import type { PerfHist, PerfInfo, PerfMemModuleRow, PerfSnapshot } from "./usePerfFeed";
+import { MISSING, fin, fmtAgo, fmtBytes, fmtMb, fmtSpan, fmtCount } from "./format";
 
 const props = withDefaults(defineProps<{
   info: PerfInfo;
   hist: PerfHist;
   spanSec: number;
   memModules?: PerfMemModuleRow[];
-}>(), { memModules: () => [] });
+  /** perf 性能扩展快照（内存构成：可用 / 已缓存 / 已提交 / 缓冲池 / 已修改 / 备用 / 空闲） */
+  snap?: PerfSnapshot | null;
+}>(), { memModules: () => [], snap: null });
 
 const spanText = computed(() => fmtSpan(props.spanSec));
-const totalMb = computed(() => (fin(props.info.memoryTotalMb) && props.info.memoryTotalMb > 0 ? props.info.memoryTotalMb : null));
-const usedMb = computed(() => (fin(props.info.memoryUsedMb) ? props.info.memoryUsedMb : null));
+/** perf 快照的内存构成（通道不支持时为 null） */
+const mem = computed(() => props.snap?.memory ?? null);
+
+/** 字节 → MB（无效返回 null） */
+function toMb(bytes: unknown): number | null {
+  return fin(bytes) && bytes >= 0 ? bytes / 1048576 : null;
+}
+
+const totalMb = computed(() => {
+  const bytes = mem.value?.totalBytes;
+  if (fin(bytes) && bytes > 0) return bytes / 1048576;
+  return fin(props.info.memoryTotalMb) && props.info.memoryTotalMb > 0 ? props.info.memoryTotalMb : null;
+});
+/** 「使用中」= 物理总量 − 可用（任务管理器口径）；快照缺失时退回画像的 memoryUsedMb */
+const usedMb = computed(() => {
+  const t = mem.value?.totalBytes;
+  const a = mem.value?.availableBytes;
+  if (fin(t) && fin(a)) return Math.max(0, (t - a) / 1048576);
+  return fin(props.info.memoryUsedMb) ? props.info.memoryUsedMb : null;
+});
 const totalGb = computed(() => (totalMb.value != null ? totalMb.value / 1024 : null));
 const usedGb = computed(() => (usedMb.value != null ? usedMb.value / 1024 : null));
 const pct = computed(() => {
-  if (fin(props.info.memoryUsage)) return Math.max(0, Math.min(100, props.info.memoryUsage));
   if (totalMb.value && usedMb.value != null) return Math.max(0, Math.min(100, (usedMb.value / totalMb.value) * 100));
+  if (fin(props.info.memoryUsage)) return Math.max(0, Math.min(100, props.info.memoryUsage));
   return null;
 });
 
-/** 缓存字节 → MB（通道未给为 null） */
-const cachedMb = computed(() => (fin(props.info.cachedBytes) && props.info.cachedBytes >= 0 ? props.info.cachedBytes / 1024 / 1024 : null));
-/** 可用 = 总量 − 已用（按 Windows「可用」口径含备用页，故这里只给剩余量） */
+/** 已缓存：快照 CacheBytes 优先，其次画像 cachedBytes */
+const cachedMb = computed(() => {
+  const v = toMb(mem.value?.cacheBytes);
+  if (v != null) return v;
+  return fin(props.info.cachedBytes) && props.info.cachedBytes >= 0 ? props.info.cachedBytes / 1024 / 1024 : null;
+});
+/** 备用（Standby）/ 空闲（Free）：快照内存构成的细分 */
+const standbyMb = computed(() => toMb(mem.value?.standbyBytes));
+const freeOnlyMb = computed(() => toMb(mem.value?.freeBytes));
+/** 可用（= 备用 + 空闲）；快照缺失时退回 总量 − 已用 */
 const freeMb = computed(() => {
+  const avail = toMb(mem.value?.availableBytes);
+  if (avail != null) return avail;
   if (totalMb.value == null || usedMb.value == null) return null;
   return Math.max(0, totalMb.value - usedMb.value);
 });
@@ -56,8 +85,13 @@ const model = computed(() => {
   return [size, memType.value].filter(Boolean).join(" ");
 });
 
-/** 已提交 = 内存已用 + 页面文件已用；上限 = 内存总量 + 页面文件总量（导出值，界面带注释） */
+/** 已提交：快照 CommittedBytes / CommitLimitBytes 优先；否则 内存已用 + 页面文件已用（导出值） */
 const committed = computed(() => {
+  const usedB = mem.value?.committedBytes;
+  const limitB = mem.value?.commitLimitBytes;
+  if (fin(usedB) && fin(limitB) && limitB > 0) {
+    return { usedGb: usedB / 1073741824, totalGb: limitB / 1073741824 };
+  }
   if (usedMb.value == null || totalMb.value == null) return null;
   if (!fin(props.info.pagefileUsedMb) || !fin(props.info.pagefileTotalMb)) return null;
   return {
@@ -66,26 +100,28 @@ const committed = computed(() => {
   };
 });
 
-/** 堆叠条分段：使用中（深紫）/ 备用（半透）/ 空闲（浅淡） */
+/** 堆叠条分段：使用中（深紫）/ 备用（半透）/ 空闲（浅淡）；备用取快照 StandbyBytes，缺省沿用「缓存 ≈ 备用」 */
 const barSegments = computed(() => {
   if (totalMb.value == null || usedMb.value == null) return [];
   const total = totalMb.value;
   const segs: Array<{ key: string; pct: number }> = [];
   const inUse = Math.max(0, Math.min(total, usedMb.value));
   segs.push({ key: "inUse", pct: (inUse / total) * 100 });
-  const standby = cachedMb.value != null ? Math.max(0, Math.min(total - inUse, cachedMb.value)) : 0;
+  const avail = Math.max(0, total - inUse);
+  const standbyRaw = standbyMb.value != null ? standbyMb.value : (cachedMb.value ?? 0);
+  const standby = Math.max(0, Math.min(avail, standbyRaw));
+  const free = Math.max(0, avail - standby);
   if (standby > 0) segs.push({ key: "standby", pct: (standby / total) * 100 });
-  const free = Math.max(0, total - inUse - standby);
   if (free > 0) segs.push({ key: "free", pct: (free / total) * 100 });
   return segs;
 });
 
 const legend = computed(() => [
   { key: "inUse", label: "使用中", swatch: "solid", value: fmtMb(usedMb.value) },
-  { key: "compressed", label: "已压缩", swatch: "hatch", value: MISSING },
-  { key: "modified", label: "已修改", swatch: "mid", value: MISSING },
-  { key: "standby", label: "备用", swatch: "soft", value: fmtMb(cachedMb.value) },
-  { key: "free", label: "空闲", swatch: "faint", value: fmtMb(freeMb.value) },
+  { key: "compressed", label: "已压缩", swatch: "hatch", value: fmtBytes(mem.value?.compressedBytes) },
+  { key: "modified", label: "已修改", swatch: "mid", value: fmtBytes(mem.value?.modifiedBytes) },
+  { key: "standby", label: "备用", swatch: "soft", value: fmtMb(standbyMb.value ?? cachedMb.value) },
+  { key: "free", label: "空闲", swatch: "faint", value: freeOnlyMb.value != null ? fmtMb(freeOnlyMb.value) : fmtMb(freeMb.value) },
 ]);
 
 const chartSeries = computed<ChartSeries[]>(() => [{ values: props.hist.mem.map(s => s.v), color: "var(--argus-mem)", fill: true }]);
@@ -99,28 +135,35 @@ function memTip(idx: number): string[] {
 }
 
 /** 第一行读数（6 项） */
-const stats = computed(() => [
-    { title: "使用中 (已压缩)", value: fmtMb(usedMb.value), unit: "", note: "(已压缩 —)" },
+const stats = computed(() => {
+  const comp = fmtBytes(mem.value?.compressedBytes);
+  const c = committed.value;
+  return [
+    { title: "使用中 (已压缩)", value: fmtMb(usedMb.value), unit: "", note: `(已压缩 ${comp})` },
     { title: "可用", value: fmtMb(freeMb.value), unit: "", note: "" },
     {
       title: "已提交",
-      value: committed.value ? `${committed.value.usedGb.toFixed(1)} / ${committed.value.totalGb.toFixed(1)}` : MISSING,
-      unit: committed.value ? "GB" : "",
-      note: committed.value ? "内存已用 + 页面文件" : "页面文件未提供",
+      value: c ? `${c.usedGb.toFixed(1)} / ${c.totalGb.toFixed(1)}` : MISSING,
+      unit: c ? "GB" : "",
+      note: c ? (fin(mem.value?.committedBytes) ? "已提交 / 提交限制" : "内存已用 + 页面文件") : "页面文件未提供",
     },
     { title: "已缓存", value: fmtMb(cachedMb.value), unit: "", note: "" },
-    { title: "分页缓冲池", value: MISSING, unit: "", note: "" },
-    { title: "非分页缓冲池", value: MISSING, unit: "", note: "" },
-]);
+    { title: "分页缓冲池", value: fmtBytes(mem.value?.poolPagedBytes), unit: "", note: "" },
+    { title: "非分页缓冲池", value: fmtBytes(mem.value?.poolNonpagedBytes), unit: "", note: "" },
+  ];
+});
 
 /** 第二行规格（5 项，右对齐） */
-const specs2 = computed(() => [
+const specs2 = computed(() => {
+  const reservedMb = mem.value?.hardwareReservedBytes != null ? toMb(mem.value.hardwareReservedBytes) : null;
+  return [
     { title: "速度", value: memSpeed.value != null ? fmtCount(memSpeed.value) : MISSING, unit: memSpeed.value != null ? "MT/s" : "" },
     { title: "已使用的插槽", value: props.memModules.length ? String(props.memModules.length) : MISSING, unit: props.memModules.length ? "条" : "" },
     { title: "外形规格", value: memForm.value, unit: "" },
     { title: "类型", value: memType.value || MISSING, unit: "" },
-    { title: "为硬件保留", value: MISSING, unit: "" },
-]);
+    { title: "为硬件保留", value: fmtMb(reservedMb), unit: "" },
+  ];
+});
 </script>
 
 <template>
@@ -140,6 +183,7 @@ const specs2 = computed(() => [
         <span v-if="yMaxText" class="pv-frame__ymax">{{ yMaxText }}</span>
         <PerfChart
           :series="chartSeries"
+          :times="hist.times"
           :max="totalMb"
           :height="190"
           :tooltip="memTip"

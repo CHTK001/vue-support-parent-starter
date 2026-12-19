@@ -28,6 +28,16 @@ export interface HostHistoryPoint {
   processCount: number | null;
   threadCount: number | null;
   gpuPercent: number | null;
+  /** CPU 当前频率（MHz，可空） */
+  cpuFreqMhz?: number | null;
+  /** CPU 温度（℃，可空） */
+  cpuTempC?: number | null;
+  /** CPU 功耗（W，可空） */
+  cpuPowerW?: number | null;
+  /** GPU 温度（℃，可空） */
+  gpuTempC?: number | null;
+  /** GPU 功耗（W，可空） */
+  gpuPowerW?: number | null;
   /** 聚合帧的峰值（raw 帧为 null） */
   cpuMax?: number | null;
   memMax?: number | null;

@@ -22,7 +22,7 @@ import PerfDiskView from "./perf/PerfDiskView.vue";
 import PerfNetworkView from "./perf/PerfNetworkView.vue";
 import PerfGpuView from "./perf/PerfGpuView.vue";
 import PerfBatteryView from "./perf/PerfBatteryView.vue";
-import { usePerfFeed, type PerfGpuRow } from "./perf/usePerfFeed";
+import { usePerfFeed, type PerfBatteryRow, type PerfDiskDetail, type PerfGpuRow } from "./perf/usePerfFeed";
 import {
   buildDevices,
   listedDisks,
@@ -40,8 +40,8 @@ const props = withDefaults(defineProps<{
 const hostIdRef = computed(() => Number(props.hostId) || 0);
 const feed = usePerfFeed(hostIdRef);
 const {
-  info, disks, nics, gpus, batteries, sensors, memModules, diskIo, sectionErrors,
-  hist, loading, ready, error, staleError, sampledAt, spanSec, loadAll,
+  info, disks, nics, gpus, batteries, sensors, memModules, diskIo, snap, sectionErrors,
+  hist, loading, ready, error, staleError, perfError, sampledAt, spanSec, loadAll,
 } = feed;
 
 /** 左栏设备清单（全部由真实数据派生） */
@@ -52,6 +52,7 @@ const devices = computed(() => buildDevices({
   gpus: gpus.value,
   batteries: batteries.value,
   hist,
+  snap: snap.value,
 }));
 
 /** 当前选中的设备键（切主机 / 设备消失时回到 CPU 或首项） */
@@ -67,15 +68,32 @@ const active = computed(() => devices.value.find(d => d.key === activeKey.value)
 
 /** 与左栏同一份排序 / 兜底口径，供各视图按 index 取原始行 */
 const diskList = computed(() => listedDisks(disks.value, info.value));
+/** perf 快照的物理磁盘：按盘序号索引（左栏磁盘行在有快照时以物理盘为准） */
+const physByIndex = computed(() => {
+  const map = new Map<number, PerfDiskDetail>();
+  for (const d of snap.value?.disks ?? []) {
+    const idx = fin(d.index) && d.index >= 0 ? Math.round(d.index) : 0;
+    map.set(idx, d);
+  }
+  return map;
+});
+const hasPhys = computed(() => physByIndex.value.size > 0);
 const nicList = computed(() => listedNics(nics.value));
 const nicTitleList = computed(() => nicTitles(nicList.value));
 const nicPrimary = computed(() => primaryNicIndex(nicList.value, info.value.privateIp));
 const gpuList = computed<PerfGpuRow[]>(() => {
+  const snapGpus = snap.value?.gpus ?? [];
   if (gpus.value.length) return gpus.value;
+  if (snapGpus.length) return snapGpus.map(g => ({ name: g.name ?? undefined, usage: g.usagePercent ?? null }));
   const model = String(info.value.gpu ?? "").trim();
   return model
     ? [{ name: model, usage: fin(info.value.gpuPercent) ? info.value.gpuPercent : null, temperatureC: fin(info.value.gpuTempC) ? info.value.gpuTempC : null, powerW: fin(info.value.gpuPowerW) ? info.value.gpuPowerW : null }]
     : [];
+});
+/** 电池列表：batteries 分区优先，空时用 perf 快照的电池详情兜底 */
+const batteryList = computed<PerfBatteryRow[]>(() => {
+  if (batteries.value.length) return batteries.value;
+  return (snap.value?.batteries ?? []).map(b => ({ name: b.name ?? undefined, percentage: b.percentage ?? null, state: b.state ?? undefined }));
 });
 
 /** 首屏 / 错误 / 就绪 */
@@ -153,6 +171,7 @@ function retry(): void {
             :hist="hist"
             :span-sec="spanSec"
             :sensors="sensors"
+            :snap="snap"
           />
           <PerfMemoryView
             v-else-if="active.kind === 'mem'"
@@ -160,11 +179,13 @@ function retry(): void {
             :hist="hist"
             :span-sec="spanSec"
             :mem-modules="memModules"
+            :snap="snap"
           />
           <PerfDiskView
-            v-else-if="active.kind === 'disk' && diskList[active.index]"
+            v-else-if="active.kind === 'disk' && (hasPhys ? !!physByIndex.get(active.index) : !!diskList[active.index])"
             :key="`disk-${active.index}`"
-            :disk="diskList[active.index]"
+            :disk="diskList[active.index] || {}"
+            :phys="physByIndex.get(active.index) ?? null"
             :index="active.index"
             :info="info"
             :hist="hist"
@@ -182,6 +203,7 @@ function retry(): void {
             :info="info"
             :hist="hist"
             :span-sec="spanSec"
+            :snap="snap"
           />
           <PerfGpuView
             v-else-if="active.kind === 'gpu'"
@@ -192,15 +214,17 @@ function retry(): void {
             :hist="hist"
             :span-sec="spanSec"
             :gpu-error="sectionErrors.gpus || ''"
+            :snap="snap"
           />
           <PerfBatteryView
-            v-else-if="active.kind === 'battery' && batteries[active.index]"
+            v-else-if="active.kind === 'battery' && batteryList[active.index]"
             :key="`bat-${active.index}`"
-            :battery="batteries[active.index]"
+            :battery="batteryList[active.index]"
             :index="active.index"
             :info="info"
             :hist="hist"
             :span-sec="spanSec"
+            :snap="snap"
           />
         </template>
 
@@ -224,6 +248,7 @@ function retry(): void {
       </div>
       <div class="pf-foot__meta">
         <span v-if="staleError" class="pf-foot__warn" :title="staleError">最近一次采样失败：{{ staleError }}</span>
+        <span v-else-if="!snap && perfError" class="pf-foot__warn" :title="perfError">性能扩展采集：{{ perfError }}</span>
         <span class="pf-foot__live" :class="{ 'is-on': !!sampledAt }">
           <i aria-hidden="true"></i>{{ sampledAt ? `实时推送 · 更新于 ${fmtClock(sampledAt)}` : "等待推送" }}
         </span>
@@ -233,17 +258,17 @@ function retry(): void {
 </template>
 
 <style scoped lang="scss">
-/* 外层：Argus 窗口底（#f3f3f3 / html.dark #202020），容器查询供子组件响应式 */
+/* 外层：直接铺在多栏容器的工作区里——容器本身已有圆角 / 间距，这里不再套一层底色与圆角，只留极薄的内衬（12→8px）
+   供子组件使用容器查询做响应式。 */
 .pf {
   container-type: inline-size;
   container-name: pf;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--argus-window-bg);
+  padding: 8px 10px 4px;
   color: var(--argus-ink);
   font-size: 13px;
   line-height: 1.4;

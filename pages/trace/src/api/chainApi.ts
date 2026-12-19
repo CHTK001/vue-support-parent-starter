@@ -102,6 +102,12 @@ async function retrying<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
+/**
+ * 链路查询后端要按 traceId 聚合日志事件（KV 倒序扫描），带 provider/errorOnly 过滤时
+ * 实测 16~29 秒；默认 30 秒超时会被掐成 canceled，这里给足 120 秒。
+ */
+const TRACE_TIMEOUT_MS = 120000;
+
 /** 链路列表。 */
 export function fetchTraces(params: {
     app?: string;
@@ -119,12 +125,12 @@ export function fetchTraces(params: {
         start: params.start,
         end: params.end,
     };
-    return retrying(() => loggerHttp.get<TraceRow[]>("/traces", query));
+    return retrying(() => loggerHttp.get<TraceRow[]>("/traces", query, undefined, false, TRACE_TIMEOUT_MS));
 }
 
 /** 链路节点。 */
 export function fetchSpans(provider: string, traceId: string): Promise<SpanResult> {
-    return loggerHttp.get<SpanResult>("/trace/spans", { provider: provider || "logger", traceId });
+    return loggerHttp.get<SpanResult>("/trace/spans", { provider: provider || "logger", traceId }, undefined, false, TRACE_TIMEOUT_MS);
 }
 
 /** 链路日志（按 traceId 过滤）。 */
@@ -143,14 +149,14 @@ export async function fetchEvents(params: {
         keyword: params.keyword,
         limit: params.limit ?? 50,
         cursor: params.cursor,
-    });
+    }, undefined, TRACE_TIMEOUT_MS);
     return { items: (page.items ?? []) as unknown as TraceEvent[], cursor: page.cursor ?? "" };
 }
 
 /** 服务链路图谱（来源 → 目标）。端点未部署时返回空列，页面按空态呈现。 */
 export async function fetchGraph(limit = 1000): Promise<TraceEdge[]> {
     try {
-        const edges = await loggerHttp.get<TraceEdge[]>("/topology", { limit });
+        const edges = await loggerHttp.get<TraceEdge[]>("/topology", { limit }, undefined, true, 60000);
         return Array.isArray(edges) ? edges : [];
     } catch {
         return [];

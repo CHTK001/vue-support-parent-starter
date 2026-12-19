@@ -120,6 +120,7 @@ const emptyProvider = (): SwProvider => ({
   vendor: "official",
   region: "",
   category: "software",
+  providerType: "software",
   logoUrl: "",
   note: "",
   builtin: false,
@@ -145,6 +146,7 @@ const form = reactive({
   vendor: "official",
   region: "",
   category: "software",
+  providerType: "software",
   logoUrl: "",
   note: "",
   enabled: 1,
@@ -167,6 +169,7 @@ function fillForm(row: SwProvider) {
   form.vendor = row.vendor ?? "official";
   form.region = row.region ?? "";
   form.category = row.category ?? "software";
+  form.providerType = row.providerType ?? "software";
   form.logoUrl = row.logoUrl ?? "";
   form.note = row.note ?? "";
   form.enabled = row.enabled ?? 1;
@@ -204,6 +207,7 @@ function toPayload(): SwProvider {
     vendor: form.vendor.trim() || "official",
     region: form.region.trim(),
     category: form.category.trim() || "software",
+    providerType: form.providerType || "software",
     logoUrl: form.logoUrl.trim(),
     note: form.note.trim(),
     enabled: Number(form.enabled) === 0 ? 0 : 1,
@@ -409,6 +413,7 @@ onBeforeUnmount(releaseLogos);
             <span class="sw-dim">{{ categoryText(row.category) }} · {{ vendorText(row.vendor) }}</span>
           </div>
           <ReTag :type="row.enabled === 1 ? 'success' : 'info'" size="small">{{ row.enabled === 1 ? "启用" : "停用" }}</ReTag>
+          <ReTag v-if="row.providerType === 'suite'" type="warning" size="small">软件集</ReTag>
         </div>
         <p class="sw-provider-card__note">{{ displayName(row.note, "暂无备注") }}</p>
         <div class="sw-provider-card__meta">
@@ -430,6 +435,13 @@ onBeforeUnmount(releaseLogos);
     <ReDialog v-model="dialog" :title="editing ? '编辑提供商' : '新增提供商'" width="720" :footer-hidden="false" confirm-text="保存" cancel-text="取消" @ok="save" @cancel="dialog = false">
       <el-form :model="form" label-width="110px">
         <ReFormItem label="名称" required><ReInput v-model="form.name" placeholder="软件名（匹配键）" /></ReFormItem>
+        <ReFormItem label="类型">
+          <ReSegmented
+            :model-value="form.providerType"
+            :options="[{ label: '单软件', value: 'software' }, { label: '软件集', value: 'suite' }]"
+            @update:model-value="(v: string | number | boolean) => (form.providerType = String(v) === 'suite' ? 'suite' : 'software')"
+          />
+        </ReFormItem>
         <ReFormItem label="分类"><ReInput v-model="form.category" placeholder="software" /></ReFormItem>
         <ReFormItem label="来源"><ReInput v-model="form.vendor" placeholder="official / github / community" /></ReFormItem>
         <ReFormItem label="别名 JSON"><ReInput v-model="form.aliases" placeholder='["别名1","别名2"]' /></ReFormItem>

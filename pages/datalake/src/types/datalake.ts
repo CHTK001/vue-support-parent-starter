@@ -43,6 +43,37 @@ export interface DatalakeStats {
   perPipeline: Array<{ id: string; count: number }>;
 }
 
+/** 指标趋势采样点（GET /v2/datalake/metrics/history 的 points 元素，全域聚合值） */
+export interface DlMetricsPoint {
+  /** 采样时刻（毫秒） */
+  at: number;
+  /** 运行中服务数 */
+  running: number;
+  /** 降级服务数 */
+  degraded: number;
+  /** 采集接收累计 */
+  received: number;
+  /** 投递累计 */
+  delivered: number;
+  /** 失败累计 */
+  failed: number;
+  /** 丢弃累计 */
+  dropped: number;
+  /** 事件总数累计 */
+  eventTotal: number;
+  /** 队列深度合计 */
+  queueDepth: number;
+}
+
+/** 指标趋势（GET /v2/datalake/metrics/history） */
+export interface DlMetricsHistory {
+  from: number;
+  to: number;
+  minutes: number;
+  intervalMs: number;
+  points: DlMetricsPoint[];
+}
+
 /** 已登记订阅器 */
 export interface DatalakeSubscriber {
   /** 订阅器唯一标识 */

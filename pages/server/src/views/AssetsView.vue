@@ -30,6 +30,10 @@ import { bumpHighlightRules } from "../utils/hostHighlight";;/**
  */
 const HostProfileView = defineAsyncComponent(() => import("./HostProfileView.vue"));
 const HostDetailView = defineAsyncComponent(() => import("./HostDetailView.vue"));
+// 历史（Argus 历史视图）：主机资产右侧工作区的一个页签，不再开独立路由/菜单
+const HostHistoryView = defineAsyncComponent(() => import("./HostHistoryView.vue"));
+// 防火墙（Argus 风格独立视图）：手动刷新、不接实时推送，跨平台展示与增删规则
+const HostFirewallView = defineAsyncComponent(() => import("./HostFirewallView.vue"));
 const ScHostWorkbench = defineAsyncComponent(() => import("./ScHostWorkbench.vue"));
 const TerminalView = defineAsyncComponent(() => import("./TerminalView.vue"));
 // 虚拟桌面：SSH 模拟桌面壳（终端 / 文件 / 监控 / 命令），嵌在工作区页签里
@@ -708,6 +712,7 @@ type TabKind =
   | "desktop"
   | "files"
   | "metrics"
+  | "history"
   | "workbench"
   | "sys-log"
   | "user-log"
@@ -730,7 +735,7 @@ interface TabKindMeta {
 }
 
 const TAB_KINDS: Record<TabKind, TabKindMeta> = {
-  ports: { label: "监听端口", icon: "Connection", section: "ports" },
+  ports: { label: "连接", icon: "Connection", section: "ports" },
   processes: { label: "进程", icon: "Cpu", section: "processes" },
   services: { label: "服务", icon: "SetUp", section: "services" },
   startup: { label: "启动项", icon: "SwitchButton", section: "startup" },
@@ -745,6 +750,7 @@ const TAB_KINDS: Record<TabKind, TabKindMeta> = {
   desktop: { label: "虚拟桌面", icon: "FullScreen" },
   files: { label: "文件管理", icon: "FolderOpened" },
   metrics: { label: "指标监控", icon: "TrendCharts" },
+  history: { label: "历史", icon: "Clock" },
   workbench: { label: "工作台", icon: "Box" },
   "sys-log": { label: "系统日志", icon: "Tickets" },
   "user-log": { label: "登录日志", icon: "Unlock" },
@@ -864,6 +870,14 @@ async function applyDeepLink(): Promise<void> {
   selectHost(host);
   openTab(host, kind);
 }
+
+/** 工作区页签内的快捷跳转：同一主机切到历史 / 进程页签（不离开主机资产） */
+function openSiblingTab(name: string, kind: TabKind): void {
+  const h = hosts.value.find(x => x.id === tabHostIdOf(name));
+  if (h) openTab(h, kind);
+}
+function openHistoryForTab(name: string): void { openSiblingTab(name, "history"); }
+function openProcessesForTab(name: string): void { openSiblingTab(name, "processes"); }
 
 // 深链参数变化时也要补开页签：/desktop/:hostId 的兼容跳板只改 query，
 // 不会重新挂载主机资产页，不补这一次就只剩一个空的工作区。
@@ -1140,6 +1154,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
     { label: "虚拟桌面", icon: "FullScreen", command: "desktop", ...remote },
     { label: "文件管理", icon: "FolderOpened", command: "tab-files", ...reachable },
     { label: "指标监控", icon: "TrendCharts", command: "tab-metrics" },
+    { label: "历史", icon: "Clock", command: "tab-history" },
     { label: "编辑主机", icon: "EditPen", command: "edit" },
     { label: "主机配置", icon: "Setting", command: "tab-sysconfig", ...reachable },
     { group: "主机工作区" },
@@ -1151,7 +1166,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "反向隧道", icon: "RefreshLeft", command: "tab-tunnel-reverse" },
     ] },
     { label: "主机画像", icon: "Grid", children: [
-      { label: "监听端口", icon: "Connection", command: "tab-ports" },
+      { label: "连接", icon: "Connection", command: "tab-ports" },
       { label: "进程", icon: "Cpu", command: "tab-processes" },
       { label: "服务", icon: "SetUp", command: "tab-services" },
       { label: "启动项", icon: "SwitchButton", command: "tab-startup" },
@@ -1737,6 +1752,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
   "tab-remote": "remote",
   "tab-files": "files",
   "tab-metrics": "metrics",
+  "tab-history": "history",
   "tab-ports": "ports",
   "tab-processes": "processes",
   "tab-services": "services",
@@ -2014,7 +2030,6 @@ const statusOverviewRows = computed<MetricRow[]>(() => {
     { label: "分组", value: groupName(h.serverGroupId) },
     { label: "标签", value: dash(splitTags(h.serverHostTags).join(" / ")) },
     { label: "最近采集", value: dash(h.serverHostLastCollectTime) },
-    { label: "Agent", value: h.serverHostAgentInstalled === 1 ? `v${h.serverHostAgentVersion || "?"}` : "未安装" },
   ];
   // 句柄 / iNode 不是每台主机都取得到（Windows 无 inode、采集通道也可能没回），
   // 取不到时整行不出现：一排「—」只会让人以为采集坏了。
@@ -2477,8 +2492,8 @@ interface ActivityItem {
   at: number;
 }
 
-/** 每次进入工作区直接显示快捷操作与最近活动。 */
-const dockOpen = ref(true);
+/** 最右侧快捷操作栏默认折叠隐藏，需要时点底部箭头展开。 */
+const dockOpen = ref(false);
 
 /** 最近活动（最新的在前，最多 12 条） */
 const activities = ref<ActivityItem[]>([]);
@@ -2961,9 +2976,16 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 @pending="markTabPending(tab.name)"
                 @resolve="markTabResolved(tab.name)"
               >
+              <!-- 防火墙：独立 Argus 风格页面（手动刷新、不接实时推送，跨平台） -->
+              <HostFirewallView
+                v-if="tabKindOf(tab.name) === 'firewall'"
+                :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
+                embedded
+                :host-id="tabHostIdOf(tab.name)"
+              />
               <!-- 画像分区：复用 HostProfileView 的单分区嵌入模式 -->
               <HostProfileView
-                v-if="tabSectionOf(tab.name)"
+                v-else-if="tabSectionOf(tab.name)"
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
                 embedded
                 :hosts="hosts"
@@ -3007,6 +3029,15 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
                 embedded
                 :host-id="tabHostIdOf(tab.name)"
+                @open-history="openHistoryForTab(tab.name)"
+              />
+              <!-- 历史（Argus 历史视图，主机资产工作区页签） -->
+              <HostHistoryView
+                v-else-if="tabKindOf(tab.name) === 'history'"
+                :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
+                embedded
+                :host-id="tabHostIdOf(tab.name)"
+                @open-processes="openProcessesForTab(tab.name)"
               />
               <!-- 主机工作台：分屏 / Docker / K8s / 隧道 / 反向隧道 各开独立页签 -->
               <ScHostWorkbench
@@ -3047,20 +3078,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             <HostAssetOverview
               v-if="!isControl && statusHost"
               :host="statusHost"
-              :online="liveOnlineState(statusHost)"
-              :protocol="protocolOf(statusHost)"
-              :group="groupName(statusHost.serverGroupId)"
-              :delay="delayText(liveDelayMs(statusHost))"
-              :rows="statusOverviewRows"
-              :metrics="overviewMetrics"
-              :received-at="rtReceivedAt[statusHost.id]"
-              @configure="configHost = statusHost; configMode = 'metric'; configVisible = true"
-              @remote="openTab(statusHost!, 'remote')"
-              @files="openTab(statusHost!, 'files')"
-              @metrics="openTab(statusHost!, 'metrics')"
-              @edit="openEdit(statusHost!)"
-              @more="openCtxMenuFromButton($event, statusHost!)"
-              @inspect="openTab(statusHost!, $event)"
             />
             <div v-else class="work-empty">
               <ReIcon name="Position" :size="30" />
@@ -3085,12 +3102,12 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         <!-- 底部常驻条：CPU / 内存 / 磁盘 + 主机概要（hover 浮层）+ Dock 设置 —— 压成一行 -->
         <div class="as-work__bottom">
           <ScHostMetricsBar
+            :host-id="statusHost?.id"
             :host-name="statusHost?.serverHostName ?? ''"
             :address="statusHost ? `${statusHost.serverHostAddress}:${statusHost.serverHostPort}` : ''"
             :online="statusHost ? liveOnlineState(statusHost) : null"
             :delay-ms="statusHost ? liveDelayMs(statusHost) : null"
             :protocol="statusHost ? protocolOf(statusHost) : ''"
-            :agent-version="statusHost?.serverHostAgentInstalled === 1 ? (statusHost.serverHostAgentVersion ?? '') : ''"
             :cpu="statusMetrics.cpu"
             :mem="statusMetrics.mem"
             :disk="statusMetrics.disk"
@@ -4430,12 +4447,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   flex-wrap: nowrap;
   gap: 8px;
   min-width: 0;
-  /* 右侧多留一点：Dock 开关 32px 高，底部条实际高度 38px 左右，
-     按钮下沿离卡片底边只有 3px —— 6px 的留白会正好落进 16px 圆角的弧线里，
-     右下角被裁掉一块。12px 才能让按钮整体退到弧线之外。 */
+  /* 底部通用栏底色走 koi 令牌（明暗主题自适应），指标块保持同样的浅底/深底 */
   padding-right: 12px;
-  background: var(--el-bg-color);
-  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--bg-container);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   container-type: inline-size;
 }
 
@@ -4458,17 +4474,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   border: none;
   border-radius: var(--el-radius-md, 8px);
   background: transparent;
-  color: var(--el-text-color-regular);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-/* 面板展开时箭头用主色，和「已打开」状态对齐；收起后回到常规色，提示这里还能再打开 */
+/* 面板展开时箭头用主色，和「已打开」状态对齐；收起后回到次级色 */
 .as-work__dock-toggle.is-open {
-  color: var(--el-color-primary);
+  color: var(--brand-600);
 }
 .as-work__dock-toggle:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
+  background: var(--bg-hover);
+  color: var(--brand-600);
 }
 
 /* 工作区空态：告诉用户「入口在右键」，而不是干放一句「暂无数据」 */
@@ -4542,8 +4558,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .rail-inventory__counts > span { display: inline-flex; align-items: center; gap: 6px; color: var(--sev-p3-text); font-size: 11px; }
 .rail-inventory__counts i { width: 6px; height: 6px; background: var(--pulse-online); border-radius: var(--el-radius-full); }
 .rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
-.as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; }
-.as--assets .as-work__bottom { min-height: var(--control-height-lg); box-sizing: border-box; }
+.as--assets .rail-foot { height: var(--as-work-bottom-h, 48px); min-height: var(--as-work-bottom-h, 48px); box-sizing: border-box; }
+.as--assets .as-work__bottom { height: var(--as-work-bottom-h, 48px); min-height: var(--as-work-bottom-h, 48px); box-sizing: border-box; }
 .as--overview .as-work :deep(.re-tabs__bar) { display: none; }
 /* 仅概览卡用块级布局（从顶部开始、自己滚动）；空态没有概览主机时保持 flex 居中 */
 .as--overview .as-work.is-overview :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }

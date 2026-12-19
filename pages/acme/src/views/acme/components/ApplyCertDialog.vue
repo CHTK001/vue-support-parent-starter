@@ -13,7 +13,7 @@ import {
   type AcmeApplyCertRequest,
   type AcmeCertificate,
 } from "../../../api/acmeApi";
-import { queryHosts } from "../../../api";
+import { queryHosts } from "@pages/server/src/api";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
 import ReInputNumber from "@repo/ui/re-input-number";

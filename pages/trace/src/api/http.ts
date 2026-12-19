@@ -184,15 +184,29 @@ async function request<T>(
   try {
   if (hostTransport) {
     let response: LoggerTransportResponse;
+    const sendViaHost = (nextHeaders: Record<string, string>): Promise<LoggerTransportResponse> => hostTransport!({
+      url,
+      method,
+      headers: nextHeaders,
+      body,
+      signal,
+      hc: { codec: true, showLoading: false, retry: false, noToast: true },
+    });
     try {
-      response = await hostTransport({
-        url,
-        method,
-        headers,
-        body,
-        signal,
-        hc: { codec: true, showLoading: false, retry: false, noToast: true },
-      });
+      // 挑战票据：解答过一次后带票据复用，避免每次业务请求都被 428 拦一道
+      const ticket = getSniffTicket();
+      if (ticket) headers[SNIFF_TICKET_HEADER] = ticket;
+      response = await sendViaHost(headers);
+      if (response.status === SNIFF_CHALLENGE_STATUS) {
+        // 宿主传输层不认识挑战协议：在这里解答并重放同一条请求（只解一次）
+        const probe = runChallengeScript(response.data);
+        const solved = probe ? encodeSolvedHeader(probe) : "";
+        if (solved) {
+          response = await sendViaHost({ ...headers, [SNIFF_SOLVED_HEADER]: solved });
+          const issued = (response as { ticket?: string }).ticket;
+          if (issued) setSniffTicket(issued);
+        }
+      }
     } catch (cause) {
       if (isCanceled(cause, signal)) throw cause;
       const source = cause as {

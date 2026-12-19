@@ -440,6 +440,20 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 
+/* 展开列：EP 展开按钮 width:min(23px,100%)，列宽 46px 被 td/cell 两级横向 padding 吃掉后
+   计算宽度为 0，箭头不可见也点不中；去掉展开格的内边距让按钮拿到整格宽度。 */
+.tr-table :deep(.el-table__cell.el-table__expand-column) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.tr-table :deep(.el-table__cell.el-table__expand-column .cell) {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .tr-layout {
   flex: none;
 }

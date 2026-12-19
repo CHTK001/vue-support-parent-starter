@@ -4,7 +4,7 @@
  *
  * <p>结构：</p>
  * <ul>
- *   <li>表头五列：名称 / 发布者 / 状态 / 位置 / 命令（状态、位置带下拉箭头）；</li>
+ *   <li>表头五列：名称 / 发布者 / 状态 / 位置 / 命令；五列全部可点击排序（升 → 降 → 原序）；</li>
  *   <li>行高 27，名称前 14px 图标位，名称后「文件不存在」徽标；</li>
  *   <li>状态列为 25×14 开关（开 #005A9E / 关 #8E92A0）+「已启用 / 已禁用」；</li>
  *   <li>底栏左侧「已启用 N / 共 M 项」，右侧管理员提示；</li>
@@ -113,6 +113,63 @@ function locationDir(row: Row): string {
 const enabledCount = computed(() => props.rows.filter(r => isEnabled(r)).length);
 const total = computed(() => props.rows.length);
 
+/* ==================== 表头排序（五列全部可排，三态：升 → 降 → 原序） ==================== */
+
+type SortKey = 'name' | 'publisher' | 'state' | 'location' | 'command';
+type SortDir = 'asc' | 'desc' | '';
+
+const sortKey = ref<SortKey | ''>('');
+const sortDir = ref<SortDir>('');
+
+/** 各列的排序取值：文本列按中文排序规则，状态列按 禁用(0) / 已启用(1) */
+const SORT_VALUE: Record<SortKey, (row: Row) => string | number> = {
+  name: r => nameText(r).toLowerCase(),
+  publisher: r => publisherText(r).toLowerCase(),
+  state: r => (isEnabled(r) ? 1 : 0),
+  location: r => locationLabel(r).toLowerCase(),
+  command: r => commandText(r).toLowerCase(),
+};
+
+function toggleSort(key: SortKey): void {
+  if (sortKey.value !== key) {
+    sortKey.value = key;
+    sortDir.value = 'asc';
+    return;
+  }
+  if (sortDir.value === 'asc') {
+    sortDir.value = 'desc';
+    return;
+  }
+  // 第三次点击：恢复后端原始顺序
+  sortKey.value = '';
+  sortDir.value = '';
+}
+
+const sortedRows = computed<Row[]>(() => {
+  if (!sortKey.value || !sortDir.value) return props.rows;
+  const get = SORT_VALUE[sortKey.value];
+  const dir = sortDir.value === 'asc' ? 1 : -1;
+  return [...props.rows].sort((a, b) => {
+    const av = get(a);
+    const bv = get(b);
+    const cmp = typeof av === 'number' && typeof bv === 'number'
+      ? av - bv
+      : String(av).localeCompare(String(bv), 'zh-CN');
+    return cmp * dir;
+  });
+});
+
+/** 某列当前的排序方向（未排序列为空串） */
+function sortState(key: SortKey): SortDir {
+  return sortKey.value === key ? sortDir.value : '';
+}
+
+/** 无障碍 aria-sort 取值 */
+function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+  const s = sortState(key);
+  return s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none';
+}
+
 /* ==================== 启用 / 禁用 ==================== */
 
 const busyKey = ref('');
@@ -150,6 +207,7 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   return [
     {
       label: on ? '禁用' : '启用',
+      icon: on ? 'VideoPause' : 'VideoPlay',
       command: 'toggle',
       disabled: busy,
       title: on ? '不再随登录 / 开机自动启动' : '恢复随登录 / 开机自动启动',
@@ -233,16 +291,56 @@ function onMenuSelect(command: string): void {
     <!-- 五列表格 -->
     <div class="st-table" role="table" aria-label="启动项列表">
       <div class="st-head" role="row">
-        <span role="columnheader">名称</span>
-        <span role="columnheader">发布者</span>
-        <span role="columnheader">状态<i class="caret" aria-hidden="true" /></span>
-        <span role="columnheader" class="h-loc">位置<i class="caret caret--end" aria-hidden="true" /></span>
-        <span role="columnheader">命令</span>
+        <span
+          role="columnheader"
+          class="h-sort"
+          :aria-sort="ariaSort('name')"
+          tabindex="0"
+          @click="toggleSort('name')"
+          @keydown.enter.prevent="toggleSort('name')"
+          @keydown.space.prevent="toggleSort('name')"
+        >名称<i class="caret" :class="`is-${sortState('name') || 'none'}`" aria-hidden="true" /></span>
+        <span
+          role="columnheader"
+          class="h-sort"
+          :aria-sort="ariaSort('publisher')"
+          tabindex="0"
+          @click="toggleSort('publisher')"
+          @keydown.enter.prevent="toggleSort('publisher')"
+          @keydown.space.prevent="toggleSort('publisher')"
+        >发布者<i class="caret" :class="`is-${sortState('publisher') || 'none'}`" aria-hidden="true" /></span>
+        <span
+          role="columnheader"
+          class="h-sort"
+          :aria-sort="ariaSort('state')"
+          tabindex="0"
+          @click="toggleSort('state')"
+          @keydown.enter.prevent="toggleSort('state')"
+          @keydown.space.prevent="toggleSort('state')"
+        >状态<i class="caret" :class="`is-${sortState('state') || 'none'}`" aria-hidden="true" /></span>
+        <span
+          role="columnheader"
+          class="h-loc h-sort"
+          :aria-sort="ariaSort('location')"
+          tabindex="0"
+          @click="toggleSort('location')"
+          @keydown.enter.prevent="toggleSort('location')"
+          @keydown.space.prevent="toggleSort('location')"
+        >位置<i class="caret caret--end" :class="`is-${sortState('location') || 'none'}`" aria-hidden="true" /></span>
+        <span
+          role="columnheader"
+          class="h-sort"
+          :aria-sort="ariaSort('command')"
+          tabindex="0"
+          @click="toggleSort('command')"
+          @keydown.enter.prevent="toggleSort('command')"
+          @keydown.space.prevent="toggleSort('command')"
+        >命令<i class="caret" :class="`is-${sortState('command') || 'none'}`" aria-hidden="true" /></span>
       </div>
       <div class="st-body" role="rowgroup">
         <template v-if="rows.length">
           <div
-            v-for="row in rows"
+            v-for="row in sortedRows"
             :key="rowKey(row)"
             class="st-row"
             :class="{ 'is-busy': !!busyKey && busyKey === rowKey(row) }"
@@ -326,7 +424,8 @@ function onMenuSelect(command: string): void {
 .st-head,
 .st-row {
   display: grid;
-  grid-template-columns: minmax(170px, 1fr) minmax(150px, 1fr) 100px 180px minmax(220px, 4fr);
+  /* 列宽按参考图实测（内容宽 1820 时列起点 10 / 254 / 499 / 600 / 780）：244 : 245 : 100 : 180 : 1040 */
+  grid-template-columns: minmax(150px, 244fr) minmax(140px, 245fr) 100px 180px minmax(220px, 1040fr);
   align-items: center;
   column-gap: 0;
   min-width: 760px;
@@ -337,7 +436,8 @@ function onMenuSelect(command: string): void {
   top: 0;
   z-index: 1;
   flex: 0 0 auto;
-  height: 36px;
+  /* 高度 35 + 底边 1px = 参考图表头 36 */
+  height: 35px;
   border-bottom: 1px solid var(--border-default, #e6e6e6);
   background: var(--bg-container, #f9f9f9);
   color: var(--text-secondary, #5b5f6d);
@@ -358,7 +458,16 @@ function onMenuSelect(command: string): void {
 .st-head > span:hover {
   background: var(--bg-hover, #efefef);
 }
-/* 表头的下拉箭头：细 V 形（状态紧随文字，位置贴列右缘） */
+/* 表头五列都可点击排序（升 → 降 → 原序），方向指示用原图的细 V 形箭头 */
+.h-sort {
+  cursor: pointer;
+  outline: none;
+}
+.h-sort:focus-visible {
+  outline: 2px solid var(--brand-500, #005a9e);
+  outline-offset: -2px;
+}
+/* 未排序：灰色向下；升序：翻转为向上并高亮；降序：向下并高亮 */
 .caret {
   flex: none;
   width: 6px;
@@ -367,6 +476,14 @@ function onMenuSelect(command: string): void {
   border-right: 1px solid var(--text-tertiary, #8e92a0);
   border-bottom: 1px solid var(--text-tertiary, #8e92a0);
   transform: rotate(45deg);
+}
+.caret.is-asc {
+  margin-top: 3px;
+  border-color: var(--brand-600, #005a9e);
+  transform: rotate(225deg);
+}
+.caret.is-desc {
+  border-color: var(--brand-600, #005a9e);
 }
 .caret--end {
   margin-left: auto;
@@ -491,7 +608,8 @@ function onMenuSelect(command: string): void {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 27px;
+  /* 高度 26 + 顶边 1px = 参考图底栏 27 */
+  height: 26px;
   padding: 0 12px;
   border-top: 1px solid var(--border-default, #e6e6e6);
   background: var(--bg-container, #f9f9f9);

@@ -78,6 +78,58 @@ export interface TravelQuery {
   pageSize?: number;
 }
 
+/** 热点表（近 N 天行变更次数排行） */
+export interface TravelInsightTable {
+  database: string;
+  table: string;
+  count: number;
+  insert: number;
+  update: number;
+  delete: number;
+  lastOp?: string;
+  lastIngestTime?: number;
+}
+
+/** 热点行（同一主键指纹的变更频次排行） */
+export interface TravelInsightRow {
+  database: string;
+  table: string;
+  pkHash: string;
+  changes: number;
+  insert: number;
+  update: number;
+  delete: number;
+  lastOp?: string;
+  lastIngestTime?: number;
+}
+
+/** 近 N 天变更洞察（GET /v2/travel/insights） */
+export interface TravelInsights {
+  from: number;
+  to: number;
+  windowDays: number;
+  scanned: number;
+  truncated: boolean;
+  totals: { total: number; insert: number; update: number; delete: number; event: number };
+  tables: TravelInsightTable[];
+  hotRows: TravelInsightRow[];
+  /** 24 个小时桶的落库量（0~23 时） */
+  hourly: number[];
+  /** 峰值小时（无数据时为 -1） */
+  peakHour: number;
+}
+
+/** 启动捕获的配置（字段与后端 CaptureRequest 对齐） */
+export interface TravelCaptureStart {
+  jdbcUrl?: string;
+  username?: string;
+  password?: string;
+  tables?: string[];
+  fromPosition?: string;
+  ttlMillis?: number;
+  options?: Record<string, unknown>;
+}
+
 /** 回滚计划里的单条操作 */
 export interface TravelRollbackOperation {
   seq: number;
@@ -200,6 +252,9 @@ export const travelApi = {
   /** 近 N 天变更统计 */
   stats: (days = 30) => request<TravelStats>("GET", `/stats?days=${days}`),
 
+  /** 近 N 天变更洞察（热点表 / 热点行 / 小时分布） */
+  insights: (days = 30, limit = 8) => request<TravelInsights>("GET", `/insights?days=${days}&limit=${limit}`),
+
   /** 分片盘点 */
   shards: () => request<TravelShardStat[]>("GET", "/shards"),
 
@@ -214,4 +269,12 @@ export const travelApi = {
 
   /** 运行中捕获的状态 */
   captureStatus: () => request<TravelCapture[]>("GET", "/captures/status"),
+
+  /** 启动捕获（写端点，受令牌或回环/私网闸门保护） */
+  startCapture: (name: string, body: TravelCaptureStart) =>
+    request<Record<string, unknown>>("POST", `/captures/${encodeURIComponent(name)}/start`, body),
+
+  /** 停止捕获（幂等） */
+  stopCapture: (name: string) =>
+    request<Record<string, unknown>>("POST", `/captures/${encodeURIComponent(name)}/stop`, {}),
 };

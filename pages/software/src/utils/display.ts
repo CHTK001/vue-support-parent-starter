@@ -87,6 +87,11 @@ export function architectureText(value: string | null | undefined): string {
   return mapEnum(value, ARCHITECTURE_TEXT, "架构未知");
 }
 
+/** 提供商类型展示（software → 单软件 / suite → 软件集） */
+export function providerTypeText(value: string | null | undefined): string {
+  return mapEnum(value, { software: "单软件", suite: "软件集" }, "单软件");
+}
+
 /** JSON 数组字符串 -> string[]（非法/空视为空数组） */
 export function parseJsonArray(raw: string | null | undefined): string[] {
   if (!raw) return [];

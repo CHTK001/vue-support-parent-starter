@@ -10,7 +10,7 @@
  * （query 由路由层 `parseQuery` 解密）。嵌入主机工作区时用 `props.hostId`。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import { fetchHostProfile, fetchHostProfileSection, getHost } from "../api";
 import { fetchHostHistory } from "../api/hostHistory";
@@ -19,6 +19,11 @@ import ArgusProcesses, { type HistoryPointLite, type WholeMachine } from "../com
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 
 const route = useRoute();
+const router = useRouter();
+const emit = defineEmits<{
+  /** 请求宿主打开同一主机的「历史」工作区页签（主窗口打开 /host 独立页时跳资产深链） */
+  (e: 'open-history'): void;
+}>();
 
 const props = withDefaults(defineProps<{
   embedded?: boolean;
@@ -29,6 +34,12 @@ const hostId = computed<number>(() =>
   props.embedded
     ? (props.hostId ?? 0)
     : (Number(route.params.id) || Number(route.query.hostId) || 0));
+
+/** 历史入口：嵌在主机资产里就切到「历史」页签；独立页则去主机资产并打开该主机的历史页签 */
+function onOpenHistory(): void {
+  if (props.embedded) { emit('open-history'); return; }
+  void router.push({ path: "/assets", query: { hostId: String(hostId.value), tab: "history" } });
+}
 
 const hostRecord = ref<Record<string, unknown> | null>(null);
 const hostName = ref("");
@@ -143,6 +154,13 @@ function applyWhole(info: Record<string, unknown> | null | undefined): void {
     diskWriteKbs: n(info.diskWriteKbs),
     netRxKb: n(info.networkRxKb),
     netTxKb: n(info.networkTxKb),
+    // 指标卡第三行小字：CPU 频率/温度/功耗、GPU 温度/功耗（HostInfoVO 有就带，没有为 null 不显示）
+    cpuFreqMhz: n(info.cpuFreqMhz),
+    cpuTempC: n(info.cpuTempC),
+    cpuPowerW: n(info.cpuPowerW),
+    gpuTempC: n(info.gpuTempC),
+    gpuPowerW: n(info.gpuPowerW),
+    networkPercent: n(info.networkPercent),
   };
 }
 
@@ -252,6 +270,7 @@ onBeforeUnmount(() => {
       :whole="whole"
       :push-tick="sectionTick"
       :history="history"
+      @open-history="onOpenHistory"
     />
   </div>
 </template>

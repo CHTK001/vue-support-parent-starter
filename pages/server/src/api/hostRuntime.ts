@@ -148,19 +148,46 @@ export interface PartitionInfo {
   [key: string]: unknown;
 }
 
-/** 防火墙规则信息 */
 /**
- * 防火墙规则信息
+ * 防火墙规则信息（后端 FirewallRuleRowVO，按平台填充不同字段）。
+ *
+ * <p>Windows：name / direction / action / enabled / profile；
+ * Linux（iptables）：chain / num / target / protocol / source / destination / info；
+ * macOS（pf 锚点）：name / chain / direction / action / enabled / num / protocol / localPort / source / destination / info。
+ * 该平台没有的维度留空，不编造。</p>
+ *
  * @author CH
  * @since 4.0.0
  */
 export interface FirewallRuleInfo {
+  /** 规则名（Windows DisplayName / macOS #序号；Linux 无） */
+  name?: string;
+  /** 规则链（Linux iptables 链 / macOS 锚点 / Windows 回填规则名） */
   chain?: string;
-  num?: number;
-  target?: string;
+  /** 方向（Windows Inbound/Outbound；macOS 入站/出站；Linux 为空，由链推导） */
+  direction?: string;
+  /** 动作（Windows Allow/Block；macOS 允许/阻止；Linux 为空，看 target） */
+  action?: string;
+  /** 是否启用（Windows True/False；macOS 是；Linux 无此维度） */
+  enabled?: string;
+  /** 生效作用域（Windows Domain/Private/Public 组合；macOS pf；Linux 无） */
+  profile?: string;
+  /** 规则序号（Linux iptables 行号 / macOS 锚点行号；Windows 为 null） */
+  num?: number | null;
+  /** 协议 */
   protocol?: string;
+  /** 本地端口 */
+  localPort?: string;
+  /** 远端端口 */
+  remotePort?: string;
+  /** 目标（iptables TARGET 列，如 ACCEPT / DROP / REJECT） */
+  target?: string;
+  /** 源地址 */
   source?: string;
+  /** 目的地址 */
   destination?: string;
+  /** 附加信息（iptables 选项列 / macOS pf 规则原文） */
+  info?: string;
   [key: string]: unknown;
 }
 
@@ -466,17 +493,39 @@ export const fetchPartitions = (hostId?: number) =>
     .query(hostId ? { hostId } : {})
     .then(r => unwrap<PartitionInfo[]>(r));
 
-/** 获取防火墙规则列表 */
+/** 获取防火墙规则列表（Windows Get-NetFirewallRule 规则多时可达数十秒，超时放宽到 90s） */
 export const fetchFirewallRules = (hostId?: number) =>
   http()
     .get("/ms/system/firewall/rules")
     .query(hostId ? { hostId } : {})
+    .timeout(90_000)
     .then(r => unwrap<FirewallRuleInfo[]>(r));
 
 /** 获取驱动列表 */
 export const fetchDrivers = (hostId?: number) =>
   http().get("/ms/system/drivers").query(hostId ? { hostId } : {})
     .then(r => unwrap<DriverInfo[]>(r));
+
+/** 设备行（主机画像「设备管理」页：Win32_PnPEntity / lspci 口径） */
+export interface DeviceInfo {
+  name?: string;
+  manufacturer?: string;
+  service?: string;
+  deviceClass?: string;
+  enumerator?: string;
+  installed?: string;
+  status?: string;
+  instanceId?: string;
+  [key: string]: unknown;
+}
+
+/** 获取设备列表（PNP 设备） */
+export const fetchDevices = (hostId?: number) =>
+  http()
+    .get("/ms/system/devices")
+    .query(hostId ? { hostId } : {})
+    .timeout(60_000)
+    .then(r => unwrap<DeviceInfo[]>(r));
 
 /** 重启进程（后端按原命令行与工作目录重新拉起） */
 export const restartHostProcess = (pid: number, hostId?: number) =>
@@ -614,14 +663,14 @@ export type FirewallRuleInput = {
   program?: string;
 };
 
-/** 新增防火墙规则（Windows netsh advfirewall，Linux iptables） */
+/** 新增防火墙规则（按平台经 SPI 下发：Windows netsh advfirewall / Linux iptables / macOS pf） */
 export const addHostFirewallRule = (hostId: number, rule: FirewallRuleInput) =>
   http().post("/ms/system/firewall/add").query({ hostId }).data(rule)
     .timeout(60_000)
     .then(r => unwrap<string>(r));
 
 /**
- * 删除防火墙规则：Windows 按规则名 name；Linux 按 chain + num（行号）。
+ * 删除防火墙规则：Windows 按规则名 name；Linux 按 chain + num（行号）；macOS 按 num（锚点内行号）。
  */
 export const deleteHostFirewallRule = (
   hostId: number, name: string, chain?: string, num?: number

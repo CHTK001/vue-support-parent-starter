@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from "vue";
 import { Delete, Edit, Plus } from "@element-plus/icons-vue";
-import { ElDialog, ElEmpty, ElInput, ElTag } from "element-plus";
+import { ElEmpty } from "element-plus";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -77,6 +77,25 @@ function resetSearch(): void {
   applied.value = { keyword: "", sinkType: "" };
 }
 const searchActive = computed(() => Boolean(applied.value.keyword.trim() || applied.value.sinkType.trim()));
+
+/** 顶部摘要：编排数 / Sink 类型 / 可用处理段 / 绑定服务 / 累计投递 */
+const summary = computed(() => {
+  const sinkTypes = new Set<string>();
+  pipelines.value.forEach((row) => {
+    sinkText(row.dsl).split(" / ").forEach((type) => {
+      const text = type.trim();
+      if (text && text !== "—") sinkTypes.add(text);
+    });
+  });
+  return {
+    total: pipelines.value.length,
+    sinkTypes: sinkTypes.size,
+    stages: stages.value.length,
+    stageAvailable: stages.value.filter((stage) => stage.available !== false).length,
+    bound: pipelines.value.filter((row) => boundServices(row.id).length > 0).length,
+    delivered: pipelines.value.reduce((acc, row) => acc + (row.count ?? 0), 0),
+  };
+});
 const columns: ReTableColumn[] = [
   { prop: "id", label: "编排", minWidth: 180, showOverflowTooltip: true },
   { prop: "stages", label: "处理段", minWidth: 300, slot: "stages" },
@@ -233,32 +252,58 @@ onActivated(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-pipe data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">编排管理<small>每条编排 = 处理段（过滤/解析/清洗/标准化）+ Sink · 点表头可排序</small></span>
-      <div class="workspace-tools__actions">
-        <ReButton size="small" icon="Refresh" tip="刷新编排" show-text :loading="loading" @click="load">刷新</ReButton>
-        <ReButton size="small" icon="Upload" tip="导入编排文件" show-text :loading="importing" @click="importInput?.click()">导入</ReButton>
-        <ReButton size="small" icon="Download" tip="导出当前筛选编排" show-text @click="exportPipelines">导出</ReButton>
-        <input ref="importInput" type="file" accept=".json,application/json" aria-label="选择编排导入文件" style="display: none" @change="importFile" />
-        <ReButton size="small" type="primary" icon="Plus" tip="新建编排" show-text @click="editor?.open()">新建编排</ReButton>
+  <div class="dl-pipe data-workspace data-console dl-page" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <section class="dl-hero dl-enter">
+      <div class="dl-hero__main">
+        <span class="dl-eyebrow">
+          <i class="dl-eyebrow__dot is-live" />
+          Pipeline Studio · 处理段 + Sink 编排
+        </span>
+        <h2 class="dl-hero__title">编排 <em>管理</em></h2>
+        <p class="dl-hero__sub">每条编排 = 处理段（过滤 / 解析 / 清洗 / 标准化）+ Sink。展开行可查看编排图与配置版本并一键回滚，支持 JSON 导入导出。</p>
+        <div class="dl-hero__meta">
+          <span class="dl-pill dl-pill--brand"><i />{{ summary.total }} 条编排</span>
+          <span class="dl-pill dl-pill--muted">{{ summary.sinkTypes }} 种 Sink · {{ summary.bound }} 条已绑定服务</span>
+          <span class="dl-pill dl-pill--muted">命中 {{ visibleRows.length }} 条</span>
+        </div>
       </div>
-    </div>
+      <div class="dl-hero__side">
+        <div class="dl-hero__actions">
+          <ReButton size="small" icon="Refresh" tip="刷新编排" show-text :loading="loading" @click="load">刷新</ReButton>
+          <ReButton size="small" icon="Upload" tip="导入编排文件" show-text :loading="importing" @click="importInput?.click()">导入</ReButton>
+          <ReButton size="small" icon="Download" tip="导出当前筛选编排" show-text @click="exportPipelines">导出</ReButton>
+          <input ref="importInput" type="file" accept=".json,application/json" aria-label="选择编排导入文件" style="display: none" @change="importFile" />
+          <ReButton size="small" type="primary" icon="Plus" tip="新建编排" show-text @click="editor?.open()">新建编排</ReButton>
+        </div>
+        <div class="dl-hero__metrics">
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">累计投递</span>
+            <span class="dl-hero-stat__value is-brand">{{ summary.delivered }}</span>
+            <span class="dl-hero-stat__hint">StatisticSink 计数</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">可用处理段</span>
+            <span class="dl-hero-stat__value">{{ summary.stageAvailable }}<small>/ {{ summary.stages }}</small></span>
+            <span class="dl-hero-stat__hint">未装配实现的段置灰</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div class="dl-pipe-body">
-      <div class="dl-pipe-card">
-        <div v-if="bootstrapped && loadError" class="dl-pipe-failed">
-          <ElEmpty description="编排列表暂时不可用" :image-size="80">
-            <p class="dl-pipe-failed-reason">{{ loadError }}</p>
-            <ElButton @click="load">重试</ElButton>
-          </ElEmpty>
+      <div class="dl-card dl-pipe-card">
+        <div v-if="bootstrapped && loadError" class="dl-empty dl-pipe-inline-empty">
+          <span class="dl-empty__icon" aria-hidden="true">!</span>
+          <h3 class="dl-empty__title">编排列表暂时不可用</h3>
+          <p class="dl-empty__desc">{{ loadError }}</p>
+          <ReButton size="small" type="primary" icon="Refresh" show-text @click="load">重试</ReButton>
         </div>
         <div v-else-if="!bootstrapped" class="dl-pipe-skeleton" role="status" aria-busy="true" aria-label="编排加载中">
-          <div class="dl-pipe-skel-row dl-pipe-skel-row--head"></div>
-          <div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div>
+          <div class="dl-skel dl-pipe-skel-row dl-pipe-skel-row--head"></div>
+          <div class="dl-skel dl-pipe-skel-row"></div><div class="dl-skel dl-pipe-skel-row"></div><div class="dl-skel dl-pipe-skel-row"></div><div class="dl-skel dl-pipe-skel-row"></div>
         </div>
         <ReTable
-          v-if="bootstrapped"
+          v-if="bootstrapped && !loadError"
           class="dl-pipe-table"
           table-id="datalake-pipelines"
           :loading="loading"
@@ -284,7 +329,7 @@ onActivated(() => { void load(); });
               <DlFlowGraph :data="buildPipelineGraph((row as unknown as DatalakePipeline).dsl)" :node-types="dlNodeTypes" height="220px" />
             </div>
             <div class="dl-pipe-meta">
-              <span>绑定服务 {{ boundServices((row as unknown as DatalakePipeline).id).length }} 个<span v-if="boundServices((row as unknown as DatalakePipeline).id).length">：{{ boundServices((row as unknown as DatalakePipeline).id).slice(0, 3).map((s) => s.name || s.id).join("、") }}{{ boundServices((row as unknown as DatalakePipeline).id).length > 3 ? " 等" : "" }}</span></span>
+              <span>绑定服务 {{ boundServices((row as unknown as DatalakePipeline).id).length }} 个<span v-if="boundServices((row as unknown as DatalakePipeline).id).length">：{{ boundServices((row as unknown as DatalakePipeline).id).slice(0, 3).map((s: DlService) => s.name || s.id).join("、") }}{{ boundServices((row as unknown as DatalakePipeline).id).length > 3 ? " 等" : "" }}</span></span>
               <ReButton size="small" icon="Clock" tip="配置版本与回滚" show-text @click="toggleVersions((row as unknown as DatalakePipeline).id)">{{ versionOpen[(row as unknown as DatalakePipeline).id] ? "收起版本" : "查看版本" }}</ReButton>
             </div>
             <div v-if="versionOpen[(row as unknown as DatalakePipeline).id]" class="dl-pipe-versions">
@@ -323,24 +368,22 @@ onActivated(() => { void load(); });
   </div>
 </template>
 
+<style src="../styles/console.css"></style>
 <style scoped>
-.dl-pipe { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
-.dl-pipe-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
-.dl-pipe-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
-.dl-pipe-table { flex: 1; min-height: 0; }
-.dl-pipe-skeleton { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-pipe-skel-row { height: 36px; border-radius: var(--radius-md); background: var(--bg-fill); animation: dl-pipe-pulse 1.1s ease-in-out infinite; }
-.dl-pipe-skel-row--head { height: 28px; opacity: .72; }
-@keyframes dl-pipe-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dl-pipe-skel-row { animation: none; } }
-.dl-pipe-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-pipe-failed { flex: 1; display: grid; place-items: center; padding: var(--space-4); }
-.dl-pipe-failed-reason { margin: var(--space-2) auto var(--space-3); max-width: 560px; color: var(--text-secondary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
-.dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); overflow-x: auto; }
+.dl-pipe { height: 100%; min-height: 0; overflow: auto; }
+.dl-pipe-body { flex: 1 1 auto; min-height: 400px; display: flex; flex-direction: column; }
+.dl-pipe-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dl-pipe-inline-empty { border: none; margin: 16px; }
+.dl-pipe-table { flex: 1 1 auto; min-height: 0; }
+.dl-pipe-skeleton { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dl-pipe-skel-row { height: 38px; border-radius: var(--radius-md); }
+.dl-pipe-skel-row--head { height: 28px; opacity: 0.75; }
+.dl-pipe-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
 .dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }
 .dl-pipe-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--font-size-small); color: var(--text-secondary); }
 .dl-pipe-versions { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); }
-.dl-pipe-version { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-small); }
+.dl-pipe-version { display: flex; align-items: center; gap: var(--space-3); padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); font-size: var(--font-size-small); }
 .dl-pipe-version-op { color: var(--text-tertiary); margin-right: auto; }
 </style>

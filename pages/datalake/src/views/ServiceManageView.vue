@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
-import { ElButton, ElEmpty, ElInput, ElOption, ElSelect, ElTag } from "element-plus";
-import { Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
@@ -33,7 +31,7 @@ const loadError = ref("");
 const notEnabled = ref(false);
 const mutating = ref("");
 const keyword = ref("");
-const runningFilter = ref("");
+const runningFilter = ref<"" | "running" | "stopped">("");
 const sortKey = ref("name");
 const batchMutating = ref(false);
 
@@ -43,6 +41,11 @@ const SORT_OPTIONS = [
   { label: "投递量", value: "delivered" },
   { label: "失败数", value: "failed" },
 ];
+const STATE_OPTIONS = [
+  { label: "全部", value: "" },
+  { label: "运行中", value: "running" },
+  { label: "已停止", value: "stopped" },
+] as const;
 
 function queryText(value: unknown): string {
   return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
@@ -98,12 +101,75 @@ const filteredServices = computed(() => {
 });
 const searchActive = computed(() => Boolean(keyword.value.trim() || runningFilter.value));
 
+/** 顶部摘要：总数 / 运行中 / 已停止 / 降级 / 失败 / 事件 */
+const summary = computed(() => {
+  const list = displayServices.value;
+  const running = list.filter((row) => row.runtime?.running).length;
+  const degraded = list.filter((row) => row.runtime?.running && row.runtime?.degraded).length;
+  const failed = list.reduce((acc, row) => acc + (row.runtime?.failed ?? 0), 0);
+  const eventTotal = list.reduce(
+    (acc, row) => acc + Math.max(row.runtime?.eventTotal ?? 0, (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0)),
+    0,
+  );
+  return { total: list.length, running, stopped: list.length - running, degraded, failed, eventTotal };
+});
+
+function stateCount(state: "" | "running" | "stopped"): string {
+  if (state === "running") return `${summary.value.running}`;
+  if (state === "stopped") return `${summary.value.stopped}`;
+  return `${summary.value.total}`;
+}
+
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
 /** 采集器数量摘要（模板里不做推断性过滤，避免 DefaultRow 退化为 any） */
 function collectorSummary(service: DlService): string {
   const activeCount = service.collectors.filter((item) => item.kind === "active").length;
   return `${service.collectors.length} 个（${activeCount} 主动 / ${service.collectors.length - activeCount} 被动）`;
+}
+
+/** 采集器胶囊：协议 / 类型 + 运行态（按顺序对齐 runtime.collectors）。 */
+function collectorPills(service: DlService): Array<{ label: string; kind: string; running: boolean }> {
+  const runtime = service.runtime?.collectors ?? [];
+  return service.collectors.map((spec, index) => {
+    const live = runtime[index];
+    return {
+      label: String(spec.type || live?.protocol || live?.type || "collector"),
+      kind: spec.kind === "active" ? "主动" : "被动",
+      running: live ? live.running !== false : Boolean(service.runtime?.running),
+    };
+  });
+}
+
+/** 单服务健康度（0~100）：投递 / (投递 + 失败)，无流量时按 100 处理。 */
+function healthOf(service: DlService): number {
+  const delivered = service.runtime?.delivered ?? 0;
+  const failed = service.runtime?.failed ?? 0;
+  if (delivered + failed <= 0) return 100;
+  return Math.round((delivered / (delivered + failed)) * 100);
+}
+
+function healthClass(service: DlService): string {
+  if (service.runtime?.degraded || (service.runtime?.failed ?? 0) > 0) return "is-warn";
+  if (!service.runtime?.running) return "";
+  return "is-ok";
+}
+
+function stateClass(service: DlService): string {
+  if (service.runtime?.degraded) return "dl-pill--warn";
+  if (service.runtime?.running) return "dl-pill--ok is-live";
+  return "dl-pill--muted";
+}
+
+function stateLabel(service: DlService): string {
+  if (service.runtime?.degraded) return "部分失败";
+  if (service.runtime?.running) return "运行中";
+  return "已停止";
+}
+
+/** 点击摘要块切换运行态筛选（再次点击取消）。 */
+function toggleStateFilter(state: "" | "running" | "stopped"): void {
+  runningFilter.value = runningFilter.value === state ? "" : state;
 }
 
 async function load(): Promise<void> {
@@ -295,109 +361,362 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
 </script>
 
 <template>
-  <div class="dl-service-manage data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
-      <span v-if="streamFailed" class="dl-sm-live dl-sm-live--off" role="status">实时推送已断开</span>
-      <span v-else-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
-      <span v-else class="dl-sm-live" role="status">正在连接实时推送…</span>
-      <ElInput v-model="keyword" class="dl-sm-keyword" clearable placeholder="搜服务名 / ID / 管线" aria-label="搜索服务" />
-      <ElSelect v-model="runningFilter" class="dl-sm-state" clearable placeholder="运行态" aria-label="运行态筛选">
-        <ElOption label="运行中" value="running" />
-        <ElOption label="已停止" value="stopped" />
-      </ElSelect>
-      <ElSelect v-model="sortKey" class="dl-sm-state" placeholder="排序" aria-label="服务排序">
-        <ElOption v-for="option in SORT_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
-      </ElSelect>
-      <div class="workspace-tools__actions">
+  <div class="dl-sm data-workspace data-console dl-page" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <!-- 主视觉 -->
+    <section class="dl-hero dl-enter">
+      <div class="dl-hero__main">
+        <span class="dl-eyebrow">
+          <i class="dl-eyebrow__dot" :class="streamFailed ? 'is-warn' : (liveAt ? 'is-live' : 'is-idle')" />
+          Service Fleet · 启停即采集器实例生命周期
+        </span>
+        <h2 class="dl-hero__title">服务 <em>管理</em></h2>
+        <p class="dl-hero__sub">一个服务 = 采集器 + 一条管线 + 订阅。实时运行态、吞吐与失败计数每 2 秒随快照刷新，支持批量启停与按运行态下钻。</p>
+        <div class="dl-hero__meta">
+          <span class="dl-pill" :class="streamFailed ? 'dl-pill--warn' : (liveAt ? 'dl-pill--ok is-live' : 'dl-pill--muted')">
+            <i />{{ streamFailed ? "实时推送已断开" : liveAt ? `实时 · ${liveAt}` : "正在连接实时推送…" }}
+          </span>
+          <span class="dl-pill dl-pill--muted">命中 {{ filteredServices.length }} / {{ services.length }}</span>
+        </div>
+      </div>
+      <div class="dl-hero__side">
+        <div class="dl-hero__actions">
+          <ReButton v-if="streamFailed" size="small" icon="Refresh" tip="重新连接实时推送" show-text @click="reconnectStream">重连</ReButton>
+          <ReButton v-else size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
+          <ReButton size="small" icon="VideoPlay" tip="批量启动当前筛选" show-text :loading="batchMutating" @click="batchToggle(true)">批量启动</ReButton>
+          <ReButton size="small" icon="VideoPause" tip="批量停止当前筛选" show-text :loading="batchMutating" @click="batchToggle(false)">批量停止</ReButton>
+          <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
+        </div>
+        <div class="dl-hero__metrics">
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">运行中</span>
+            <span class="dl-hero-stat__value">{{ summary.running }}<small>/ {{ summary.total }}</small></span>
+            <span class="dl-hero-stat__hint" :class="{ 'dl-sm-warn': summary.degraded > 0 }">{{ summary.degraded > 0 ? `${summary.degraded} 个部分失败` : "全部健康" }}</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">事件总数</span>
+            <span class="dl-hero-stat__value is-brand">{{ summary.eventTotal }}</span>
+            <span class="dl-hero-stat__hint">失败 {{ summary.failed }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 摘要块：点击按运行态下钻 -->
+    <section v-if="bootstrapped && services.length" class="dl-tile-grid dl-enter" aria-label="服务摘要">
+      <button type="button" class="dl-tile is-clickable" :class="{ 'is-active': runningFilter === '' }" :aria-pressed="runningFilter === ''" @click="toggleStateFilter('')">
+        <div class="dl-tile__top">
+          <span class="dl-tile__label">服务总数</span>
+          <span class="dl-tile__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="14" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 17.5h.01" /></svg>
+          </span>
+        </div>
+        <div class="dl-tile__value">{{ summary.total }}</div>
+        <div class="dl-tile__sub"><span>采集器实例 <b>{{ summary.total }}</b> 组</span></div>
+      </button>
+      <button type="button" class="dl-tile dl-tile--ok is-clickable" :class="{ 'is-active': runningFilter === 'running' }" :aria-pressed="runningFilter === 'running'" @click="toggleStateFilter('running')">
+        <div class="dl-tile__top">
+          <span class="dl-tile__label">运行中</span>
+          <span class="dl-tile__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M10 8.5l6 3.5-6 3.5z" /></svg>
+          </span>
+        </div>
+        <div class="dl-tile__value">{{ summary.running }}</div>
+        <div class="dl-tile__sub"><span>占比 <b class="is-ok">{{ summary.total ? Math.round((summary.running / summary.total) * 100) : 0 }}%</b></span></div>
+      </button>
+      <button type="button" class="dl-tile is-clickable" :class="{ 'is-active': runningFilter === 'stopped' }" :aria-pressed="runningFilter === 'stopped'" @click="toggleStateFilter('stopped')">
+        <div class="dl-tile__top">
+          <span class="dl-tile__label">已停止</span>
+          <span class="dl-tile__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M9 9v6M15 9v6" /></svg>
+          </span>
+        </div>
+        <div class="dl-tile__value">{{ summary.stopped }}</div>
+        <div class="dl-tile__sub"><span>可批量启动</span></div>
+      </button>
+      <div class="dl-tile" :class="summary.failed > 0 || summary.degraded > 0 ? 'dl-tile--warn' : 'dl-tile--info'">
+        <div class="dl-tile__top">
+          <span class="dl-tile__label">失败 / 部分失败</span>
+          <span class="dl-tile__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17h.01" /></svg>
+          </span>
+        </div>
+        <div class="dl-tile__value">{{ summary.failed }}<small>次失败 · {{ summary.degraded }} 个降级</small></div>
+        <div class="dl-tile__sub"><span>事件总数 <b>{{ summary.eventTotal }}</b></span></div>
+      </div>
+    </section>
+
+    <!-- 工具条 -->
+    <section class="dl-card dl-sm-bar dl-enter">
+      <div class="dl-sm-bar__row">
+        <div class="dl-sm-states" role="group" aria-label="运行态筛选">
+          <button
+            v-for="option in STATE_OPTIONS"
+            :key="`state-${option.value}`"
+            type="button"
+            class="dl-chip"
+            :class="{ on: runningFilter === option.value }"
+            :aria-pressed="runningFilter === option.value"
+            @click="toggleStateFilter(option.value)"
+          >
+            {{ option.label }} <i>{{ stateCount(option.value) }}</i>
+          </button>
+        </div>
+        <label class="dl-sm-search">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
+          <input v-model="keyword" placeholder="搜服务名 / ID / 管线" aria-label="搜索服务" />
+        </label>
+        <label class="dl-sm-sort">排序
+          <select v-model="sortKey" aria-label="服务排序">
+            <option v-for="option in SORT_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </label>
+        <span class="dl-card__spacer" />
         <span class="dl-sm-hint" role="status">命中 {{ filteredServices.length }} / {{ services.length }}</span>
-        <ReButton size="small" icon="VideoPlay" tip="批量启动当前筛选" show-text :loading="batchMutating" @click="batchToggle(true)">批量启动</ReButton>
-        <ReButton size="small" icon="VideoPause" tip="批量停止当前筛选" show-text :loading="batchMutating" @click="batchToggle(false)">批量停止</ReButton>
-        <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
-        <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
+      </div>
+    </section>
+
+    <!-- 内容 -->
+    <section v-if="notEnabled" class="dl-empty dl-enter">
+      <span class="dl-empty__icon" aria-hidden="true">!</span>
+      <h3 class="dl-empty__title">数据湖服务未启用</h3>
+      <p class="dl-empty__desc">当前宿主没有装配数据湖端口层（<code>/v2/datalake</code> 返回 404）。</p>
+    </section>
+    <section v-else-if="bootstrapped && loadError" class="dl-empty dl-enter">
+      <span class="dl-empty__icon" aria-hidden="true">!</span>
+      <h3 class="dl-empty__title">服务列表暂时不可用</h3>
+      <p class="dl-empty__desc">{{ loadError }}</p>
+      <div class="dl-empty__actions">
+        <ReButton size="small" type="primary" icon="Refresh" show-text @click="load">重试</ReButton>
+      </div>
+    </section>
+    <div v-else-if="!bootstrapped" class="dl-sm-skeleton" role="status" aria-busy="true" aria-label="服务加载中">
+      <div class="dl-skel dl-sm-skel dl-sm-skel--head"></div>
+      <div class="dl-sm-skel-grid">
+        <div class="dl-skel dl-sm-skel"></div>
+        <div class="dl-skel dl-sm-skel"></div>
+        <div class="dl-skel dl-sm-skel"></div>
       </div>
     </div>
-
-    <div class="dl-sm-body">
-      <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-      <div v-else-if="bootstrapped && loadError" class="dl-sm-empty">
-        <ElEmpty :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
+    <section v-else-if="!filteredServices.length && !loading" class="dl-empty dl-enter">
+      <span class="dl-empty__icon" aria-hidden="true">∅</span>
+      <h3 class="dl-empty__title">{{ searchActive ? "没有匹配的服务" : "还没有服务，先创建一个" }}</h3>
+      <p class="dl-empty__desc">{{ searchActive ? "当前关键字或运行态筛选下没有匹配项。" : "创建「采集器 + 管线」的服务后即可在此启停与查看实时吞吐。" }}</p>
+      <div class="dl-empty__actions">
+        <ReButton v-if="!searchActive" size="small" type="primary" icon="Plus" show-text @click="create">新建服务</ReButton>
+        <ReButton v-else size="small" icon="RefreshLeft" show-text @click="clearSearch">清空筛选条件</ReButton>
       </div>
-      <div v-else-if="!bootstrapped" class="dl-sm-skeleton" role="status" aria-busy="true" aria-label="服务加载中">
-        <div class="dl-sm-skel dl-sm-skel--head"></div>
-        <div class="dl-sm-skel"></div><div class="dl-sm-skel"></div><div class="dl-sm-skel"></div>
-      </div>
-      <ElEmpty v-else-if="!filteredServices.length && !loading" :description="searchActive ? '没有匹配的服务' : '还没有服务，先创建一个'" :image-size="100">
-        <ElButton v-if="!searchActive" type="primary" :icon="Plus" @click="create">新建服务</ElButton>
-        <ElButton v-else @click="clearSearch">清空筛选条件</ElButton>
-      </ElEmpty>
+    </section>
 
-      <div v-else class="dl-sm-grid">
-      <article v-for="service in filteredServices" :key="service.id" class="dl-sm-card">
-        <header>
-          <div class="dl-sm-name">
-            <strong>{{ service.name || service.id }}</strong>
-            <span>{{ service.id }}</span>
+    <div v-else class="dl-sm-grid">
+      <article v-for="service in filteredServices" :key="service.id" class="dl-card dl-sm-card dl-enter" :class="{ 'is-running': service.runtime?.running && !service.runtime?.degraded, 'is-warn': service.runtime?.degraded }">
+        <header class="dl-sm-card__head">
+          <span class="dl-sm-card__badge" aria-hidden="true">{{ (service.name || service.id).slice(0, 1).toUpperCase() }}</span>
+          <div class="dl-sm-card__name">
+            <button type="button" class="dl-sm-card__title" :title="`打开 ${service.name || service.id} 的配置`" @click="openConfig(service.id)">{{ service.name || service.id }}</button>
+            <span class="dl-mono">{{ service.id }} · 管线 {{ service.pipelineId }}</span>
           </div>
-          <ElTag
-            :type="service.runtime?.degraded ? 'warning' : service.runtime?.running ? 'success' : 'info'"
-            size="small"
-          >
-            {{ service.runtime?.degraded ? "部分失败" : service.runtime?.running ? "运行中" : "已停止" }}
-          </ElTag>
+          <span class="dl-pill" :class="stateClass(service)"><i />{{ stateLabel(service) }}</span>
         </header>
-        <dl class="dl-sm-facts">
-          <div><dt>管线</dt><dd>{{ service.pipelineId }}</dd></div>
-          <div><dt>采集器</dt><dd>{{ collectorSummary(service as DlService) }}</dd></div>
-          <div><dt>收 / 投</dt><dd>{{ service.runtime?.received ?? 0 }} / {{ service.runtime?.delivered ?? 0 }}</dd></div>
-          <div><dt>事件总数</dt><dd>{{ service.runtime?.eventTotal ?? 0 }}</dd></div>
-          <div><dt>失败 / 丢弃</dt><dd>{{ service.runtime?.failed ?? 0 }} / {{ service.runtime?.dropped ?? 0 }}</dd></div>
-          <div v-if="(service.runtime?.queueDepth ?? 0) > 0"><dt>队列深度</dt><dd>{{ service.runtime?.queueDepth }}</dd></div>
-          <div v-if="service.runtime?.lastTraceId"><dt>最近 trace</dt><dd class="dl-sm-mono">{{ service.runtime.lastTraceId }}</dd></div>
-        </dl>
-        <footer class="dl-sm-actions">
-          <ReButton layout="square" icon="Setting" tip="打开服务配置" aria-label="打开服务配置" @click="openConfig(service.id)" />
-          <ReButton
-            layout="square"
-            :icon="service.runtime?.running ? 'VideoPause' : 'VideoPlay'"
-            :tip="service.runtime?.running ? '停止服务' : '启动服务'"
-            :aria-label="service.runtime?.running ? '停止服务' : '启动服务'"
-            :loading="mutating === service.id"
-            @click="toggle(service)"
-          />
-          <ReButton layout="square" type="danger" icon="Delete" tip="删除服务" aria-label="删除服务" :loading="mutating === service.id" @click="remove(service)" />
+
+        <div class="dl-sm-card__health">
+          <div class="dl-bar" :class="healthClass(service)"><i :style="{ width: `${healthOf(service)}%` }" /></div>
+          <span class="dl-num">健康度 {{ healthOf(service) }}%</span>
+        </div>
+
+        <div class="dl-sm-metrics">
+          <div class="dl-sm-metric">
+            <span>收</span>
+            <b class="dl-num">{{ service.runtime?.received ?? 0 }}</b>
+          </div>
+          <div class="dl-sm-metric">
+            <span>投递</span>
+            <b class="dl-num">{{ service.runtime?.delivered ?? 0 }}</b>
+          </div>
+          <div class="dl-sm-metric">
+            <span>事件总数</span>
+            <b class="dl-num">{{ service.runtime?.eventTotal ?? 0 }}</b>
+          </div>
+          <div class="dl-sm-metric" :class="{ 'is-err': (service.runtime?.failed ?? 0) > 0 }">
+            <span>失败</span>
+            <b class="dl-num">{{ service.runtime?.failed ?? 0 }}</b>
+          </div>
+          <div class="dl-sm-metric">
+            <span>丢弃</span>
+            <b class="dl-num">{{ service.runtime?.dropped ?? 0 }}</b>
+          </div>
+          <div class="dl-sm-metric" :class="{ 'is-warn': (service.runtime?.queueDepth ?? 0) > 0 }">
+            <span>队列深度</span>
+            <b class="dl-num">{{ service.runtime?.queueDepth ?? 0 }}</b>
+          </div>
+        </div>
+
+        <div class="dl-sm-card__section">
+          <div class="dl-sm-card__section-head">
+            <span>采集器</span>
+            <small>{{ collectorSummary(service) }}</small>
+          </div>
+          <div class="dl-sm-cols">
+            <span v-for="(pill, index) in collectorPills(service)" :key="`${service.id}-col-${index}`" class="dl-sm-col">
+              <i :class="{ off: !pill.running }" />{{ pill.kind }} · {{ pill.label }}
+            </span>
+            <span v-if="!collectorPills(service).length" class="dl-dim">未配置采集器</span>
+          </div>
+        </div>
+
+        <footer class="dl-sm-card__foot">
+          <span v-if="service.runtime?.lastTraceId" class="dl-sm-trace dl-mono" :title="`最近 trace：${service.runtime.lastTraceId}`">trace {{ service.runtime.lastTraceId }}</span>
+          <span v-else-if="service.runtime?.lastEventAt" class="dl-sm-trace">最近事件 {{ new Date(service.runtime.lastEventAt).toLocaleTimeString("zh-CN", { hour12: false }) }}</span>
+          <span v-else class="dl-sm-trace">{{ service.gmtModified ? `更新于 ${new Date(service.gmtModified).toLocaleString("zh-CN", { hour12: false })}` : "尚无运行记录" }}</span>
+          <span class="dl-card__spacer" />
+          <div class="dl-sm-card__actions">
+            <ReButton layout="square" icon="Setting" tip="打开服务配置" aria-label="打开服务配置" @click="openConfig(service.id)" />
+            <ReButton
+              layout="square"
+              :type="service.runtime?.running ? 'default' : 'primary'"
+              :icon="service.runtime?.running ? 'VideoPause' : 'VideoPlay'"
+              :tip="service.runtime?.running ? '停止服务' : '启动服务'"
+              :aria-label="service.runtime?.running ? '停止服务' : '启动服务'"
+              :loading="mutating === service.id"
+              @click="toggle(service)"
+            />
+            <ReButton layout="square" type="danger" icon="Delete" tip="删除服务" aria-label="删除服务" :loading="mutating === service.id" @click="remove(service)" />
+          </div>
         </footer>
       </article>
-      </div>
     </div>
   </div>
 </template>
 
+<style src="../styles/console.css"></style>
 <style scoped>
-.dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
-.dl-sm-live { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
-.dl-sm-live--off { color: var(--status-warning); }
-.dl-sm-hint { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
-.dl-sm-keyword { width: 200px; }
-.dl-sm-state { width: 120px; }
-.dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
-.dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
-.dl-sm-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-.dl-sm-card header { display: flex; align-items: flex-start; gap: var(--space-2); }
-.dl-sm-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dl-sm-name strong { font-size: var(--font-size-body); }
-.dl-sm-name span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-sm-card header :deep(.el-tag) { margin-left: auto; }
-.dl-sm-facts { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--font-size-small); }
-.dl-sm-facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
-.dl-sm-facts dt { color: var(--text-tertiary); }
-.dl-sm-facts dd { margin: 0; color: var(--text-secondary); text-align: right; overflow-wrap: anywhere; }
-.dl-sm-mono { font-family: var(--font-family-mono); }
-.dl-sm-card footer { margin-top: auto; display: flex; justify-content: flex-end; gap: var(--space-2); }
-.dl-sm-empty { flex: 1; display: grid; place-items: center; }
-.dl-sm-skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-sm-skel { height: 120px; border-radius: var(--radius-lg); background: var(--bg-fill); animation: dl-sm-pulse 1.1s ease-in-out infinite; }
-.dl-sm-skel--head { height: 28px; border-radius: var(--radius-md); opacity: .72; }
-@keyframes dl-sm-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dl-sm-skel { animation: none; } }
+.dl-sm { height: 100%; min-height: 0; overflow: auto; }
+.dl-sm-warn { color: var(--status-warning) !important; font-weight: 650; }
+
+/* 工具条 */
+.dl-sm-bar { padding: 10px 16px; }
+.dl-sm-bar__row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+.dl-sm-states { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dl-sm-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+}
+.dl-sm-search:focus-within { box-shadow: var(--focus-ring); }
+.dl-sm-search input { flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 12px; color: var(--text-primary); }
+.dl-sm-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
+.dl-sm-sort select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.dl-sm-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 卡片网格 */
+.dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+.dl-sm-card { display: flex; flex-direction: column; gap: 0; overflow: hidden; transition: border-color 150ms var(--ease-out), transform 150ms var(--ease-out); }
+.dl-sm-card:hover { border-color: var(--brand-300); transform: translateY(-1px); }
+.dl-sm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border-default); z-index: 1; }
+.dl-sm-card.is-running::before { background: var(--status-success); }
+.dl-sm-card.is-warn::before { background: var(--status-warning); }
+.dl-sm-card__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px 18px; }
+.dl-sm-card__badge {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 760;
+  color: var(--brand-600);
+  background: var(--brand-50);
+  border: 1px solid var(--brand-300);
+}
+.dl-sm-card__name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.dl-sm-card__title {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 680;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-sm-card__title:hover { color: var(--brand-600); text-decoration: underline dotted; text-underline-offset: 3px; }
+.dl-sm-card__name span { color: var(--text-tertiary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sm-card__health { display: flex; align-items: center; gap: 10px; padding: 0 16px 12px 18px; font-size: 11px; color: var(--text-tertiary); }
+.dl-sm-card__health .dl-bar { flex: 1 1 auto; }
+.dl-sm-card__health span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.dl-sm-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); background: var(--bg-container); }
+.dl-sm-metric { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px 9px 18px; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+.dl-sm-metric:nth-child(3n) { border-right: none; }
+.dl-sm-metric:nth-last-child(-n + 3) { border-bottom: none; }
+.dl-sm-metric span { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 600; white-space: nowrap; }
+.dl-sm-metric b { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sm-metric.is-err b { color: var(--status-error); }
+.dl-sm-metric.is-warn b { color: var(--status-warning); }
+
+.dl-sm-card__section { padding: 11px 16px 4px 18px; }
+.dl-sm-card__section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.dl-sm-card__section-head span { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 650; }
+.dl-sm-card__section-head small { font-size: 11px; color: var(--text-tertiary); }
+.dl-sm-cols { display: flex; flex-wrap: wrap; gap: 6px; }
+.dl-sm-col {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-container);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-sm-col i { width: 6px; height: 6px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
+.dl-sm-col i.off { background: var(--pulse-offline); }
+
+.dl-sm-card__foot { display: flex; align-items: center; gap: 8px; padding: 12px 14px 12px 18px; margin-top: auto; border-top: 1px dashed var(--border-subtle); }
+.dl-sm-trace { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 58%; }
+.dl-sm-card__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+/* 骨架 */
+.dl-sm-skeleton { display: flex; flex-direction: column; gap: 12px; }
+.dl-sm-skel { height: 250px; border-radius: var(--radius-lg); }
+.dl-sm-skel--head { height: 84px; opacity: 0.8; }
+.dl-sm-skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+
+@media (max-width: 720px) {
+  .dl-sm-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl-sm-metric:nth-child(3n) { border-right: 1px solid var(--border-subtle); }
+  .dl-sm-metric:nth-child(2n) { border-right: none; }
+  .dl-sm-metric:nth-last-child(-n + 3) { border-bottom: 1px solid var(--border-subtle); }
+  .dl-sm-metric:nth-last-child(-n + 2) { border-bottom: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-sm-card { transition: none; }
+}
 </style>

@@ -15,6 +15,10 @@ import { getHost } from "../api";
 import ProfileHistory from "../components/profile/ProfileHistory.vue";
 
 const route = useRoute();
+const emit = defineEmits<{
+  /** 请求宿主打开同一主机的「进程」工作区页签 */
+  (e: "open-processes"): void;
+}>();
 
 const props = withDefaults(defineProps<{
   embedded?: boolean;
@@ -66,18 +70,27 @@ onMounted(reload);
       <span>{{ error }}</span>
       <ReButton icon="RefreshRight" :show-text="true" :loading="loading" @click="reload">重试</ReButton>
     </div>
-    <ProfileHistory v-if="hostId" class="argus-hist__body" :host-id="hostId" />
+    <ProfileHistory
+      v-if="hostId"
+      class="argus-hist__body"
+      :host-id="hostId"
+      :embedded="embedded"
+      @open-processes="emit('open-processes')"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
 .argus-hist {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  width: 100%;
   height: 100%;
+  min-width: 0;
   min-height: 0;
-  /* 页面底色取 koi 卡片变量（明暗两套自动跟随），不再用 Argus 灰底 */
-  background: var(--bg-container);
+  /* 去掉页面背景（Argus 历史页没有卡片底色，直接落在工作区背景上） */
+  background: transparent;
   color: var(--text-primary);
 }
 .argus-hist__err {
@@ -88,13 +101,16 @@ onMounted(reload);
   gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border-default);
-  background: var(--bg-container);
+  background: transparent;
   color: var(--status-danger);
   font-size: 12px;
 }
 .argus-hist__body {
   flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 </style>

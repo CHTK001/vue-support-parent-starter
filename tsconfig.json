@@ -212,6 +212,9 @@
       // Docker 独立页面包：页面根 + 深路径（宿主统一写 @pages/docker/src/...）
       "@pages/docker": ["pages/docker/src"],
       "@pages/docker/*": ["pages/docker/*"],
+      // ACME 证书独立页面包（2026-12-19 从 @pages/server 迁出）
+      "@pages/acme": ["pages/acme/src"],
+      "@pages/acme/*": ["pages/acme/*"],
       "@pages/collect": ["pages/collect"],
       "@pages/collect/*": ["pages/collect/*"],
       "@pages/ai": ["pages/ai/src"],

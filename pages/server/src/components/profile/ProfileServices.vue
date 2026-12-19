@@ -121,7 +121,8 @@ async function loadStats(): Promise<void> {
   const req = ++statsReq;
   statsLoading.value = true;
   try {
-    const data = await fetchHostProfile(id, { live: true });
+    // persist:false 与父级 loadProfile(true) 的 persist:true 区分开，避免同 URL 并发被 http 层互踢
+    const data = await fetchHostProfile(id, { live: true, persist: false });
     if (req !== statsReq) return;
     liveStats.value = computeStats((data?.info ?? {}) as Record<string, any>, (data?.metrics ?? {}) as Record<string, any>);
     statsRetried = false;
@@ -194,7 +195,7 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
     { label: '停止', icon: 'VideoPause', command: 'stop', disabled: !running || busy },
     { label: '重新启动', icon: 'RefreshRight', command: 'restart', disabled: !running || busy },
     { separator: true },
-    { label: '转到进程', icon: 'Connection', command: 'goto-process', hint: `按 PID ${pidText(row)} 检索` },
+    { label: '转到进程', icon: 'Connection', command: 'goto-process', hint: `PID ${pidText(row)}`, disabled: pidText(row) === '—' },
     {
       label: '复制', icon: 'CopyDocument',
       children: [
@@ -214,6 +215,15 @@ function onRowDblClick(row: Record<string, any>): void {
 /* ==================== 表头排序（六列全部可排，三态：升 → 降 → 原序） ==================== */
 type SortKey = 'svc' | 'name' | 'pid' | 'state' | 'start' | 'desc';
 type SortDir = 'asc' | 'desc' | '';
+/** 六列表头定义（顺序与表格列一致，全部可排序） */
+const SORT_COLS: Array<{ key: SortKey; label: string }> = [
+  { key: 'svc', label: '服务' },
+  { key: 'name', label: '名称' },
+  { key: 'pid', label: 'PID' },
+  { key: 'state', label: '状态' },
+  { key: 'start', label: '启动类型' },
+  { key: 'desc', label: '描述' },
+];
 const sortKey = ref<SortKey | ''>('');
 const sortDir = ref<SortDir>('');
 const SORT_KEYS: Record<SortKey, (row: Record<string, any>) => string | number> = {
@@ -241,8 +251,14 @@ const sortedRows = computed(() => {
     return cmp * dir;
   });
 });
+/** 当前列的排序方向箭头；未排序列给中性 ⇅（表明该列可排序） */
 function sortIcon(key: SortKey): string {
-  return sortKey.value === key ? (sortDir.value === 'asc' ? '↑' : sortDir.value === 'desc' ? '↓' : '') : '';
+  if (sortKey.value !== key) return '⇅';
+  return sortDir.value === 'asc' ? '↑' : sortDir.value === 'desc' ? '↓' : '⇅';
+}
+function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+  if (sortKey.value !== key) return 'none';
+  return sortDir.value === 'asc' ? 'ascending' : sortDir.value === 'desc' ? 'descending' : 'none';
 }
 
 const selectedName = ref<string>('');
@@ -275,12 +291,21 @@ onBeforeUnmount(() => {
     <!-- 六列表格 -->
     <div class="svc-table" role="table">
       <div class="svc-head" role="row">
-        <span role="columnheader" @click="toggleSort('svc')">服务 <i class="sort">{{ sortIcon('svc') }}</i></span>
-        <span role="columnheader" @click="toggleSort('name')">名称 <i class="sort">{{ sortIcon('name') }}</i></span>
-        <span role="columnheader" class="num" @click="toggleSort('pid')">PID <i class="sort">{{ sortIcon('pid') }}</i></span>
-        <span role="columnheader" @click="toggleSort('state')">状态 <i class="sort">{{ sortIcon('state') }}</i></span>
-        <span role="columnheader" @click="toggleSort('start')">启动类型 <i class="sort">{{ sortIcon('start') }}</i></span>
-        <span role="columnheader" @click="toggleSort('desc')">描述 <i class="sort">{{ sortIcon('desc') }}</i></span>
+        <!-- 六列表头全部可排序：未排序列也显示中性排序标记（ReTable/表格通用口径），当前列高亮箭头 -->
+        <button
+          v-for="c in SORT_COLS"
+          :key="c.key"
+          type="button"
+          role="columnheader"
+          class="svc-th"
+          :class="{ 'is-active': sortKey === c.key }"
+          :aria-sort="ariaSort(c.key)"
+          :title="`按${c.label}排序`"
+          @click="toggleSort(c.key)"
+        >
+          <span class="svc-th__label">{{ c.label }}</span>
+          <i class="sort" aria-hidden="true">{{ sortIcon(c.key) }}</i>
+        </button>
       </div>
       <div class="svc-body" role="rowgroup">
         <div v-if="loading && !rows.length" class="svc-skeleton" aria-busy="true">
@@ -374,6 +399,9 @@ onBeforeUnmount(() => {
   column-gap: 8px;
   padding: 0 12px;
 }
+/* 表头对齐 ReTable（vxe 引擎）默认：底色用 --vxe-ui-table-header-background-color
+   （light #f8f8f9 / dark #28282a，由 useTheme 随主题同步），13px / 600 / primary、默认左对齐；
+   六列都渲染可排序控件。 */
 .svc-head {
   position: sticky;
   top: 0;
@@ -381,16 +409,35 @@ onBeforeUnmount(() => {
   /* 表头是固定高度：在 flex 列里必须禁止收缩，否则内容多时会被压成 ~18px */
   flex: 0 0 auto;
   height: 40px;
-  background: var(--bg-elevated, #fff);
+  background: var(--vxe-ui-table-header-background-color, #f8f8f9);
   border-bottom: 1px solid var(--border-default, #e3e6ef);
-  color: var(--text-secondary, #5b5f6d);
-  font-size: 12px;
+  color: var(--el-text-color-primary, #1b1c22);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   user-select: none;
 }
-.svc-head > span { cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.svc-head > span:hover { color: var(--text-primary, #1b1c22); }
-.svc-head .sort { display: inline-block; width: 10px; font-style: normal; color: var(--brand-500, #6d5dfc); }
+.svc-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.svc-th__label { overflow: hidden; text-overflow: ellipsis; }
+.svc-th:hover { color: var(--brand-600, #5a4bd9); }
+.svc-th:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 4px; }
+.svc-th .sort { display: inline-block; flex: none; min-width: 10px; font-style: normal; font-size: 11px; color: var(--text-tertiary, #8e92a0); }
+.svc-th.is-active .sort { color: var(--brand-500, #6d5dfc); }
 .svc-row {
   height: 34px;
   border-bottom: 1px solid var(--border-default, #e3e6ef);
@@ -431,9 +478,9 @@ onBeforeUnmount(() => {
   font-size: 12px;
   white-space: nowrap;
 }
-.foot-spacer { flex: 1 1 auto; min-width: 0; }
-.foot-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.foot-sys { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; color: var(--text-secondary, #5b5f6d); font-size: 11px; }
+.foot-spacer { flex: 1 1 0; min-width: 4px; }
+.foot-count { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; }
+.foot-sys { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: var(--text-secondary, #5b5f6d); font-size: 11px; }
 .foot-sys > span { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 版本号在窄容器里先让位，保证线程/句柄/分页缓冲池/已运行都能看到 */
 @media (max-width: 1560px) { .foot-sys .foot-ver { display: none; } }

@@ -162,6 +162,8 @@ export interface PerfCpuDetail {
   kernelPercent?: number | null;
   coreUsage?: number[] | null;
   coreKernel?: number[] | null;
+  /** 温度上限（℃，ACPI 热区 CriticalTripPoint） */
+  temperatureLimitC?: number | null;
 }
 
 /** 内存计数器（字节） */
@@ -200,8 +202,19 @@ export interface PerfDiskDetail {
   readTotalBytes?: number | null;
   writeTotalBytes?: number | null;
   temperatureC?: number | null;
+  /** 警告温度（℃，存储可靠性计数器 TemperatureMax） */
+  temperatureMaxC?: number | null;
   wearPercent?: number | null;
   powerOnHours?: number | null;
+  readErrorsUncorrected?: number | null;
+  writeErrorsUncorrected?: number | null;
+}
+
+/** 网络接口实时吞吐（KB/s） */
+export interface PerfNetDetail {
+  name?: string | null;
+  rxKbps?: number | null;
+  txKbps?: number | null;
 }
 
 /** GPU 引擎利用率 */
@@ -246,6 +259,7 @@ export interface PerfSnapshot {
   disks?: PerfDiskDetail[] | null;
   gpus?: PerfGpuDetail[] | null;
   batteries?: PerfBatteryDetail[] | null;
+  nets?: PerfNetDetail[] | null;
 }
 
 /** 环形历史缓冲 */
@@ -269,10 +283,15 @@ export interface PerfHist {
   battery: PerfSample[];
   /** 每逻辑核一条曲线，下标即核序号 */
   core: PerfSample[][];
+  /** 每逻辑核内核时间（%），下标即核序号（perf 快照的 coreKernel） */
+  coreKernel: PerfSample[][];
   /** 每块物理磁盘：活动时间（%）/ 读取（KB/s）/ 写入（KB/s），下标即物理磁盘序号 */
   diskActive: PerfSample[][];
   diskReadByDisk: PerfSample[][];
   diskWriteByDisk: PerfSample[][];
+  /** 每个网络接口的接收 / 发送速率（KB/s），键为接口名（与 network 分区的 displayName 对齐） */
+  netRxByName: Record<string, PerfSample[]>;
+  netTxByName: Record<string, PerfSample[]>;
   /** 每个采样点的时刻（用于「N 秒前」与横轴跨度） */
   times: number[];
 }
@@ -341,6 +360,7 @@ function normalizeSnapshot(raw: unknown): PerfSnapshot | null {
     disks: Array.isArray(s.disks) ? s.disks : [],
     gpus: Array.isArray(s.gpus) ? s.gpus : [],
     batteries: Array.isArray(s.batteries) ? s.batteries : [],
+    nets: Array.isArray(s.nets) ? s.nets : [],
   };
 }
 
@@ -379,9 +399,12 @@ export function usePerfFeed(hostId: Ref<number>) {
     temp: [],
     battery: [],
     core: [],
+    coreKernel: [],
     diskActive: [],
     diskReadByDisk: [],
     diskWriteByDisk: [],
+    netRxByName: {},
+    netTxByName: {},
     times: [],
   });
 
@@ -446,9 +469,12 @@ export function usePerfFeed(hostId: Ref<number>) {
     hist.battery.length = 0;
     hist.times.length = 0;
     hist.core.length = 0;
+    hist.coreKernel.length = 0;
     hist.diskActive.length = 0;
     hist.diskReadByDisk.length = 0;
     hist.diskWriteByDisk.length = 0;
+    for (const key of Object.keys(hist.netRxByName)) delete hist.netRxByName[key];
+    for (const key of Object.keys(hist.netTxByName)) delete hist.netTxByName[key];
     for (const key of Object.keys(hist.gpuEngines)) delete hist.gpuEngines[key];
     loading.value = false;
     ready.value = false;
@@ -537,11 +563,14 @@ export function usePerfFeed(hostId: Ref<number>) {
       if (!seenEng.has(key)) pushSample(hist.gpuEngines[key], t, null);
     }
 
-    // 每核
-    const n = Math.max(cores.length, hist.core.length, num(i.cpuCores) ?? 0);
+    // 每核（占用 + 内核时间）
+    const kernels = (Array.isArray(cpuDetail?.coreKernel) && cpuDetail!.coreKernel!.length ? cpuDetail!.coreKernel! : []) as number[];
+    const n = Math.max(cores.length, kernels.length, hist.core.length, num(i.cpuCores) ?? 0);
     for (let c = 0; c < n; c++) {
       if (!hist.core[c]) hist.core[c] = [];
       pushSample(hist.core[c], t, cores.length ? num(cores[c]) : null);
+      if (!hist.coreKernel[c]) hist.coreKernel[c] = [];
+      pushSample(hist.coreKernel[c], t, kernels.length ? num(kernels[c]) : null);
     }
 
     // 每块物理磁盘（按快照磁盘序号；本轮缺失的旧序号补 null 保持对齐）
@@ -560,6 +589,25 @@ export function usePerfFeed(hostId: Ref<number>) {
       pushSample(hist.diskActive[d], t, num(item?.activePercent));
       pushSample(hist.diskReadByDisk[d], t, num(item?.readKbps));
       pushSample(hist.diskWriteByDisk[d], t, num(item?.writeKbps));
+    }
+
+    // 每个网络接口的收发速率（perf 快照 nets；本轮缺失的旧接口补 null 保持曲线对齐）
+    const snapNets = Array.isArray(s?.nets) ? s!.nets! : [];
+    const seenNet = new Set<string>();
+    for (const n of snapNets) {
+      const key = String(n?.name ?? "").trim();
+      if (!key) continue;
+      seenNet.add(key);
+      if (!hist.netRxByName[key]) hist.netRxByName[key] = [];
+      if (!hist.netTxByName[key]) hist.netTxByName[key] = [];
+      pushSample(hist.netRxByName[key], t, num(n?.rxKbps));
+      pushSample(hist.netTxByName[key], t, num(n?.txKbps));
+    }
+    for (const key of Object.keys(hist.netRxByName)) {
+      if (!seenNet.has(key)) pushSample(hist.netRxByName[key], t, null);
+    }
+    for (const key of Object.keys(hist.netTxByName)) {
+      if (!seenNet.has(key)) pushSample(hist.netTxByName[key], t, null);
     }
 
     hist.times.push(t);

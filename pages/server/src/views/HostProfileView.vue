@@ -3,14 +3,14 @@
  * 主机画像 —— 概览 + 7 个分区（数据全部来自目标机的采集通道）。
  *
  * <p>左侧：主机列表（OS 图标 + 名称 + 地址 + 在线状态），点选切换；
- * 右侧：概览条 + 资源仪表 + 分区（监听端口 / 进程 / 服务 / 磁盘 / 网络 / 环境变量 / 防火墙）。</p>
+ * 右侧：概览条 + 资源仪表 + 分区（连接 / 进程 / 服务 / 磁盘 / 网络 / 环境变量 / 防火墙）。</p>
  *
  * <p>每个分区的呈现形态由自己的组件负责（见 {@code components/profile/}），
  * 本组件只负责取数、分页、写操作与页签状态，不再内联任何表格布局。</p>
  *
  * <p>约定：</p>
  * <ul>
- *   <li>每一项远端数据都经 /ms/monitor/host/profile/** 由后端转发到主机上的 Agent / SSH / WinRM；</li>
+ *   <li>每一项远端数据都经 /ms/monitor/host/profile/** 由后端转发到主机上的采集通道（SSH / WinRM）；</li>
  *   <li>通道不可达时必须把原因显式呈现在页面上，不能留一片空白让人以为「这台机器没数据」。</li>
  * </ul>
  *
@@ -55,7 +55,7 @@ import { hostAssetsSse, type HostSectionPush } from "../services/realtime";
 const ProfileDisks = defineAsyncComponent(() => import("../components/profile/ProfileDisks.vue"));
 const ProfileProcesses = defineAsyncComponent(() => import("../components/profile/ProfileProcesses.vue"));
 const ProfileServices = defineAsyncComponent(() => import("../components/profile/ProfileServices.vue"));
-const ProfilePorts = defineAsyncComponent(() => import("../components/profile/ProfilePorts.vue"));
+const ProfileConnections = defineAsyncComponent(() => import("../components/profile/ProfileConnections.vue"));
 const ProfileNetwork = defineAsyncComponent(() => import("../components/profile/ProfileNetwork.vue"));
 const ProfileEnv = defineAsyncComponent(() => import("../components/profile/ProfileEnv.vue"));
 const ProfileGpus = defineAsyncComponent(() => import("../components/profile/ProfileGpus.vue"));
@@ -145,7 +145,7 @@ type SectionKey =
 
 /** 分区定义（各分区走对应采集端点） */
 const sections: Array<{ name: SectionKey; label: string }> = [
-  { name: "ports", label: "监听端口" },
+  { name: "ports", label: "连接" },
   { name: "processes", label: "进程" },
   { name: "services", label: "服务" },
   { name: "disks", label: "磁盘" },
@@ -266,7 +266,6 @@ const snapshot = ref<Record<string, any>>({});
  */
 const persisted = ref<Record<string, any>>({});
 const persistedHostId = ref<number | null>(null);
-const agentPort = ref(0);
 const osMismatch = ref("");
 const rows = ref<Record<string, any>[]>([]);
 const sectionUpdatedAt = ref("");
@@ -283,6 +282,10 @@ let ticker: number | undefined;
 /** 异步加载请求代次：切换主机 / 分区 / 重开时 +1，迟到的旧响应据此丢弃，避免慢通道覆盖新数据 */
 let profileReq = 0;
 let sectionReq = 0;
+/** 同一主机的实时采集只允许一条在飞：并发重复请求会被 http 层互踢（实测 net::ERR_ABORTED，底栏读数为空） */
+let liveInFlight: { hostId: number; at: number } | null = null;
+/** 实时采集失败后已重试过的主机（避免无限重试） */
+let liveRetriedFor: number | null = null;
 /**
  * 嵌入模式是否已完成首次加载。
  *
@@ -292,29 +295,10 @@ let sectionReq = 0;
 let embeddedLoaded = false;
 
 const selectedHost = computed(() => props.hosts.find(h => h.id === selectedId.value) ?? null);
-/**
- * Agent 是否就绪。
- *
- * <p>嵌入模式不再拉整份画像（那是「打开一个分区却发全部分区请求」的根因），
- * 手头没有 info/snapshot，就退回主机台账上的安装标记，不再显示成「未就绪」。</p>
- */
-const agentReady = computed(() =>
-  String(info.value.agentVersion || "").trim() !== ""
-  || Number(snapshot.value.serverHostAgentInstalled ?? 0) === 1
-  || (props.embedded && Number(selectedHost.value?.serverHostAgentInstalled ?? 0) === 1));
-const agentVersion = computed(() => String(info.value.agentVersion
-  || snapshot.value.serverHostAgentVersion
-  || (props.embedded ? selectedHost.value?.serverHostAgentVersion : "")
-  || ""));
-const isAgentMode = computed(() =>
-  String(selectedHost.value?.serverHostCollectMode ?? "").toUpperCase() === "AGENT");
-/** 推送模式（AGENT 采集且未装独立 agent.jar）：目标应用内嵌 monitor 客户端引擎主动上报，平台侧无 agent.jar 可装 */
-const pushOnly = computed(() =>
-  isAgentMode.value && Number(selectedHost.value?.serverHostAgentInstalled ?? 0) !== 1);
-/** 进程 / 服务 / 监听端口 / 防火墙 均由后端分页（后台只返回当前页） */
+/** 进程 / 服务 / 防火墙 均由后端分页（后台只返回当前页）；连接页一次取全量，不在其中 */
 const pagedSection = computed(() =>
   active.value === "processes" || active.value === "services"
-  || active.value === "ports" || active.value === "firewall");
+  || active.value === "firewall");
 
 /** 各分区检索框的命中字段提示 */
 const KEYWORD_HINTS: Record<string, string> = {
@@ -379,8 +363,6 @@ function pickSection(name: SectionKey): void {
   // 切换分区先清空旧行，避免新分区拉取期间仍展示上一个分区的行
   rows.value = [];
   loadSection();
-  // 服务分区底栏要显示真实线程 / 句柄 / 分页缓冲池：台账快照没有这些，进入时做一次实时采集
-  if (name === "services") void loadProfile(true);
 }
 
 watch(visibleHosts, (list) => {
@@ -397,8 +379,6 @@ watch(visibleHosts, (list) => {
       embeddedLoaded = true;
       // 嵌入模式只拉本分区：打开「进程」不该顺带把概要 / 磁盘 / 端口等请求都打到后台
       loadSection();
-      // 服务分区底栏读线程 / 句柄 / 分页缓冲池，必须有一次画像（台账快照没有这些，服务页走实时采集）
-      void loadProfile(active.value === "services");
     }
     return;
   }
@@ -447,7 +427,7 @@ function focusRequested(): void {
   resetPager();
   rows.value = [];
   sectionError.value = "";
-  loadProfile(target === "services");
+  loadProfile();
   loadSection();
   if (autoRefresh.value && !timer) restartTimer();
 }
@@ -471,11 +451,6 @@ function mapTab(tab?: string | null): SectionKey | null {
  *
  * @param manual 是否用户主动刷新（只有主动刷新才回通知父组件重载列表，避免自动刷新把整表反复拉下来）
  */
-/** 同一主机的实时采集只允许一条在飞：并发重复请求会被 http 层互踢（实测 net::ERR_ABORTED，底栏读数为空） */
-let liveInFlight: { hostId: number; at: number } | null = null;
-/** 实时采集失败后已重试过的主机（避免无限重试） */
-let liveRetriedFor: number | null = null;
-
 async function loadProfile(manual = false): Promise<void> {
   const host = selectedHost.value;
   if (!host) return;
@@ -511,7 +486,6 @@ async function loadProfile(manual = false): Promise<void> {
       persisted.value = (data?.host ?? {}) as Record<string, any>;
       persistedHostId.value = hid;
     }
-    agentPort.value = Number(data?.port) || 0;
     osMismatch.value = data?.osMismatch ?? "";
     if (manual) {
       emit("refreshed");
@@ -532,6 +506,9 @@ async function loadProfile(manual = false): Promise<void> {
     if (req === profileReq) loadingProfile.value = false;
   }
 }
+
+/** 连接分区一次取全量（与后端 HostProfileService.MAX_SECTION_SIZE 一致），与推送口径保持一致 */
+const CONNECTIONS_FETCH_SIZE = 500;
 
 async function loadSection(): Promise<void> {
   const host = selectedHost.value;
@@ -566,8 +543,18 @@ async function loadSection(): Promise<void> {
       sectionTotal.value = rows.value.length;
       return;
     }
+    if (sec === "ports") {
+      // 连接页一次取全量（上限 500 条），不分页：底栏三类计数要对全部连接统计
+      const res = await fetchHostProfileSection(hid, "ports", 1, CONNECTIONS_FETCH_SIZE);
+      if (req !== sectionReq || selectedId.value !== hid || active.value !== sec) return;
+      const arr = Array.isArray(res) ? res : (Array.isArray(res?.rows) ? res.rows : []);
+      rows.value = arr;
+      sectionTotal.value = !Array.isArray(res) && typeof res.total === "number" ? res.total : arr.length;
+      sectionTruncated.value = !Array.isArray(res) && !!res.truncated;
+      return;
+    }
     // 分页分区传 page/size；后端返回 SectionPage（含 total），非分页分区返回数组
-    const paged = sec === "processes" || sec === "services" || sec === "ports" || sec === "firewall";
+    const paged = sec === "processes" || sec === "services" || sec === "firewall";
     const res = await fetchHostProfileSection(hid, sec,
       paged ? page.value : undefined, paged ? pageSize.value : undefined,
       paged ? sectionKeyword.value.trim() : undefined);
@@ -837,6 +824,30 @@ async function onClosePortProcess(row: Record<string, any>): Promise<void> {
   if (!await confirmAction(`确定结束 PID ${row.pid}？它正占用 ${row.protocol ?? ""} ${row.port}。`)) return;
   await runAction(`netproc-${row.pid}-${row.port}`,
     closeNetProcess(Number(row.pid), Number(row.port) || undefined, actionHostId()));
+}
+
+/** 连接页双击 / 右键「转到进程」：切到「进程」页签并按该 PID 检索 */
+function onConnectionGotoProcess(row: Record<string, any>): void {
+  gotoProcessByPid(row);
+}
+
+/**
+ * 切到「进程」分区并按 PID 检索（连接页与服务页右键共用）。
+ *
+ * <p>只切分区不带关键字的话，服务页「转到进程」打开的是整张进程表；
+ * 这里把 PID 写进分区关键字再拉取，进程分区由后端按 PID 跨页匹配。</p>
+ *
+ * @param row 含 pid 的行
+ */
+function gotoProcessByPid(row: Record<string, any>): void {
+  const pid = Number(row?.pid);
+  active.value = "processes";
+  resetPager();
+  rows.value = [];
+  if (Number.isFinite(pid) && pid > 0) {
+    sectionKeyword.value = String(pid);
+  }
+  loadSection();
 }
 
 /* ================== 环境变量 增删 ================== */
@@ -1327,7 +1338,7 @@ onBeforeUnmount(() => {
             <b class="ph-name">{{ selectedHost.serverHostName }}</b>
             <span class="ph-addr mono">
               {{ selectedHost.serverHostAddress }}:{{ selectedHost.serverHostPort }} ·
-              {{ protocolOf(selectedHost).toUpperCase() }} · Agent :{{ agentPort || '—' }}
+              {{ protocolOf(selectedHost).toUpperCase() }}
             </span>
           </div>
           <div class="ph-pills">
@@ -1337,12 +1348,7 @@ onBeforeUnmount(() => {
             <span :class="['pill', delayBad(delayOf(selectedHost)) ? 'pill-warn' : 'pill-mute']">
               {{ delayText(delayOf(selectedHost)) }}
             </span>
-            <template v-if="isAgentMode">
-              <span v-if="agentReady" class="pill pill-agent">Agent v{{ agentVersion || '?' }}</span>
-              <span v-else-if="pushOnly" class="pill pill-agent">推送模式</span>
-              <span v-else class="pill pill-bad">Agent 未就绪</span>
-            </template>
-          </div>
+                      </div>
           <div class="ph-actions">
             <ReButton icon="Search" layout="square" :disabled="!selectedId" @click="showFind = true">查找句柄/DLL</ReButton>
             <ReButton
@@ -1373,12 +1379,7 @@ onBeforeUnmount(() => {
             <span :class="['pill', delayBad(delayOf(selectedHost)) ? 'pill-warn' : 'pill-mute']">
               {{ delayText(delayOf(selectedHost)) }}
             </span>
-            <template v-if="isAgentMode">
-              <span v-if="agentReady" class="pill pill-agent">Agent v{{ agentVersion || '?' }}</span>
-              <span v-else-if="pushOnly" class="pill pill-agent">推送模式</span>
-              <span v-else class="pill pill-bad">Agent 未就绪</span>
-            </template>
-          </div>
+                      </div>
           <div class="ph-actions">
             <ReButton icon="Search" layout="square" :disabled="!selectedId" @click="showFind = true">查找</ReButton>
             <ReButton
@@ -1400,7 +1401,7 @@ onBeforeUnmount(() => {
         <div v-if="profileError" class="alert alert-error">
           <b>通道读取失败：</b>{{ profileError }}
           <div class="dim">
-            画像各分区都依赖采集通道（Agent / SSH / WinRM / 本机）。主机台账记录的最近错误：{{ show(snapshot.serverHostAgentError, '无') }}。
+            画像各分区都依赖采集通道。主机台账记录的最近错误：{{ show(snapshot.serverHostAgentError, '无') }}。
           </div>
         </div>
         <div v-else-if="osMismatch" class="alert alert-warn">{{ osMismatch }}</div>
@@ -1485,29 +1486,25 @@ onBeforeUnmount(() => {
             @start="(r: Record<string, any>) => onServiceAction(r, 'start')"
             @stop="(r: Record<string, any>) => onServiceAction(r, 'stop')"
             @restart="(r: Record<string, any>) => onServiceAction(r, 'restart')"
-            @goto-process="() => pickSection('processes')"
+            @goto-process="gotoProcessByPid"
           />
 
-          <!-- 监听端口：按协议分组的端口块 -->
-          <ProfilePorts
+          <!-- 连接：TCP/UDP 连接表（按参考图 Argus「连接」页复刻） -->
+          <ProfileConnections
             v-else-if="active === 'ports'"
             :rows="clientRows"
             :keyword="sectionKeyword"
             :loading="loadingSection"
             :error="sectionError"
-            paged
-            :page="page"
-            :page-size="pageSize"
             :total="sectionTotal"
             :truncated="sectionTruncated"
             :busy-key="busyRow"
             :host-id="selectedId ?? undefined"
-            @search="onSearch"
-            @commit="onCommit"
-            @page="changePage"
             @refresh="loadSection"
             @close="onClosePortProcess"
+            @goto-process="onConnectionGotoProcess"
           />
+
 
           <!-- 挂载盘：设备 / 挂载点 / 容量，支持挂载与卸载（后端动作后回查） -->
           <ProfileMounts
@@ -1792,7 +1789,6 @@ onBeforeUnmount(() => {
 .pill-bad { color: var(--status-error-text, #f56c6c); border-color: rgba(245, 108, 108, .35); }
 .pill-warn { color: var(--status-warning-text, #e6a23c); border-color: rgba(230, 162, 60, .35); }
 .pill-mute { color: var(--text-tertiary, #a0a4b0); }
-.pill-agent { color: var(--brand-600, #6d5ce7); border-color: var(--brand-200, #d5ccff); background: var(--brand-50, #f3f1ff); }
 .ph-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .auto-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-tertiary); margin-left: 4px; }
 .ph-pagesize { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-tertiary);

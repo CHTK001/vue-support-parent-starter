@@ -444,3 +444,21 @@ export const cancelScatterSync = () =>
 /** 重置转发统计 */
 export const resetScatterMetrics = () =>
   http().post('/scatter/admin/metrics/reset').then(r => unwrapResult<ScatterAdminState>(r));
+
+// ===== 服务节点汇总（工作台用；2026-12-19 恢复：12-18 的 sync 清扫把这组导出删了，
+// 但 pages/monitor 的 WorkbenchView 仍在 import，导致 monitor 整包 vite build `MISSING_EXPORT`。）=====
+
+/** 服务节点汇总：总数 + 各状态计数 + 插件数 + 节点名 */
+export interface ServerNodeSummary {
+  total: number;
+  running: number;
+  stopped: number;
+  error: number;
+  unknown: number;
+  plugins: number;
+  /** 全部节点名称 */
+  names: string[];
+}
+
+export const serverNodeSummary = () =>
+  http().get('/ms/server/summary').then(r => unwrapResult<ServerNodeSummary>(r));

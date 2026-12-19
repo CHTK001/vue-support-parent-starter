@@ -59,7 +59,7 @@ function pick(value: string): void {
 </template>
 
 <style scoped>
-/* 卡片视觉与 ReSelect CardDropdown 卡片保持一致：浅灰底、悬停/选中主色描边。
+/* 卡片视觉与 ReSelect modern 布局的选项卡片保持一致：浅灰底、悬停/选中主色描边。
    圆角原为 10px，10px 距 8(md)/12(lg) 等距，按 koi 统一口径取 12px(lg) */
 .glue-cards {
   display: grid;

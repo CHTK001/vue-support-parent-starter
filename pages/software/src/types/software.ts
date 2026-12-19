@@ -32,6 +32,8 @@ export interface SwProvider {
   vendor: string;
   region: string;
   category: string;
+  /** 提供商类型：software 单软件 / suite 软件集 */
+  providerType?: string;
   logoUrl: string;
   note: string;
   builtin: boolean;

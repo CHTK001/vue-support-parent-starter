@@ -111,13 +111,6 @@ export function createServerManageRoutes(options: ServerManageRoutesOptions = {}
       component: () => import("../views/TerminalView.vue"),
       meta: { title: "远程控制", icon: "Position", showLink: true, activeMenu },
     },
-    {
-      // 安全证书：独立 ACME 后端的账户 / 申请 / 续期 / 下载。
-      path: "/acme",
-      name: "AcmeCert",
-      component: () => import("../views/acme/index.vue"),
-      meta: { title: "安全证书", icon: "Key", showLink: true, activeMenu },
-    },
   ];
 }
 
@@ -172,17 +165,8 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
           meta: { title: "远程控制", icon: "Position", showLink: false, activeMenu },
         },
         {
-          // 安全证书：独立 ACME 后端的账户 / 申请 / 续期 / 下载。
-          // 未并入主机资产右键，保留左侧独立入口。
-          path: "/acme",
-          name: "AcmeCert",
-          component: () => import("../views/acme/index.vue"),
-          meta: { title: "安全证书", icon: "Key", showLink: true, activeMenu },
-        },
-        {
           // 主机账号：主机登录凭据（口令 / 公钥 / 邮箱 / Token）+ SSH 密钥库。
-          // 原挂在「系统管理 → 账号管理」下，但它维护的是「哪台主机用哪个账号登」，
-          // 与系统配置无关，故归入主机管理并改名。
+          // 原挂在「系统管理 → 账号管理」下，但它维护的是「哪台主机用哪个账号登」，          // 与系统配置无关，故归入主机管理并改名。
           // 已收进「主机资产」右键（凭据库按主机过滤），左侧不再单列。
           path: "/host-accounts",
           name: "HostAccounts",
@@ -264,20 +248,7 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       meta: { title: "主机监控详情", icon: "Monitor", showLink: false, activeMenu },
     },
     {
-      // 历史页：与进程页并列（Argus 的历史视图），id 同样支持 path / 加密 query 两种入口。
-      path: "/host/:id/history",
-      name: "HostHistory",
-      component: () => import("../views/HostHistoryView.vue"),
-      meta: { title: "主机历史", icon: "Monitor", showLink: false, activeMenu },
-    },
-    {
-      path: "/host-history",
-      name: "HostHistoryQuery",
-      component: () => import("../views/HostHistoryView.vue"),
-      meta: { title: "主机历史", icon: "Monitor", showLink: false, activeMenu },
-    },
-    {
-      // 服务页：与进程 / 历史并列（Argus 的服务视图），id 同样支持 path / 加密 query 两种入口
+      // 服务页：与进程并列（Argus 的服务视图），id 同样支持 path / 加密 query 两种入口
       path: "/host/:id/services",
       name: "HostServices",
       component: () => import("../views/HostServicesView.vue"),
@@ -288,6 +259,32 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       name: "HostServicesQuery",
       component: () => import("../views/HostServicesView.vue"),
       meta: { title: "主机服务", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      // 设备页：与进程 / 服务 / 历史并列（Argus 的设备管理视图，按枚举器分组）
+      path: "/host/:id/devices",
+      name: "HostDevices",
+      component: () => import("../views/HostDevicesView.vue"),
+      meta: { title: "主机设备", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      path: "/host-devices",
+      name: "HostDevicesQuery",
+      component: () => import("../views/HostDevicesView.vue"),
+      meta: { title: "主机设备", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      // 防火墙页：与进程 / 服务 / 设备并列（Argus 防火墙视图，手动刷新、不接实时推送，跨平台）
+      path: "/host/:id/firewall",
+      name: "HostFirewall",
+      component: () => import("../views/HostFirewallView.vue"),
+      meta: { title: "主机防火墙", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      path: "/host-firewall",
+      name: "HostFirewallQuery",
+      component: () => import("../views/HostFirewallView.vue"),
+      meta: { title: "主机防火墙", icon: "Monitor", showLink: false, activeMenu },
     },
     {
       // 主机资产 · 独立窗口：由资产页头部按钮 window.open 打开。

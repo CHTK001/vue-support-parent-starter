@@ -369,17 +369,23 @@ const measureVirtualItem = (el: unknown) => {
             @change="(v: any) => toggleRow(item.row, item.index, !!v)"
           />
 
-          <!-- 选择：ribbon 形态——右上角绸带，点击切换选中，无需勾选框 -->
-          <ReRibbon
-            v-if="selectable && selectMode === 'ribbon'"
-            class="re-table__view-ribbon"
-            :text="isRowSelected(item.row, item.index) ? '已选' : '选择'"
-            :type="isRowSelected(item.row, item.index) ? 'success' : 'info'"
-            size="small"
-            position="top-right"
-            :folded="false"
-            @click.stop="toggleRow(item.row, item.index)"
-          />
+          <!-- 选择：ribbon 形态——右上角绸带（外观）+ 覆盖命中区（ReRibbon 本体 pointer-events:none，点不动） -->
+          <div v-if="selectable && selectMode === 'ribbon'" class="re-table__view-ribbon">
+            <ReRibbon
+              :text="isRowSelected(item.row, item.index) ? '已选' : '选择'"
+              :type="isRowSelected(item.row, item.index) ? 'success' : 'info'"
+              size="small"
+              position="top-right"
+              :folded="false"
+            />
+            <button
+              type="button"
+              class="re-table__view-ribbon-hit"
+              :aria-label="isRowSelected(item.row, item.index) ? '取消选择' : '选择该行'"
+              :aria-pressed="isRowSelected(item.row, item.index)"
+              @click.stop="toggleRow(item.row, item.index)"
+            />
+          </div>
 
           <!-- 主体：默认模板 或 #view 插槽整体替换 -->
           <div class="re-table__view-body">
@@ -497,19 +503,30 @@ const measureVirtualItem = (el: unknown) => {
 .re-table__view-check {
   flex: none;
 }
-/* ribbon 形态：绸带贴右上角、可点击；选中态用 success 色 */
+/* ribbon 形态：绸带贴右上角（外观）+ 覆盖命中区（ReRibbon 本体 pointer-events:none，点不动） */
 .re-table__view-item > .re-table__view-ribbon {
   position: absolute;
   top: 0;
   right: 0;
+  width: 76px;
+  height: 30px;
+  overflow: visible;
   z-index: 2;
+}
+.re-table__view-ribbon-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
-.re-table__view-item > .re-table__view-ribbon .re-ribbon {
-  cursor: pointer;
+.re-table__view-ribbon-hit:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
 }
 .re-table__view-item:has(> .re-table__view-ribbon) {
-  padding-right: 72px;
+  padding-right: 76px;
 }
 .re-table__view-body {
   flex: 1;

@@ -37,7 +37,7 @@ function displayName(): string {
   return "平台用户";
 }
 
-/** 读取平台设计令牌（koi 变量），交给 TDUCK 覆盖 Element 主色与底色 */
+/** 读取平台设计令牌（koi 变量），交给 TDUCK 覆盖自身与 Element UI 的外观 */
 function readTheme() {
   const style = getComputedStyle(document.documentElement);
   const pick = (...names: string[]) => {
@@ -49,11 +49,20 @@ function readTheme() {
   };
   return {
     brand: pick("--brand-500", "--el-color-primary"),
-    background: pick("--bg-body", "--bg-container", "--el-bg-color"),
-    surface: pick("--bg-container", "--el-bg-color"),
-    text: pick("--text-primary", "--el-text-color-primary"),
+    brandStrong: pick("--brand-600"),
+    brandSoft: pick("--brand-50"),
+    bgPage: pick("--bg-page", "--bg-body"),
+    bgCard: pick("--bg-container", "--el-bg-color"),
+    bgFill: pick("--bg-fill", "--el-fill-color-light"),
+    bgHover: pick("--bg-hover"),
+    textPrimary: pick("--text-primary", "--el-text-color-primary"),
+    textSecondary: pick("--text-secondary"),
+    textTertiary: pick("--text-tertiary"),
     border: pick("--border-default", "--el-border-color"),
-    radius: pick("--radius-lg", "--radius-md"),
+    borderSubtle: pick("--border-subtle"),
+    radiusMd: pick("--radius-md"),
+    radiusLg: pick("--radius-lg"),
+    shadowCard: pick("--shadow-sm", "--shadow-md"),
     fontFamily: pick("--font-family-base"),
     dark: document.documentElement.classList.contains("dark"),
   };

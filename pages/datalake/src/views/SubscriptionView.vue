@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref, watch } from "vue";
-import { ElDialog, ElEmpty, ElInput, ElInputNumber, ElTag } from "element-plus";
+import { ElDialog, ElInput, ElInputNumber, ElTag } from "element-plus";
 import { useRoute, useRouter } from "vue-router";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
@@ -100,6 +100,21 @@ const columns: ReTableColumn[] = [
   { prop: "action", label: "操作", width: 170, slot: "action", fixed: "right" },
 ];
 const searchActive = computed(() => Boolean(applied.value.keyword.trim() || applied.value.enabledState));
+
+/** 顶部摘要：总数 / 启用 / 已禁用 / 主题数 / 已推进位点数 */
+const summary = computed(() => {
+  const list = rows.value;
+  const enabled = list.filter((row) => row.enabled).length;
+  const topics = new Set<string>();
+  list.forEach((row) => (row.topics ?? []).forEach((topic) => topics.add(topic)));
+  return {
+    total: list.length,
+    enabled,
+    disabled: list.length - enabled,
+    topics: topics.size,
+    advanced: list.filter((row) => (row.offset ?? 0) > 0).length,
+  };
+});
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -234,30 +249,66 @@ onActivated(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-sub data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">订阅管理<small>订阅关系；可禁用，可从位点 0 全量重放</small></span>
-      <div class="workspace-tools__actions">
-        <ReButton size="small" icon="Refresh" tip="刷新订阅" show-text :loading="loading" @click="load">刷新</ReButton>
-        <ReButton size="small" type="primary" icon="Plus" tip="新建订阅" show-text :disabled="notEnabled" @click="createVisible = true">新建订阅</ReButton>
+  <div class="dl-sub data-workspace data-console dl-page" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <section class="dl-hero dl-enter">
+      <div class="dl-hero__main">
+        <span class="dl-eyebrow">
+          <i class="dl-eyebrow__dot" :class="notEnabled ? 'is-idle' : 'is-live'" />
+          Subscription Bus · Webhook 订阅关系
+        </span>
+        <h2 class="dl-hero__title">订阅 <em>管理</em></h2>
+        <p class="dl-hero__sub">管理下游 Webhook 订阅关系：可按主题过滤、按需禁用，并从指定位点区间重放历史事件（至少一次语义，位点随成功投递推进）。</p>
+        <div class="dl-hero__meta">
+          <span class="dl-pill dl-pill--brand"><i />启用 {{ summary.enabled }} / {{ summary.total }}</span>
+          <span class="dl-pill dl-pill--muted">已禁用 {{ summary.disabled }}</span>
+          <span class="dl-pill dl-pill--muted">命中 {{ visibleRows.length }} 条</span>
+        </div>
       </div>
-    </div>
+      <div class="dl-hero__side">
+        <div class="dl-hero__actions">
+          <ReButton size="small" icon="Refresh" tip="刷新订阅" show-text :loading="loading" @click="load">刷新</ReButton>
+          <ReButton size="small" type="primary" icon="Plus" tip="新建订阅" show-text :disabled="notEnabled" @click="createVisible = true">新建订阅</ReButton>
+        </div>
+        <div class="dl-hero__metrics">
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">订阅器</span>
+            <span class="dl-hero-stat__value is-brand">{{ summary.total }}</span>
+            <span class="dl-hero-stat__hint">启用 {{ summary.enabled }} · 禁用 {{ summary.disabled }}</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">订阅主题</span>
+            <span class="dl-hero-stat__value">{{ summary.topics }}</span>
+            <span class="dl-hero-stat__hint">去重后主题数</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">已推进位点</span>
+            <span class="dl-hero-stat__value">{{ summary.advanced }}</span>
+            <span class="dl-hero-stat__hint">位点 &gt; 0 的订阅器</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <div class="dl-sub-body">
-      <div class="dl-sub-card">
-        <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-        <div v-else-if="bootstrapped && loadError" class="dl-sk-failed">
-          <ElEmpty description="订阅列表暂时不可用" :image-size="80">
-            <p class="dl-sub-failed-reason">{{ loadError }}</p>
-            <ElButton @click="load">重试</ElButton>
-          </ElEmpty>
+    <section v-if="notEnabled" class="dl-empty dl-enter">
+      <span class="dl-empty__icon" aria-hidden="true">!</span>
+      <h3 class="dl-empty__title">数据湖服务未启用</h3>
+      <p class="dl-empty__desc">当前宿主没有装配数据湖端口层（<code>/v2/datalake</code> 返回 404）。</p>
+    </section>
+
+    <div v-else class="dl-sub-body">
+      <div class="dl-card dl-sub-card">
+        <div v-if="bootstrapped && loadError" class="dl-empty dl-sub-inline-empty">
+          <span class="dl-empty__icon" aria-hidden="true">!</span>
+          <h3 class="dl-empty__title">订阅列表暂时不可用</h3>
+          <p class="dl-empty__desc">{{ loadError }}</p>
+          <ReButton size="small" type="primary" icon="Refresh" show-text @click="load">重试</ReButton>
         </div>
         <div v-else-if="!bootstrapped" class="dl-sub-skeleton" role="status" aria-busy="true" aria-label="订阅加载中">
-          <div class="dl-skel-row dl-skel-row--head"></div>
-          <div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div>
+          <div class="dl-skel dl-skel-row dl-skel-row--head"></div>
+          <div class="dl-skel dl-skel-row"></div><div class="dl-skel dl-skel-row"></div><div class="dl-skel dl-skel-row"></div><div class="dl-skel dl-skel-row"></div>
         </div>
         <ReTable
-          v-if="bootstrapped"
+          v-if="bootstrapped && !loadError"
           class="dl-sub-table"
           table-id="datalake-subscriptions"
           :loading="loading"
@@ -355,22 +406,21 @@ onActivated(() => { void load(); });
   </div>
 </template>
 
+<style src="../styles/console.css"></style>
 <style scoped>
-.dl-sub { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
-.dl-sub-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
-.dl-sub-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
-.dl-sub-table { flex: 1; min-height: 0; }
-.dl-sub-skeleton { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-skel-row { height: 36px; border-radius: var(--radius-md); background: var(--bg-fill); animation: dl-sub-pulse 1.1s ease-in-out infinite; }
-.dl-skel-row--head { height: 28px; opacity: .72; }
-@keyframes dl-sub-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dl-skel-row { animation: none; } }
-.dl-sub-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-sub-failed-reason { margin: var(--space-2) auto var(--space-3); max-width: 560px; color: var(--text-secondary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.dl-sub { height: 100%; min-height: 0; overflow: auto; }
+.dl-sub-body { flex: 1 1 auto; min-height: 380px; display: flex; flex-direction: column; }
+.dl-sub-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dl-sub-inline-empty { border: none; margin: 16px; }
+.dl-sub-table { flex: 1 1 auto; min-height: 0; }
+.dl-sub-skeleton { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dl-skel-row { height: 38px; border-radius: var(--radius-md); }
+.dl-skel-row--head { height: 28px; opacity: 0.75; }
+.dl-sub-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .dl-sub-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 .dl-sub-topics { display: flex; gap: var(--space-1); flex-wrap: wrap; }
-.dl-sub-replay-tip { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--font-size-small); }
+.dl-sub-replay-tip { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--font-size-small); line-height: 1.6; }
 .dl-sub-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
 .dl-sub-field label { color: var(--text-secondary); font-size: var(--font-size-small); }
 </style>

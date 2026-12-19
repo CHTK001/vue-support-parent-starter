@@ -3,15 +3,16 @@
  * 网卡视图（参考图 7）：吞吐量曲线（接收实线 / 发送虚线）+ 接收 / 发送 / 连接类型 /
  * 链路速度 / IPv4 / IPv6 / 物理地址。
  *
- * <p>后端只给整机收发速率，没有单网卡计数器：仅当前主机的主网卡（与主机 IP 一致或唯一在线网卡）
- * 展示整机吞吐量并在题注注明「全机合计」，其余网卡显示「—」。</p>
+ * <p>数据来源：perf 性能扩展快照的 nets（Win32_PerfFormattedData_Tcpip_NetworkInterface 每接口收发速率，
+ * 按接口名对齐）+ 采样缓冲的每接口历史（hist.netRxByName / netTxByName）；没有该接口计数时，
+ * 主网卡退回整机速率并注明「全机合计」，其余网卡显示「—」；未连接的网卡不显示吞吐量。</p>
  */
 import { computed, ref } from "vue";
 import { message } from "@repo/core";
 import PerfChart from "./PerfChart.vue";
 import PerfHead from "./PerfHead.vue";
 import type { ChartSeries } from "./types";
-import type { PerfHist, PerfInfo, PerfNicRow } from "./usePerfFeed";
+import type { PerfHist, PerfInfo, PerfNetDetail, PerfNicRow, PerfSample, PerfSnapshot } from "./usePerfFeed";
 import {
   MISSING,
   fin,
@@ -31,16 +32,65 @@ const props = withDefaults(defineProps<{
   info: PerfInfo;
   hist: PerfHist;
   spanSec: number;
-}>(), { primary: false });
+  /** perf 性能扩展快照（nets：每接口收发速率） */
+  snap?: PerfSnapshot | null;
+}>(), { primary: false, snap: null });
 
 const spanText = computed(() => fmtSpan(props.spanSec));
 const model = computed(() => String(props.nic.displayName || props.nic.name || "").trim());
 const up = computed(() => String(props.nic.status ?? "").toUpperCase() === "UP");
 
-/** 主网卡且后端给了整机收发速率时才有吞吐曲线 */
-const hasTraffic = computed(() => props.primary && (fin(props.info.networkRxKb) || fin(props.info.networkTxKb)));
-const rx = computed(() => (props.primary && fin(props.info.networkRxKb) ? props.info.networkRxKb : null));
-const tx = computed(() => (props.primary && fin(props.info.networkTxKb) ? props.info.networkTxKb : null));
+/** 快照里当前网卡的计数器行（按接口名对齐 displayName） */
+const ownNet = computed<PerfNetDetail | null>(() => {
+  const key = model.value.trim().toLowerCase();
+  if (!key) return null;
+  for (const n of props.snap?.nets ?? []) {
+    if (String(n?.name ?? "").trim().toLowerCase() === key) return n;
+  }
+  return null;
+});
+/** 采样缓冲里当前网卡的历史键（没有则空串） */
+const ownKey = computed(() => {
+  const key = model.value.trim().toLowerCase();
+  if (!key) return "";
+  for (const k of Object.keys(props.hist.netRxByName)) {
+    if (k.trim().toLowerCase() === key) return k;
+  }
+  return "";
+});
+
+/** 曲线数据源：本网卡历史优先；没有本网卡计数的主网卡退回整机历史；其余为空（不画假曲线） */
+const rxHist = computed<PerfSample[]>(() => {
+  if (ownKey.value) return props.hist.netRxByName[ownKey.value] ?? [];
+  if (!ownNet.value && props.primary) return props.hist.netRx;
+  return [];
+});
+const txHist = computed<PerfSample[]>(() => {
+  if (ownKey.value) return props.hist.netTxByName[ownKey.value] ?? [];
+  if (!ownNet.value && props.primary) return props.hist.netTx;
+  return [];
+});
+
+/** 吞吐量口径题注：单网卡计数 / 全机合计 */
+const scopeText = computed(() => {
+  if (ownNet.value || ownKey.value) return "单网卡计数";
+  return props.primary ? "全机合计" : "";
+});
+
+/** 当前读数：未连接不显示；有单卡计数用单卡，否则主网卡用整机速率兜底 */
+const rx = computed<number | null>(() => {
+  if (!up.value) return null;
+  if (ownNet.value && fin(ownNet.value.rxKbps)) return ownNet.value.rxKbps;
+  if (!ownKey.value && props.primary && fin(props.info.networkRxKb)) return props.info.networkRxKb;
+  return null;
+});
+const tx = computed<number | null>(() => {
+  if (!up.value) return null;
+  if (ownNet.value && fin(ownNet.value.txKbps)) return ownNet.value.txKbps;
+  if (!ownKey.value && props.primary && fin(props.info.networkTxKb)) return props.info.networkTxKb;
+  return null;
+});
+const hasTraffic = computed(() => up.value && (rxHist.value.length > 0 || txHist.value.length > 0));
 
 const connType = computed(() => {
   const name = model.value;
@@ -55,24 +105,24 @@ const connType = computed(() => {
 const link = computed(() => fmtLinkSpeed(props.nic.speed));
 
 const series = computed<ChartSeries[]>(() => [
-  { values: props.hist.netRx.map(s => s.v), color: "var(--argus-net)", fill: true },
-  { values: props.hist.netTx.map(s => s.v), color: "var(--argus-net)", dashed: true, fill: false },
+  { values: rxHist.value.map(s => s.v), color: "var(--argus-net)", fill: true },
+  { values: txHist.value.map(s => s.v), color: "var(--argus-net)", dashed: true, fill: false },
 ]);
 
 /** 量程上限（与曲线同一口径：按数据峰值取整） */
 const yMaxText = computed(() => {
   if (!hasTraffic.value) return "";
   let peak = 0;
-  for (const s of props.hist.netRx) if (s.v != null) peak = Math.max(peak, s.v);
-  for (const s of props.hist.netTx) if (s.v != null) peak = Math.max(peak, s.v);
+  for (const s of rxHist.value) if (s.v != null) peak = Math.max(peak, s.v);
+  for (const s of txHist.value) if (s.v != null) peak = Math.max(peak, s.v);
   return fmtRate(niceTop(peak * 1.05));
 });
 
 function netTip(idx: number): string[] {
   const times = props.hist.times;
   const ago = times.length ? fmtAgo((times[times.length - 1] - times[Math.max(0, Math.min(times.length - 1, idx))]) / 1000) : "";
-  const r = props.hist.netRx[idx]?.v;
-  const t = props.hist.netTx[idx]?.v;
+  const r = rxHist.value[idx]?.v;
+  const t = txHist.value[idx]?.v;
   return [
     ago,
     `— 接收 ${fin(r) ? `${fmtRate(r)} (${fmtBitrate(r)})` : MISSING}`,
@@ -115,13 +165,14 @@ async function onCopy(text: string): Promise<void> {
     <!-- 吞吐量 -->
     <div class="pv-frame net-chart" :style="{ '--tone': 'var(--argus-net)' }">
       <div class="pv-frame__cap">
-        <span class="pv-frame__label">吞吐量<small v-if="primary">全机合计</small><small v-else>单网卡计数未提供</small></span>
+        <span class="pv-frame__label">吞吐量<small v-if="scopeText">{{ scopeText }}</small></span>
         <span class="pv-frame__value">{{ rx != null ? fmtRate(rx) : MISSING }}<small v-if="rx != null">接收</small></span>
       </div>
       <div v-if="hasTraffic" class="pv-plot">
         <span v-if="yMaxText" class="pv-frame__ymax">{{ yMaxText }}</span>
         <PerfChart
           :series="series"
+          :times="hist.times"
           :height="186"
           :tooltip="netTip"
           aria-label="网卡吞吐量曲线"

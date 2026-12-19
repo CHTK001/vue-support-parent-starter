@@ -1975,7 +1975,7 @@ function onBranchAction(action: { id: string }): void {
         <!-- 参考 Winc：折叠按钮与视图胶囊同一行、都在资源管理器这张卡片里（左按钮 + 右侧胶囊） -->
         <div class="rl-lab__switcher-row">
           <ReButton
-            class="rl-lab__icon"
+            class="rl-lab__icon rl-lab__sidebar-toggle"
             flat
             layout="square"
             size="mini"
@@ -2174,7 +2174,7 @@ function onBranchAction(action: { id: string }): void {
           :props="{ label: 'label', children: 'children' }"
           density="compact"
           default-expand-all
-          @node-click="(node: { label?: string }) => jumpToSymbol(node?.label ?? '')"
+          @node-click="(node) => jumpToSymbol(node?.label ?? '')"
         >
           <template #label="{ node }">
             <span class="rl-lab__row">
@@ -2492,6 +2492,20 @@ function onBranchAction(action: { id: string }): void {
   margin-right: 2px;
 }
 
+/* 参考图：折叠按钮是浅底圆角方块（不是裸图标），与右侧胶囊同一视觉重量 */
+.rl-lab__switcher-row :deep(.rs-btn.rl-lab__sidebar-toggle) {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-segment-track, var(--ws-group-bg, var(--bg-fill)));
+  border-radius: 8px;
+}
+
+.rl-lab__switcher-row :deep(.rs-btn.rl-lab__sidebar-toggle:hover) {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
 .rl-lab__tb-slot {
   display: inline-flex;
   align-items: center;
@@ -2642,7 +2656,7 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__switcher-row :deep(.re-layout-switcher) {
   padding: 2px;
   border-radius: 9px;
-  background: var(--bg-elevated, var(--bg-fill));
+  background: var(--ws-segment-track, var(--ws-group-bg, var(--bg-fill)));
 }
 
 /* ---------- 两行页签：页签条高度随之加高 ---------- */

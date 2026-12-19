@@ -4,7 +4,7 @@
  *
  * 设计要点：
  *   - 视觉整体：左侧 trigger bar（输入 + 选中回显）+ 右侧同步按钮同框内
- *   - 左侧模仿 ReSelect card-dropdown 风格：选中态/输入态 + 下拉弹层
+ *   - 左侧模仿 ReSelect modern 富面板风格：选中态/输入态 + 下拉弹层
  *   - enableInput 开关：true 时 trigger 内可输入（搜索/自定义值），false 时仅显示
  *   - 同步按钮：loading 旋转 + hover 主色高亮
  *   - 数据源：url（GET 自动重试）/ loader（自定义函数）/ options 静态

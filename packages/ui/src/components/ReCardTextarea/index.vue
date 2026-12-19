@@ -23,7 +23,7 @@
 /**
  * ReCardTextarea —— 卡片式多行文本输入框
  *
- * 视觉与 ReSelect 的 CardDropdown 卡片完全统一：
+ * 视觉与 ReSelect 的 modern 布局卡片完全统一：
  *   - 圆角弧度一致（10px）
  *   - 边框粗细、浅灰底色、内缩阴影一致
  *   - 去掉右下角拉伸控件（resize: none）
@@ -85,7 +85,7 @@ function onKeydown(e: KeyboardEvent) {
   gap: 6px;
 }
 
-/* 卡片主体：与 ReSelect CardDropdown 卡片视觉统一 */
+/* 卡片主体：与 ReSelect modern 布局卡片视觉统一 */
 .re-card-textarea__card {
   border-radius: 10px;
   border: 1px solid var(--rm-input-rest-border, var(--rm-border, var(--el-border-color-light)));
