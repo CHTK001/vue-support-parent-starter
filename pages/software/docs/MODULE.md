@@ -1,4 +1,4 @@
-模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-15
+模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-19
 
 ## 1. 模块说明
 
@@ -42,10 +42,12 @@
 - ~~生产级逐控件浏览器验收（四页 62 条断言）~~（2026-12-17，证据：`Playwright 完整 Chromium（channel:'chromium'）` + dist 静态伺服 + `/ms`/`/v2` 反代 194:8082；软件管理 26/26、提供商管理 14/14、配置管理 12/12、软件任务 10/10，共 62/62 PASS，65 张断言截图 + `results-<page>.json` + `summary.json` + `截图索引.md` 在 `D:\ch\验收报告\04-系统\软件资源维护模块部署与验收\生产级全控件\`。其中 `catalog#25 版本弹窗表头全选` 首轮是**假通过**（正则命中「已选 0 个」），17:16 按固定列 wrapper 勾选定点复核「已选 89 / 批量按钮 89 / 共 89 个版本」后为真实通过，证据 `probe25-result.json`。主报告 §20.12）
 - ~~界面五项整改（枚举中文化 / view 通用多选 / 提供商分页左上 / 配置间距 / modern 数字框）~~（2026-12-17，证据：`display.ts` 新增 `categoryText/vendorText/platformText/architectureText` 并接入软件管理 meta、提供商卡片与分类分段、平台/架构筛选选项；`ReTableView` 新增 `selectedRowKeys` 外同步、移除选中态左缘竖条，`ReTable` 的 view/card `selectable` 纳入 `config.selection.enable`，软件管理改用通用勾选（勾 1 项→批量检查（1）、全选→50/50 且按钮 50）；提供商分页移到筛选行下方靠左（`pager(y=224) < grid(y=260)`，x 对齐）；配置管理 row `padding-top:14px`、分组 10px；数字项 `layout="modern"`（`.rm-number` 5 个、`.el-input-number` 0）。验证探针 `temp/software-rebuild/probe-ui6.cjs` **16/16 PASS**（`temp/software-shots2/results.json`），截图 `生产级全控件\ui6-01-*.png`、`ui6-04-*.png`（providers/settings/jobs 截图在 21:26 失败重跑中被覆盖已删除，结论以 `temp/software-shots2/results.json` 断言值为准）；dist 于 20:05 重建。主报告 §20.13）
 - ~~界面审计两项落地（色块令牌化 + 版本弹窗换 ReSegmented）~~（2026-12-18，证据：新建 `pages/software/src/utils/tile.ts`（`TILE_TOKENS = --el-color-primary/success/warning/danger/info` + 名称散列）并在软件管理/提供商两处引用，删除 `SoftwareCatalogView` 的 hex 调色板与两处重复 `tileColor`；版本弹窗 `el-segmented` 换 `ReSegmented v-model="versionFilter"`（`size="small"`、同三档 options）。静态闸门：`pages/software/src` 的 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处；三个改动 SFC `@vue/compiler-sfc` 解析/编译 `BAD=0`。两仓 `design-plans/` 计划：`software-catalog-tile-token.md`、`software-version-filter-segmented.md`。**浏览器复验与产物构建被环境阻塞（见 §5）**；主报告 §20.14）
+- ~~提供商「类型」software/suite 展示链路确认~~（2026-12-19，证据：`SoftwareProvidersView.vue` 类型徽标（套件 `suite` 用 suite 徽标 L416）、表单类型 `ReSegmented`（L438-444 三档、内部为 el-segmented）、payload 原样透传（L210 `providerType`）均已就位；后端 `provider_type` 列 194 手工补列后，6 个套装行（libreoffice/wps/onlyoffice/navicat/360软件宝库/qqpcmgr）`POST /ms/software/providers` GET→PUT 全量回写为 `suite` 并经 `list` 回读确认（hit=6 changed=6 fail=0）。前端无需改码即显示徽标；浏览器复验仍受 §5 环境阻塞，主报告 §20.16）
 
 ## 5. 任务：进行中
 
 - 计划 #1/#2 的**浏览器复验**（2026-12-18 起被环境阻塞）：代码与静态门禁已通过——`pages/software/src` 内 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处（`utils/tile.ts`）、三个改动 SFC 的 `@vue/compiler-sfc` 解析+编译 `BAD=0`。阻塞点：① `vite build` 在 ~3GB 内存被看门狗杀（`build-plan12c.log` 无 `built in`，dist 停在半成品），拿不到可验收产物；② 194 `8082` 间歇 000；③ 8848 当前属主不是本仓源 dev（`sourceDev=False`），`/src/main.ts` 也出现 000。解除后用 `ACCEPT_EXTERNAL=1 node temp/software-rebuild/probe-ui6.cjs` 与 `probe-ui6-b3.cjs` 复跑。
+- 提供商类型徽标/表单的**界面复验**（2026-12-19 确认代码链路已齐、后端数据已整改，浏览器观感复核同上阻塞）——并入上一条解除后的复跑范围。
 
 
 ## 6. 任务：未完成
@@ -57,5 +59,5 @@
 
 - 关键类/入口：vue-support-parent-starter/pages/software/src/api/softwareApi.ts、vue-support-parent-starter/pages/software/src/api/softwareEvents.ts、vue-support-parent-starter/pages/software/src/commands.ts、vue-support-parent-starter/pages/software/src/index.ts
 - 当前有效口径：前端包 @pages/software；入口 src/index.ts；依赖内部包 4 个
-- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核。2026-12-19 补：① 提供商「类型」仅由后端 `providerType` 决定展示——徽标（suite 显「套件」）与表单 `ReSegmented` 都在 `SoftwareProvidersView.vue`，payload 原样透传 providerType；② 后端 PUT 提供商是全量覆盖，前端保存必须 GET 后 `{...cur, 改动}` 回写，漏字段会清空；③ 版本弹窗筛选已换 `ReSegmented`（`el-segmented` 计数应恒为 0）。
+- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）。2026-12-19 补：提供商类型 software/suite 展示链路确认（无前端改码），6 个套装存量行经后端 API 标 `suite` 并回读；lap 提供商经后端接入并真实检查更新（latest 0.4.1 / 20 版本）；DDL 缺列根因定案与 194 手工补列（详见后端 MODULE.md §7 与主报告 §20.16）。
