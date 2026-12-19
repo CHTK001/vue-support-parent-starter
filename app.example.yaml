@@ -484,22 +484,6 @@ messageConfig:
   readUrl: /v2/message/sys-message/read
 
 # ===========================================
-# ApmConfig APM 观测（前端表现层）
-# ===========================================
-# 「本服务器有没有 APM」由后端 GET /api/apm/v1/status 探测决定，本配置只管前端：
-#   没装 APM 时页面仍可访问，由 ApmGate 渲染降级视图并列出候选引擎与原因。
-apmConfig:
-  # 是否在菜单里展示 APM 观测分组（false=隐藏菜单，路由仍可直达）
-  enable: true
-  # 预期引擎：skywalking / opentelemetry / hotspot；留空不校验
-  # 与探测结果不一致时页面顶部会提示，但不改数据源（结论以服务端为准）
-  engine: ""
-  # 接口前缀，必须与后端 plugin.apm.path 一致
-  baseUrl: /api/apm/v1
-  # 状态探测缓存（毫秒）：多页面同时挂载时靠它把请求合并成一次
-  statusTtl: 15000
-
-# ===========================================
 # MonitorConfig 全局异常监控
 # ===========================================
 monitorConfig:

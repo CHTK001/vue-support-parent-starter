@@ -6,7 +6,6 @@
  * <ul>
  *   <li>{@code @pages/actuator} —— {@code /actuator/**} 端点卡片，应用入口用
  *       {@code defineMonitorCardContribution(actuatorCards)} 注册；</li>
- *   <li>{@code @pages/apm} —— APM 观测卡片（SkyWalking / OpenTelemetry 合并视图）。</li>
  * </ul>
  *
  * <p>为什么这么拆：卡片属于「读懂某个领域」的能力，应当由该领域的 {@code pages/xx}

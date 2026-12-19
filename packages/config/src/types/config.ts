@@ -1369,28 +1369,7 @@ export interface MessageConfig {
 }
 
 /**
- * APM 观测配置（app.yaml 的 `apmConfig`，归一化后为 `apm`）。
- *
- * <p>这一节只影响**前端**行为：后端是否真的装了 APM 由 `/api/apm/v1/status`
- * 探测决定。前端拿它做两件事：</p>
- * <ol>
- *   <li>{@code enable=false} 时整个 APM 分组从菜单里隐藏（后端可能装了但本前端不需要展示）；</li>
- *   <li>{@code engine} 非空时作为预期引擎，与探测结果不一致就在引擎信息条上提示，
- *       而不是直接改数据源 —— 探测结论永远以服务端为准。</li>
- * </ol>
- */
-export interface ApmConfig {
-  /** 是否在前端展示 APM 观测模块（false=菜单隐藏，路由仍可直达） */
-  enable: boolean;
-  /** 预期引擎：skywalking / opentelemetry / hotspot；空串表示不校验 */
-  engine: string;
-  /** 接口前缀，需与后端 {@code plugin.apm.path} 一致 */
-  baseUrl: string;
-  /** 状态探测缓存时长（毫秒） */
-  statusTtl: number;
-}
-
-/** 全局异常监控配置 */
+ * 全局异常监控配置 */
 export interface MonitorConfig {
   /** 是否启用全局异常监控（false=不采集不上报，跳过监听注册与 Worker 创建） */
   enable: boolean;
@@ -1470,8 +1449,6 @@ export interface AppConfig {
   socket: SocketConfig;
   /** 消息通知配置 */
   message: MessageConfig;
-  /** APM 观测配置 */
-  apm: ApmConfig;
   /** 全局异常监控配置 */
   monitor: MonitorConfig;
   /** 其它配置 */

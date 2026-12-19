@@ -77,7 +77,6 @@ import monitorRoutes from "./router";
 // 由应用入口在 mount 前注册（与首页 widget 同一套 contributions 机制）。
 // 大屏本体（@pages/system）不认识任何具体卡片，也不 import 这两个包。
 import { actuatorContribution } from "@pages/actuator";
-import { apmContribution } from "@pages/apm/src/monitor";
 import { serverWidgets } from "@pages/server/src/widgets/serverWidgets";
 // 渠道 / 数据源概览 widget：从 widgets 深路径导入（@pages/* 在本应用 alias 指向页面根，
 // 业务一律写 "@pages/xx/src/..."），避免包根把 ChannelManagementPage 等整页拖进入口 chunk。
@@ -91,7 +90,6 @@ import { datasourceWidgets } from "@pages/datasource/src/widgets/datasourceWidge
 // screen 包以 @pages/bigscreen 别名引入（tsconfig / vite alias 均映射到 pages/screen）。
 import installAccountCommands from "@pages/account/src/install";
 import installActuatorCommands from "@pages/actuator/src/install";
-import installApmCommands from "@pages/apm/src/install";
 import installControlCommands from "@pages/control/src/install";
 import installDatasourceCommands from "@pages/datasource/src/install";
 import installDatasourceHubCommands from "@pages/datasource-hub/src/install";
@@ -170,7 +168,6 @@ const app = await createContextApp({
 })
   .widgets([
     actuatorContribution,
-    apmContribution,
     defineWidgetContribution(serverWidgets),
     defineWidgetContribution(datasourceWidgets),
     // 顶栏命令面板业务源：主机资产 / 告警策略 / 告警规则（theme 只认契约）
@@ -178,7 +175,6 @@ const app = await createContextApp({
     // F2「当前页面快捷方式」：各 pages 包 src/install.ts 自注入（按当前路由前缀过滤展示）
     installAccountCommands,
     installActuatorCommands,
-    installApmCommands,
     installColabbookCommands,
     installControlCommands,
     installDatasourceCommands,

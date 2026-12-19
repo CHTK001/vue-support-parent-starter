@@ -1,6 +1,6 @@
 # vue-support-system-starter
 
-系统管理平台前端。组装 `@pages/system`（系统管理）、`@pages/tenant`（租户）、`@pages/task`（任务）、`@pages/job`（作业）、`@pages/ai`（AI 提供商管理嵌入）、`@pages/actuator`、`@pages/apm`、`@pages/cdp`、`@pages/filesystem` 等模块。
+系统管理平台前端。组装 `@pages/system`（系统管理）、`@pages/tenant`（租户）、`@pages/task`（任务）、`@pages/job`（作业）、`@pages/ai`（AI 提供商管理嵌入）、`@pages/actuator`、`@pages/cdp`、`@pages/filesystem` 等模块。
 
 ## 功能
 
@@ -25,7 +25,6 @@ Vue 3 + TypeScript + Vite、Element Plus、Pinia、Vue Router、vue-i18n、js-ya
   "@pages/job": "workspace:*",
   "@pages/ai": "workspace:*",
   "@pages/actuator": "workspace:*",
-  "@pages/apm": "workspace:*",
   "@pages/cdp": "workspace:*",
   "@pages/filesystem": "workspace:*",
   "@repo/app": "workspace:*",

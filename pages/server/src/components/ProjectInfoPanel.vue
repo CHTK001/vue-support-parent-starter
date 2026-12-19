@@ -93,8 +93,6 @@ const props = withDefaults(
     libCount?: number;
     /** 项目注入的 APM 类型标签（空串=未接入） */
     apmLabel?: string;
-    /** 是否有可跳转的 APM 观测台 */
-    apmObservable?: boolean;
     /** 是否支持系统日志（配了日志地址） */
     canLog?: boolean;
     /** 同一发布下的全部项目（底部部署拓扑卡） */
@@ -106,7 +104,6 @@ const props = withDefaults(
     probing: false,
     libCount: 0,
     apmLabel: '',
-    apmObservable: false,
     canLog: false,
     topology: () => [],
   },
@@ -271,11 +268,12 @@ const sourceRows = computed<InfoRow[]>(() => {
 });
 
 /**
- * 观测入口：按「由浅入深」三档分组 —— Actuator（进程内只读）→ APM（agent 上报的调用链）
- * → Arthas（attach 到 JVM 做类/方法级诊断）。
+ * 观测入口：Actuator（进程内只读）→ APM agent 状态与链路追踪 → Arthas（attach 到
+ * JVM 做类/方法级诊断）。
  *
- * <p>平铺一长条时看不出「什么时候该用哪个」：指标不对先看 Actuator，接口慢了看 APM
- * 的 span 树，定位到具体方法再看 Arthas。分组本身就是这条排障路径。</p>
+ * <p>2026-12-19 起 APM 观测台（@pages/apm）已删除：链路追踪不再提供 span 树，
+ * 只读项目自己暴露的 Actuator httptrace / httpexchanges 请求记录（并入 Actuator 可用性），
+ * APM 分组只保留「注入的 agent 类型」与「链路追踪」两个只读/打开入口。</p>
  */
 const endpointGroups = computed<EndpointGroup[]>(() => {
   const groups: EndpointGroup[] = [
@@ -302,7 +300,7 @@ const endpointGroups = computed<EndpointGroup[]>(() => {
         },
       ],
     },
-    { key: 'apm', label: 'APM', hint: 'agent 上报的调用链：看一次请求跨了几个服务', rows: [] },
+    { key: 'apm', label: 'APM', hint: 'agent 注入类型：SkyWalking / 平台自有 APM / Arthas（发布侧配置）', rows: [] },
     { key: 'arthas', label: 'Arthas', hint: 'attach 到 JVM：类加载、方法耗时、线上调试', rows: [] },
   ];
   // 日志级别与其它端点都依赖 Actuator：可用时才出现，避免点进去只看到「未暴露」
@@ -316,22 +314,24 @@ const endpointGroups = computed<EndpointGroup[]>(() => {
       action: '调整',
     });
   }
+  // APM 行是只读状态：2026-12-19 起 APM 观测台（@pages/apm）已删除，
+  // 这里只展示项目注入了哪种 agent（SkyWalking / 平台 APM / Arthas），不再提供「观测」跳转。
   if (props.apmLabel) {
     groups[1].rows.push({
       name: 'APM',
       text: props.apmLabel,
       tone: 'ok',
       command: 'apm',
-      enabled: props.apmObservable,
-      action: props.apmObservable ? '观测' : '—',
+      enabled: false,
+      action: '—',
     });
   }
-  // 链路追踪：接了 APM 就展开 span 树；没接但有 Actuator 时回退读请求记录，
-  // 口径与右键「观测与诊断 → APM 观测 → 链路追踪」一致，面板不把可用入口藏起来
-  if (props.apmObservable || props.endpoint?.actuator) {
+  // 链路追踪：2026-12-19 起链路记录只读项目自己暴露的 Actuator httptrace / httpexchanges
+  // 请求记录（口径与右键「观测与诊断 → 链路追踪」一致），Actuator 可用即给入口。
+  if (props.endpoint?.actuator) {
     groups[1].rows.push({
       name: '链路追踪',
-      text: props.apmObservable ? '树状展开' : '请求记录',
+      text: '请求记录',
       tone: 'muted',
       command: 'traces',
       enabled: true,

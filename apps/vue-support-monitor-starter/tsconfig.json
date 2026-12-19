@@ -102,9 +102,6 @@
       "@pages/cdp": ["../../pages/cdp/src/index.ts"],
       "@pages/device/*": ["../../pages/device/*"],
       "@pages/device": ["../../pages/device/src/index.ts"],
-      // APM 观测台（@pages/apm）：路由入口 = @pages/apm/src/routes
-      "@pages/apm/*": ["../../pages/apm/*"],
-      "@pages/apm": ["../../pages/apm/src/index.ts"],
       // 渠道管理（@pages/channel）：宿主直接挂它的 ChannelManagementPage，
       // 通配符同样落在「页面根」，业务写 @pages/channel/src/...
       "@pages/channel/*": ["../../pages/channel/*"],

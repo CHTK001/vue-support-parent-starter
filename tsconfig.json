@@ -173,8 +173,6 @@
       // 生成器货架（@pages/generator）：SSH 密钥生成器，宿主挂 /generator/ssh。
       "@pages/generator": ["pages/generator/src"],
       "@pages/generator/*": ["pages/generator/*"],
-      "@pages/apm": ["pages/apm/src"],
-      "@pages/apm/*": ["pages/apm/*"],
       "@pages/device": ["pages/device/src"],
       // 账号管理（账号资产 + 模板管理 + 消息模板）前端：@pages/account
       //（2026-11-19 自后端仓 spring-support-account-starter/web 迁入 pages/account）。

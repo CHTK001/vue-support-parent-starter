@@ -53,31 +53,27 @@ export const MANAGER_ROUTE_MAP: Record<string, string> = {
   etcd: "/etcd",
   prometheus: "/prometheus",
   mongodb: "/mongodb",
-  // SkyWalking 的管理内容（服务目录 / 实例 / 链路 / 拓扑 / 告警 / 日志）与 APM 工作台
-  // 是同一套，主入口因此指向 @pages/apm 的控制中心 /apm —— 再单独维护一份必然分叉。
-  // 采集调度等未合并 @pages/apm 的宿主回落到本包自带的 /skywalking 深潜页，
-  // 回落链见 {@link MANAGER_ROUTE_FALLBACKS}。
-  skywalking: "/apm",
+  // SkyWalking 自带深潜页（服务目录 / 实例 / 链路 / 拓扑 / 告警 / 日志）：
+  // 页签用 useMiddlewareSource 绑定数据源中间件，走 datasourceId 定位。
+  // 2026-12-19 起 APM 观测台（@pages/apm）已删除，这里不再跳 /apm，
+  // 直接打开本包页（原「回落」变首选）。
+  skywalking: "/skywalking",
 };
 
 /**
  * 由宿主页面包提供、本包不产出的管理页路径。
  *
- * <p>这些路径不参与「类型映射 ↔ 本包路由」的一一对应断言：例如 {@code /apm}
- * 由 {@code @pages/apm} 声明，本包只负责跳过去。</p>
+ * <p>这些路径不参与「类型映射 ↔ 本包路由」的一一对应断言。
+ * 2026-12-19 起 APM 观测台（@pages/apm）已删除，集合为空。</p>
  */
-export const SHARED_MANAGER_ROUTE_PATHS: string[] = ["/apm"];
+export const SHARED_MANAGER_ROUTE_PATHS: string[] = [];
 
 /**
  * 类型 → 首选路由未注册时的回落路径（按顺序尝试）。
  *
- * <p>存在的理由：数据源中心被多个宿主复用，只有监控台合并了 {@code @pages/apm}。
- * 采集调度台没有 APM 控制中心，若只认首选路径，SkyWalking 的「打开管理」会稳定报
- * 「未注册」—— 而它明明有本包自带的 /skywalking 页可用。</p>
+ * <p>多数类型首选即本包路由；个别类型可能由宿主合并改名，需要回落链时在这里登记。</p>
  */
-export const MANAGER_ROUTE_FALLBACKS: Record<string, string[]> = {
-  skywalking: ["/skywalking"],
-};
+export const MANAGER_ROUTE_FALLBACKS: Record<string, string[]> = {};
 
 /**
  * 按数据源类型取管理页路由路径。
@@ -218,9 +214,8 @@ export function createDatasourceManageRoutes(
     },
     {
       // SkyWalking 深潜页：服务目录 / 实例 / 链路 / 拓扑 / 告警 / 日志。
-      // 「打开管理」的**首选**是 @pages/apm 的控制中心 /apm（见 MANAGER_ROUTE_MAP），
-      // 因为那套内容与 APM 工作台重合，维护两份必然分叉；本页保留为未合并
-      // @pages/apm 的宿主（采集调度台等）的回落入口，也允许直接输地址访问。
+      // 2026-12-19 起 APM 观测台（@pages/apm）已删除，本页即 SkyWalking 数据源
+      // 「打开管理」的唯一入口（见 MANAGER_ROUTE_MAP.skywalking），也允许直接输地址访问。
       path: "/skywalking",
       name: "Skywalking",
       component: () => import("./views/console/SkywalkingManageView.vue"),
@@ -248,7 +243,6 @@ export function createDatasourceManageRoutes(
   // 每个管理页追加一条「/full」全屏变体：数据源中心右键「打开管理（新标签）」的落地页。
   // standalone=true 注册为顶层路由（不套 layout），新标签打开时无顶部/左侧导航，
   // 打开的就是整个控制台本身。embed 看板已是 standalone，不重复生成。
-  // 宿主共享页（如 /apm）不由本包声明，也不该在这里造一个不存在的 /apm/full。
   const managerPaths = new Set(
     Object.values(MANAGER_ROUTE_MAP).filter(path => !SHARED_MANAGER_ROUTE_PATHS.includes(path)),
   );
@@ -276,7 +270,7 @@ export function createDatasourceManageRoutes(
  * 拿它与宿主 {@code router.getRoutes()} 对比，而不是把期望路径硬编码在脚本里 ——
  * 否则模块里补了新类型，脚本反而会漏检。</p>
  *
- * <p>{@link SHARED_MANAGER_ROUTE_PATHS} 已剔除：那些路径由宿主页面包产出，
+ * <p>{@link SHARED_MANAGER_ROUTE_PATHS} 已剔除：那些路径由宿主页面包产出（当前为空），
  * 列进来会让「本包声明是否完整」的断言永远差几条。</p>
  */
 export const MANAGER_ROUTE_PATHS: string[] = Object.values(MANAGER_ROUTE_MAP)

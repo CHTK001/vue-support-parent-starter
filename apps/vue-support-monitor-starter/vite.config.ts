@@ -569,8 +569,6 @@ export default createVite({
     "@pages/account": "pages/account",
     // OAuth 凭据中心（AppKey / AK-SK / 服务端策略）：页面根，业务写 @pages/oauth/src/...
     "@pages/oauth": "pages/oauth",
-    // APM 观测台：页面根（业务以 "@pages/apm/src/..." 引用，alias 必须指向 pages/apm）
-    "@pages/apm": "pages/apm",
     // Actuator 观测（@pages/actuator）：独立 /actuator 页面（11 端点页签）+ 大屏卡片，
     // 页面根（业务以 "@pages/actuator/src/..." 引用，alias 指向 pages/actuator）。
     "@pages/actuator": "pages/actuator",

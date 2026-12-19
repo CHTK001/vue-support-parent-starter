@@ -255,20 +255,6 @@ socketConfig:
   transports:
     - polling
 
-# APM 观测（pages/apm）
-#
-# 「是否装了 APM」由后端 /api/apm/v1/status 探测，本配置只管前端表现：
-#   enable=false → 菜单里不出现 APM 分组（路由仍可直达，方便临时排查）
-#   engine       → 预期引擎（skywalking / opentelemetry / hotspot），留空不校验；
-#                  与探测结果不一致时页面顶部会提示，不会改数据源
-#   baseUrl      → 必须与后端 plugin.apm.path 一致（默认 /api/apm/v1）
-#   statusTtl    → 状态探测缓存毫秒数，多页面同时挂载时靠它合并请求
-apmConfig:
-  enable: true
-  engine: ""
-  baseUrl: /api/apm/v1
-  statusTtl: 15000
-
 # 菜单配置：单子节点也渲染为可折叠子菜单（而非压平为单项）
 # 置 true 才会走 el-sub-menu 的二级分组；置 false 会把只有一个子项的分组压平，
 # 表现为「分组导航消失、所有条目平铺」——与本应用期望的分组导航相反。

@@ -35,7 +35,6 @@ export const APP_CONFIG_TOP_KEYS = new Set([
   "route",
   "socket",
   "message",
-  "apm",
   "monitor",
   "other",
 ]);
@@ -407,14 +406,6 @@ export const defaultAppConfig: AppConfig = {
     listUrl: "/v2/message/sys-message/page",
     unreadUrl: "/v2/message/sys-message/unread-count",
     readUrl: "/v2/message/sys-message/read",
-  },
-  apm: {
-    // 默认开启：装了 APM 后端就该看得见；没装时 ApmGate 会渲染降级视图，
-    // 因此 enable 控制的是「菜单是否出现」，不是「后端有没有」。
-    enable: true,
-    engine: "",
-    baseUrl: "/api/apm/v1",
-    statusTtl: 15000,
   },
   monitor: {
     enable: false,

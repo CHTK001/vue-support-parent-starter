@@ -97,7 +97,6 @@ export interface MonitorLayoutState {
 export const MONITOR_CARD_CATEGORY_ORDER: MonitorCardCategory[] = [
   "page",
   "actuator",
-  "apm",
   "custom",
 ];
 
@@ -105,7 +104,6 @@ export const MONITOR_CARD_CATEGORY_ORDER: MonitorCardCategory[] = [
 export const MONITOR_CARD_CATEGORY_LABEL: Record<MonitorCardCategory, string> = {
   page: "页面区块",
   actuator: "Actuator 端点",
-  apm: "APM 观测",
   custom: "自定义卡片",
 };
 
@@ -113,6 +111,5 @@ export const MONITOR_CARD_CATEGORY_LABEL: Record<MonitorCardCategory, string> = 
 export const MONITOR_CARD_CATEGORY_HINT: Record<MonitorCardCategory, string> = {
   page: "本页原生区块，拖动摆放、缩放大小都可以改",
   actuator: "直接读取 /actuator/** 原始 JSON，无需额外埋点",
-  apm: "统一 APM 接口，自动适配 SkyWalking / OpenTelemetry 引擎",
   custom: "自选数据源与展示方式，也可直接嵌入任意页面",
 };

@@ -2,7 +2,7 @@
  * 监控大屏卡片的<b>共享契约</b>（宿主与各 {@code pages/xx} 贡献方共用）
  *
  * <p>这份类型原来住在 {@code @pages/system} 的监控大屏目录里。问题是贡献方
- * （{@code @pages/actuator}、{@code @pages/apm}）为了声明一张卡片，只能反向依赖
+ * （{@code @pages/actuator} 等）为了声明一张卡片，只能反向依赖
  * 整个系统管理包 —— 一个只读 {@code /actuator/**} 的模块被迫拖进系统域的 API 层、
  * 视图与依赖树。卡片契约是双方共同的语言，按依赖方向应当放在<b>更低</b>的一层：
  * 宿主与贡献方都只依赖本包，谁也不用认识谁。</p>
@@ -30,14 +30,13 @@ export type MonitorCardType = string;
  * <ul>
  *   <li>{@code page} —— 宿主页原生区块（KPI、RESTful 趋势、磁盘分区…），由页面自己渲染</li>
  *   <li>{@code actuator} —— Spring Actuator 端点可视化（由 {@code @pages/actuator} 贡献）</li>
- *   <li>{@code apm} —— APM 观测数据（由 {@code @pages/apm} 贡献，SkyWalking / OTel 合并视图）</li>
  *   <li>{@code custom} —— 用户自建卡片（自定义数据源 / iframe）</li>
  * </ul>
  *
  * <p><b>分类是开放的</b>：宿主只维护「自己认识的几类」，各 {@code pages/xx} 模块贡献卡片时
  * 若用了新分类，目录面板会把它排在末尾而不是丢掉。</p>
  */
-export type MonitorCardCategory = "page" | "actuator" | "apm" | "custom";
+export type MonitorCardCategory = "page" | "actuator" | "custom";
 
 /** 卡片默认尺寸（网格单位） */
 export interface MonitorCardSize {

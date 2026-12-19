@@ -208,25 +208,16 @@
                   :probing="!!probingIds[infoProjectOf(tab.name)!.id]"
                   :lib-count="libCountMap[infoProjectOf(tab.name)!.id] || 0"
                   :apm-label="apmLabelOf(infoProjectOf(tab.name)!)"
-                  :apm-observable="hasObservableApm(infoProjectOf(tab.name)!)"
                   :can-log="!!infoProjectOf(tab.name)!.logPath"
                   :topology="topologyProjects"
                   @action="(c: string) => onInfoAction(infoProjectOf(tab.name)!, c)"
                   @topology-open="openProjectInfo"
-                />
-                <ApmWorkbench
-                  v-else-if="apmProjectOf(tab.name)"
-                  :key="`${tab.name}:${apmReloadSeq[Number(tab.name.slice(4))] ?? 0}`"
-                  embedded
-                  :initial-tab="apmInitialTabs[Number(tab.name.slice(4))] || 'services'"
-                  :service="apmServiceOf(apmProjectOf(tab.name)!)"
                 />
                 <ProjectObservePanel
                   v-else-if="obsProjectOf(tab.name)"
                   :key="`${tab.name}:${obsReloadSeq[Number(tab.name.slice(4))] ?? 0}:${obsInitialOf(tab.name)}`"
                   :project-id="obsProjectOf(tab.name)!.id"
                   :project-name="obsProjectOf(tab.name)!.projectName"
-                  :apm-service="apmServiceOf(obsProjectOf(tab.name)!)"
                   :initial-tab="obsInitialOf(tab.name)"
                 />
                 <HostFileManager
@@ -1500,7 +1491,6 @@ import { getSkywalkingHealth, type SkywalkingHealth } from '../../api/releaseApm
 import ProjectTypeIcon from '../../components/ProjectTypeIcon.vue';
 import ProjectInfoPanel from '../../components/ProjectInfoPanel.vue';
 import ProjectTopology from '../../components/ProjectTopology.vue';
-import ApmWorkbench from '@pages/apm/src/views/Workbench.vue';
 import ProjectLogColumn from '../../components/ProjectLogColumn.vue';
 import ProjectObservePanel from '../../components/ProjectObservePanel.vue';
 import ProjectOpLogPanel from '../../components/ProjectOpLogPanel.vue';
@@ -2307,21 +2297,6 @@ function apmLabel(item: Project): string {
 }
 
 /**
- * 该项目是否注入了会向 APM 观测台上报数据的 agent。
- *
- * <p>Arthas 只是运行时诊断工具，不产生观测数据，因此不算；平台自有 APM 与
- * SkyWalking 才在服务列表里有对应的服务名。</p>
- *
- * @param item 项目
- * @returns 是否可跳转 APM 观测台
- */
-function hasObservableApm(item: Project): boolean {
-  if (!JAVA_APM_TYPES.includes(item.projectType)) return false;
-  const cfg = parseApmConfig(parseJson<string>(item.jvmArgs, []));
-  return cfg.apmType === 'platform' || cfg.apmType === 'skywalking';
-}
-
-/**
  * 从项目持久化后的 jvmArgs 反解 APM 高级配置。
  * SkyWalking 依据 agent 文件/参数标记识别；Arthas 依据 agent 文件名识别；其余 javaagent 视为平台自有 APM。
  */
@@ -3017,9 +2992,6 @@ function onMoreCommand(item: Project, command: string) {
     case 'log':
       openLogTab(item);
       break;
-    case 'apm':
-      openApmWorkbench(item);
-      break;
     case 'traces':
       openObserveTab(item, 'traces');
       break;
@@ -3192,18 +3164,11 @@ function ctxCommandsFor(item: Project): CtxCommandItem[] {
     if (actuatorItems.length) {
       observe.push({ command: 'group-actuator', label: 'Actuator 观测', icon: 'DataAnalysis', children: actuatorItems });
     }
-    // 第二档 APM：调用链来自 agent 上报。链路追踪在没有 APM 时回退读 Actuator 的
-    // httptrace / httpexchanges 请求记录（后端已放行白名单），所以 Actuator 可用也给入口；
-    // APM 项目即使不暴露 Actuator 也保留入口（走 span 树）。
-    const apmItems: CtxCommandItem[] = [];
-    if (hasObservableApm(item)) {
-      apmItems.push({ command: 'apm', label: 'APM 观测台', icon: 'DataLine' });
-    }
-    if (item.javaProcess && (actuatorMaybe || hasObservableApm(item))) {
-      apmItems.push({ command: 'traces', label: '链路追踪', icon: 'Share' });
-    }
-    if (apmItems.length) {
-      observe.push({ command: 'group-apm', label: 'APM 观测', icon: 'DataLine', children: apmItems });
+    // 链路追踪：2026-12-19 起 APM 观测台（@pages/apm）已删除，链路记录只读项目
+    // 自己暴露的 Actuator httptrace / httpexchanges 请求记录，所以仅 Actuator 可用即给入口。
+    // （APM agent 注入仍由发布页的「APM 注入」页签与信息面板标签展示，见 apmLabelOf）
+    if (item.javaProcess && actuatorMaybe) {
+      observe.push({ command: 'traces', label: '链路追踪', icon: 'Share' });
     }
     // 第三档 Arthas：attach 到运行中的 JVM 做类/方法级诊断
     if (isJavaProject(item)) {
@@ -3807,8 +3772,6 @@ async function handleUninstallService() {
 const filesTabs = ref<{ projectId: number; projectName: string; initPath: string }[]>([]);
 /** 已打开的系统信息页签（项目 id） */
 const infoTabs = ref<number[]>([]);
-/** 已打开的 APM 观测页签（项目 id） */
-const apmTabs = ref<number[]>([]);
 /** 已打开的指标观测页签（Actuator 指标 / 日志级别 / 链路追踪），按项目 + 初始页签去重 */
 const obsTabs = ref<{ projectId: number; projectName: string; initial: string }[]>([]);
 
@@ -4056,30 +4019,6 @@ function onGitRepoEdit(p: { id: number; projectName: string }) {
   if (item) {
     openEditDialog(item);
   }
-}
-
-/**
- * 在项目工作区打开 APM 观测页签，并定位到该项目的服务。
- *
- * <p>APM 是项目观测的一部分，不应把用户从项目管理页带到独立路由；
- * 这里复用工作区的多页签机制，服务名通过属性传给嵌入的 APM 工作台。</p>
- *
- * @param item 项目
- */
-function openApmWorkbench(item: Project, initialTab = 'services') {
-  selectedProject.value = item;
-  const existing = apmTabs.value.includes(item.id);
-  if (!existing) {
-    apmTabs.value.push(item.id);
-  }
-  const changed = apmInitialTabs[item.id] !== initialTab;
-  apmInitialTabs[item.id] = initialTab;
-  // 首次打开，或从「服务」切到「链路」等不同入口时重新初始化；
-  // 重复点同一个入口不重挂工作台，保留用户已经切到的内部页签。
-  if (!existing || changed) {
-    apmReloadSeq[item.id] = (apmReloadSeq[item.id] ?? 0) + 1;
-  }
-  activeWorkspaceTab.value = `apm:${item.id}`;
 }
 
 // ---- 主机路径选择器（项目地址 / 日志地址 / Nginx 目录） ----
@@ -4763,19 +4702,6 @@ const workspaceTabs = computed<ReTabsItem[]>(() => {
       status: statusKeyOfLog({ projectId: id }),
     });
   }
-  // APM 观测（右键 / 系统信息面板）：作为项目工作区页签，不再跳转 /apm
-  for (const id of apmTabs.value) {
-    const item = list.value.find((p) => p.id === id);
-    if (!item) continue;
-    tabs.push({
-      name: `apm:${id}`,
-      label: item.projectName,
-      hint: 'APM 观测',
-      icon: 'DataLine',
-      closable: true,
-      status: statusKeyOfLog({ projectId: id }),
-    });
-  }
   // 观测面板（Actuator 指标 / 日志管理 / 链路追踪）
   for (const o of obsTabs.value) {
     const item = list.value.find((p) => p.id === o.projectId);
@@ -4830,13 +4756,6 @@ function infoProjectOf(name: string): Project | null {
   return list.value.find((p) => p.id === id) ?? null;
 }
 
-/** `apm:` 页签对应的项目 */
-function apmProjectOf(name: string): Project | null {
-  if (!name.startsWith('apm:')) return null;
-  const id = Number(name.slice(4));
-  return list.value.find((p) => p.id === id) ?? null;
-}
-
 /** `obs:` 页签对应的项目 */
 function obsProjectOf(name: string): Project | null {
   if (!name.startsWith('obs:')) return null;
@@ -4849,17 +4768,6 @@ function obsInitialOf(name: string): string {
   const id = Number(name.slice(4));
   return obsTabs.value.find((t) => t.projectId === id)?.initial || 'metrics';
 }
-
-/** APM 页签预选的服务名：SkyWalking 用显式服务名，平台 APM 按项目名注册 */
-function apmServiceOf(item: Project): string {
-  const cfg = parseApmConfig(parseJson<string>(item.jvmArgs, []));
-  return String(cfg.swServiceName || item.projectName || '').trim();
-}
-
-/** APM 页签首次展示的子页签（服务 / 链路）：从不同入口打开时定位到不同视图 */
-const apmInitialTabs = reactive<Record<number, string>>({});
-/** APM 页签刷新代次：右键刷新时换 key 重新挂载工作台 */
-const apmReloadSeq = reactive<Record<number, number>>({});
 
 /** `files:` 页签对应的项目与初始目录 */
 function filesTabOf(name: string): { initPath: string } | null {
@@ -4895,11 +4803,6 @@ function closeWorkspaceTab(name: string) {
   } else if (name.startsWith('files:')) {
     const id = Number(name.slice(6));
     filesTabs.value = filesTabs.value.filter((x) => x.projectId !== id);
-  } else if (name.startsWith('apm:')) {
-    const id = Number(name.slice(4));
-    apmTabs.value = apmTabs.value.filter((x) => x !== id);
-    delete apmReloadSeq[id];
-    delete apmInitialTabs[id];
   } else if (name.startsWith('obs:')) {
     const id = Number(name.slice(4));
     obsTabs.value = obsTabs.value.filter((x) => x.projectId !== id);
@@ -4918,12 +4821,9 @@ function closeAllWorkspaceTabs() {
   logSessions.value.slice().forEach((session) => closeLogSession(session));
   infoTabs.value = [];
   filesTabs.value = [];
-  apmTabs.value = [];
   obsTabs.value = [];
   topoTabOpen.value = false;
-  Object.keys(apmReloadSeq).forEach((key) => delete apmReloadSeq[Number(key)]);
   Object.keys(obsReloadSeq).forEach((key) => delete obsReloadSeq[Number(key)]);
-  Object.keys(apmInitialTabs).forEach((key) => delete apmInitialTabs[Number(key)]);
   activeWorkspaceTab.value = '';
 }
 
@@ -4976,9 +4876,6 @@ function refreshWorkspaceTab(name: string) {
   if (name.startsWith('files:')) {
     filesReloadSeq[id] = (filesReloadSeq[id] ?? 0) + 1;
     return;
-  }
-  if (name.startsWith('apm:')) {
-    apmReloadSeq[id] = (apmReloadSeq[id] ?? 0) + 1;
   }
   if (name.startsWith('obs:')) {
     obsReloadSeq[id] = (obsReloadSeq[id] ?? 0) + 1;

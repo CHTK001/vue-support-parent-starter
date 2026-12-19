@@ -335,7 +335,6 @@ const DEPLOY_SIDE_BLOCKED_TOP_KEYS: ReadonlySet<string> = new Set([
   "permission", // 角色标识
   "system", // 模块显隐
   "monitor", // 全局异常监控
-  "apm", // APM 观测
 ]);
 
 /**
@@ -373,7 +372,7 @@ const DEPLOY_SIDE_SECURITY_ALLOW_PREFIX = "security.baiduJs";
  * <p>按前缀匹配（含整树），例如：</p>
  * <ul>
  *   <li>"http" / "token" / "storage" / "crypto" / "url" / "route" / "permission" /
- *       "system" / "monitor" / "apm" / "config"  → 整树禁止</li>
+ *       "system" / "monitor" / "config"  → 整树禁止</li>
  *   <li>"security"  → 整树禁止，仅 "security.baiduJs.*" 子树放行</li>
  *   <li>"other"  → 仅 "other.capabilities" 与 "other.loaderConfig" 禁止</li>
  * </ul>

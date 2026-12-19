@@ -8,8 +8,8 @@
   数据来源分两类，不能混：
     · Actuator（指标 / 日志级别 / 链路记录 / 其它端点）—— 项目自己暴露的端点，
       后端在目标主机内 curl，前端只传项目 id + 端点路径；
-    · 链路追踪 —— 优先走 APM 引擎（SkyWalking 等）的 span 树；APM 未接入时
-      回退读项目 Actuator 的 httptrace / httpexchanges 请求记录，不假装有链路。
+    · 链路追踪 —— 读项目 Actuator 的 httptrace / httpexchanges 请求记录，
+      有 traceparent / B3 链路头的按调用链聚成树，不假装有完整 span 链路。
 -->
 <template>
   <div class="obs">
@@ -255,95 +255,59 @@
       </section>
     </div>
 
-    <!-- ==================== 链路追踪（剖面档案：APM span 树 / Actuator 请求记录降级） ==================== -->
+    <!-- ==================== 链路追踪（Actuator 请求记录剖面） ==================== -->
     <div v-else-if="tab === 'traces'" class="obs-body obs-split">
       <aside class="obs-side">
-        <div class="obs-cap obs-side-cap">链路档案 · {{ traceSource === 'apm' ? 'APM span 树' : 'Actuator 请求记录' }}</div>
+        <div class="obs-cap obs-side-cap">链路档案 · Actuator 请求记录</div>
         <div class="obs-trace-bar">
-          <select v-model.number="traceMinutes" class="obs-select" @change="loadTraces">
-            <option :value="15">近 15 分钟</option>
-            <option :value="30">近 30 分钟</option>
-            <option :value="60">近 1 小时</option>
-            <option :value="180">近 3 小时</option>
-          </select>
-          <span class="obs-count">{{ traceSource === 'apm' ? traces.length : httpRecords.length }} 条</span>
+          <span class="obs-count">{{ httpRecords.length }} 条</span>
+          <button type="button" class="obs-btn" @click="loadTraces">刷新</button>
         </div>
         <div class="obs-hint obs-trace-note">
-          APM span 树优先；未接入时自动回退读取项目 Actuator 的请求记录，不做假链路。
-          <template v-if="traceSource === 'apm'">
-            左侧层级树选一条链路，右侧按 span 开始时间排成时间轴瀑布。
-          </template>
-          <template v-if="traceSource === 'actuator'">
-            <code>{{ httpTraceEndpoint }}</code> 请求记录；需要完整 span 调用链时再为项目注入 SkyWalking / 平台 APM agent。
-            <span v-if="httpTraceTruncated">记录过多，已截断展示。</span>
-          </template>
+          <code>{{ httpTraceEndpoint }}</code> 请求记录；需要完整 span 调用链时再为项目注入 SkyWalking / 平台 APM agent。
+          <span v-if="httpTraceTruncated">记录过多，已截断展示。</span>
         </div>
         <div class="obs-list">
-          <template v-if="traceSource === 'apm'">
-            <div
-              v-for="row in traceTree"
-              :key="row.traceId"
-              class="obs-item obs-trace-item obs-trace-tree"
-              :class="{ 'is-root': row.depth === 0 }"
-              @click="row.depth === 0 ? openTrace(row.traceId) : null"
+          <template v-for="item in httpSideRows" :key="item.kind + ':' + (item.kind === 'group' ? item.group.traceId : item.row.key)">
+            <button
+              v-if="item.kind === 'group'"
+              type="button"
+              class="obs-item obs-trace-item obs-trace-group"
+              :class="{ 'is-on': item.group.traceId === httpTraceKey, 'is-root': true }"
+              :title="`${item.group.records.length} 条请求 · 点击展开/收起`"
+              @click="toggleHttpGroup(item.group.traceId)"
             >
-              <span class="obs-trace-ms mono">{{ fmtMs(row.durationMs) }}</span>
-              <span
-                class="obs-trace-name"
-                :title="`${row.serviceName || ''} · ${row.endpointName || ''}`"
-              >
-                {{ row.endpointName || row.serviceName || row.traceId }}
-              </span>
-              <span v-if="row.depth > 0" class="obs-trace-child mono obs-dim" title="子 span">· 子 span</span>
-              <span class="obs-trace-time">{{ fmtClock(row.startTime) }}</span>
-            </div>
+              <span class="obs-trace-toggle">{{ httpTraceCollapsed[item.group.traceId] ? '▸' : '▾' }}</span>
+              <span class="obs-trace-name obs-trace-group-name">{{ shortTrace(item.group.traceId) }}</span>
+              <span class="obs-trace-lat mono">{{ item.group.records.length }} 条</span>
+              <span class="obs-trace-time">{{ item.group.firstTime ? fmtClock(item.group.firstTime) : '' }}</span>
+            </button>
+            <button
+              v-else
+              type="button"
+              class="obs-item obs-trace-item obs-trace-http"
+              :class="{
+                'is-on': item.row.key === httpRecordKey,
+                'is-error': item.row.record.status >= 500,
+              }"
+              :style="{ paddingLeft: 8 + item.row.depth * 14 + 'px' }"
+              :title="`${item.row.record.method} ${item.row.record.uri} · 耗时 ${fmtMs(item.row.record.timeTaken)}`"
+              @click="openHttpRecord(item.row.record)"
+            >
+              <span class="obs-trace-status mono">{{ item.row.record.status ? item.row.record.status : '—' }}</span>
+              <span class="obs-trace-name">{{ item.row.record.method }} {{ item.row.record.uri }}</span>
+              <span class="obs-trace-lat mono">{{ fmtMs(item.row.record.timeTaken) }}</span>
+              <span class="obs-trace-time">{{ item.row.record.timestamp ? fmtClock(item.row.record.timestamp) : '' }}</span>
+            </button>
           </template>
-          <template v-else>
-            <template v-for="item in httpSideRows" :key="item.kind + ':' + (item.kind === 'group' ? item.group.traceId : item.row.key)">
-              <button
-                v-if="item.kind === 'group'"
-                type="button"
-                class="obs-item obs-trace-item obs-trace-group"
-                :class="{ 'is-on': item.group.traceId === httpTraceKey, 'is-root': true }"
-                :title="`${item.group.records.length} 条请求 · 点击展开/收起`"
-                @click="toggleHttpGroup(item.group.traceId)"
-              >
-                <span class="obs-trace-toggle">{{ httpTraceCollapsed[item.group.traceId] ? '▸' : '▾' }}</span>
-                <span class="obs-trace-name obs-trace-group-name">{{ shortTrace(item.group.traceId) }}</span>
-                <span class="obs-trace-lat mono">{{ item.group.records.length }} 条</span>
-                <span class="obs-trace-time">{{ item.group.firstTime ? fmtClock(item.group.firstTime) : '' }}</span>
-              </button>
-              <button
-                v-else
-                type="button"
-                class="obs-item obs-trace-item obs-trace-http"
-                :class="{
-                  'is-on': item.row.key === httpRecordKey,
-                  'is-error': item.row.record.status >= 500,
-                }"
-                :style="{ paddingLeft: 8 + item.row.depth * 14 + 'px' }"
-                :title="`${item.row.record.method} ${item.row.record.uri} · 耗时 ${fmtMs(item.row.record.timeTaken)}`"
-                @click="openHttpRecord(item.row.record)"
-              >
-                <span class="obs-trace-status mono">{{ item.row.record.status ? item.row.record.status : '—' }}</span>
-                <span class="obs-trace-name">{{ item.row.record.method }} {{ item.row.record.uri }}</span>
-                <span class="obs-trace-lat mono">{{ fmtMs(item.row.record.timeTaken) }}</span>
-                <span class="obs-trace-time">{{ item.row.record.timestamp ? fmtClock(item.row.record.timestamp) : '' }}</span>
-              </button>
-            </template>
-          </template>
-          <div
-            v-if="(traceSource === 'apm' ? !traces.length : !httpRecords.length) && !loading"
-            class="obs-empty-sm"
-          >
+          <div v-if="!httpRecords.length && !loading" class="obs-empty-sm">
             {{ traceEmpty }}
           </div>
         </div>
       </aside>
       <section class="obs-main">
         <section class="obs-sheet">
-          <template v-if="traceSource === 'actuator'">
-            <div class="obs-profile">
+          <div class="obs-profile">
               <div class="obs-profile-main">
                 <div class="obs-cap">请求记录剖面 · {{ httpTraceEndpoint }}</div>
                 <h1 class="mono">
@@ -459,77 +423,6 @@
 
             <div class="obs-rule"><span>原始返回</span></div>
             <pre class="obs-json">{{ currentHttpRecord ? currentHttpRecord.raw : '左侧选一条请求记录查看详情' }}</pre>
-          </template>
-
-          <template v-else>
-            <div class="obs-profile">
-              <div class="obs-profile-main">
-                <div class="obs-cap">链路剖面 · APM span 树</div>
-                <h1 class="mono">{{ traceId || '未选择链路' }}</h1>
-                <p class="obs-lead">
-                  按 span 开始时间排成时间轴瀑布，条长即耗时；左侧层级树选一条链路即可看到慢在哪一段。
-                </p>
-              </div>
-              <div class="obs-profile-read">
-                <b class="obs-rnum">{{ traceDuration }}</b>
-                <span class="obs-badge is-ok"><i class="obs-dot is-ok"></i>{{ spanRows.length }} 个 span</span>
-              </div>
-            </div>
-
-            <div class="obs-facts">
-              <div><span>span 数</span><b class="mono">{{ spanRows.length }}</b></div>
-              <div><span>总耗时</span><b class="mono">{{ traceDuration }}</b></div>
-              <div><span>链路总数</span><b class="mono">{{ traces.length }}</b></div>
-              <div><span>窗口</span><b class="mono">近 {{ traceMinutes }} 分钟</b></div>
-              <div><span>来源</span><b class="mono">APM</b></div>
-            </div>
-
-            <div class="obs-rule">
-              <span>span 时间轴</span>
-              <b class="mono obs-dim">{{ traceTimeline.spanText }} 窗口</b>
-              <button type="button" class="obs-btn obs-rule-btn" @click="toggleAll">{{ allExpanded ? '全部收起' : '全部展开' }}</button>
-            </div>
-            <div v-if="!traceId" class="obs-empty">左侧选一条链路，按时间轴展开成瀑布</div>
-            <div v-else-if="loading && !spanRows.length" class="obs-empty">读取链路…</div>
-            <div v-else-if="!spanRows.length" class="obs-empty">这条链路没有 span（可能已过保留期）</div>
-            <div v-else class="obs-wf">
-              <div class="obs-wf-head">
-                <span class="obs-cap">span · 按层级缩进</span>
-                <span class="obs-cap">耗时（按开始时间定位）</span>
-              </div>
-              <div
-                v-for="row in visibleSpanRows"
-                :key="row.key"
-                class="obs-wf-row"
-                :class="{ 'is-error': row.span.error, 'is-remote': !row.span.parentSpanId }"
-              >
-                <div class="obs-wf-label" :style="{ paddingLeft: row.depth * 14 + 'px' }">
-                  <button
-                    type="button"
-                    class="obs-wf-toggle"
-                    :class="{ 'is-hidden': !row.hasChildren }"
-                    @click.stop="toggleNode(row.key)"
-                  >
-                    {{ expanded[row.key] ? '▾' : '▸' }}
-                  </button>
-                  <span class="obs-wf-svc mono" :title="row.span.serviceName || ''">
-                    {{ row.span.serviceName || '—' }}
-                  </span>
-                  <span class="obs-wf-name" :title="row.span.endpointName || ''">
-                    {{ row.span.endpointName || row.span.component || row.span.spanId }}
-                  </span>
-                </div>
-                <div class="obs-wf-track">
-                  <i
-                    class="obs-wf-bar"
-                    :class="`is-${spanKind(row.span)}`"
-                    :style="barStyle(row.span.startTime, row.span.durationMs, traceTimeline.t0, traceTimeline.span)"
-                  ></i>
-                </div>
-                <span class="obs-wf-ms mono">{{ fmtMs(row.span.durationMs) }}</span>
-              </div>
-            </div>
-          </template>
         </section>
       </section>
     </div>
@@ -628,14 +521,13 @@
  * <p>四个页签的数据来源不同，但都在同一个页签里切换：运维排查时「指标 → 日志级别 →
  * 链路」是一条连贯的路径，切来切去反而丢上下文。</p>
  *
- * <p>链路追踪只读 APM 引擎：没接入时给出明确原因，不做假数据兜底。</p>
+ * <p>链路追踪读项目 Actuator 的 httptrace / httpexchanges 请求记录，
+ * 没暴露时给出明确原因，不做假数据兜底。</p>
  */
 import { computed, onMounted, reactive, ref } from 'vue';
 import { message } from '@repo/core';
 import ReButtonGroup from '@repo/ui/re-button-group';
 import { fetchActuator, setActuatorLogLevel, type ActuatorHttpRecord } from '../api/releaseActuator';
-import { getApmStatus, getTrace, listTraces } from '@pages/apm/src/api/apmApi';
-import type { ApmSpan, ApmTrace } from '@pages/apm/src/api/apmApi';
 import { toastError } from '../utils/errors';
 
 defineOptions({ name: 'ProjectObservePanel' });
@@ -644,12 +536,10 @@ const props = withDefaults(
   defineProps<{
     projectId: number;
     projectName?: string;
-    /** APM 服务名（用于筛链路）；空串表示没有可用的 APM 上下文 */
-    apmService?: string;
     /** 首次落地的页签：metrics / loggers / traces / other */
     initialTab?: string;
   }>(),
-  { projectName: '', apmService: '', initialTab: 'metrics' },
+  { projectName: '', initialTab: 'metrics' },
 );
 
 /** 页签定义 */
@@ -666,7 +556,7 @@ type TabKey = (typeof TABS)[number]['key'];
 const tabCounts = computed<Record<string, number>>(() => ({
   metrics: metrics.value.length,
   loggers: loggerRows.value.length,
-  traces: traceSource.value === 'apm' ? traces.value.length : httpRecords.value.length,
+  traces: httpRecords.value.length,
   other: OTHER_ENDPOINTS.length,
 }));
 
@@ -1181,95 +1071,7 @@ async function reloadLoggersQuiet() {
 
 // ==================== 链路追踪 ====================
 
-const traces = ref<ApmTrace[]>([]);
-const traceId = ref('');
-const traceSpans = ref<ApmSpan[]>([]);
-const traceMinutes = ref(30);
 const traceEmpty = ref('');
-
-/** 树节点：span + 深度 + 是否有子节点（按 parentSpanId 建树） */
-interface SpanRow {
-  key: string;
-  span: ApmSpan;
-  depth: number;
-  hasChildren: boolean;
-  parentKey: string;
-}
-
-/** 链路层级树节点（左侧列表，层级树 IA：入口根 + 子 span 缩进） */
-interface TraceTreeNode {
-  traceId: string;
-  key: string;
-  depth: number;
-  durationMs: number;
-  endpointName?: string | null;
-  serviceName?: string | null;
-  startTime: number;
-  error: boolean;
-}
-
-const spanRows = computed<SpanRow[]>(() => buildRows(traceSpans.value));
-
-/** 左侧链路层级树：第一条为入口根，其余按顺序作为子 span（与层级树 IA 一致） */
-const traceTree = computed<TraceTreeNode[]>(() => {
-  const list = traces.value;
-  if (!list.length) return [];
-  const node = (t: ApmTrace, depth: number): TraceTreeNode => ({
-    traceId: t.traceId,
-    key: t.traceId,
-    depth,
-    durationMs: t.durationMs,
-    endpointName: t.endpointName || '',
-    serviceName: t.serviceName || '',
-    startTime: t.startTime,
-    error: t.error,
-  });
-  return [node(list[0], 0), ...list.slice(1).map((t, i) => node(t, 1 + i))];
-});
-
-/** 展开状态：默认全部展开，用户收起某个节点后只隐藏它的子树 */
-const expanded = reactive<Record<string, boolean>>({});
-
-const visibleSpanRows = computed(() => {
-  const rows = spanRows.value;
-  const out: SpanRow[] = [];
-  const hidden = new Set<string>();
-  for (const row of rows) {
-    if (row.parentKey && hidden.has(row.parentKey)) {
-      hidden.add(row.key);
-      continue;
-    }
-    out.push(row);
-    if (row.hasChildren && expanded[row.key] === false) {
-      hidden.add(row.key);
-    }
-  }
-  return out;
-});
-
-const allExpanded = computed(() => spanRows.value.every((r) => expanded[r.key] !== false));
-
-const traceDuration = computed(() => {
-  const list = traceSpans.value;
-  if (!list.length) return '—';
-  return fmtMs(Math.max(...list.map((s) => s.durationMs)));
-});
-
-/**
- * 追踪效果的时间轴窗口（span 的最早开始 → 最晚结束）。
- *
- * <p>把「目录树」变成「瀑布」的关键：所有 span 条都按同一条时间轴定位，
- * 父子关系用缩进 + 覆盖关系表达，才能看出「慢在哪一段」。</p>
- */
-const traceTimeline = computed(() => {
-  // 用完整 span 集算窗口：收起某个节点只隐藏它的行，不能让整条时间轴跟着缩放
-  const rows = spanRows.value;
-  if (!rows.length) return { t0: 0, span: 1, spanText: '—' };
-  const t0 = Math.min(...rows.map((r) => r.span.startTime));
-  const t1 = Math.max(...rows.map((r) => r.span.endTime || r.span.startTime + r.span.durationMs));
-  const span = Math.max(t1 - t0, 1);
-  return { t0, span, spanText: fmtMs(span) };
-});
 
 /**
  * Actuator 请求记录的时间轴窗口。
@@ -1304,76 +1106,11 @@ function barStyle(start: number, duration: number, t0: number, span: number) {
   };
 }
 
-/** span 类型：决定时间轴条的颜色（错误 > 远程 > DB > HTTP > 内部） */
-function spanKind(span: ApmSpan): string {
-  if (span.error) return 'error';
-  if (span.peer) return 'remote';
-  const c = `${span.component || ''} ${span.layer || ''}`.toLowerCase();
-  if (/db|jdbc|mysql|redis|mongo|sql|elastic|cache/.test(c)) return 'db';
-  if (/http|rpc|dubbo|grpc|feign|gateway/.test(c)) return 'http';
-  return 'inner';
-}
-
 /**
- * 按 parentSpanId 把 span 排成树（先序），同一层按开始时间。
+ * Actuator 记录右侧主区视图：tree = 调用树（按父子层级缩进）；timeline = 时间轴瀑布。
  *
- * @param spans 链路里的 span
- * @returns 扁平化的树行
+ * <p>树状把 traceparent/B3 关联键聚成的调用链按层级展开，时间轴把所有记录按时间戳排成瀑布。</p>
  */
-function buildRows(spans: ApmSpan[]): SpanRow[] {
-  if (!spans.length) return [];
-  const keyOf = (s: ApmSpan) => `${s.segmentId || ''}:${s.spanId}`;
-  const byKey = new Map<string, ApmSpan>();
-  for (const s of spans) byKey.set(keyOf(s), s);
-
-  const children = new Map<string, ApmSpan[]>();
-  const roots: ApmSpan[] = [];
-  for (const s of spans) {
-    const parentKey = s.parentSpanId ? `${s.segmentId || ''}:${s.parentSpanId}` : '';
-    if (parentKey && byKey.has(parentKey)) {
-      const list = children.get(parentKey) || [];
-      list.push(s);
-      children.set(parentKey, list);
-    } else {
-      roots.push(s);
-    }
-  }
-  const sortByStart = (a: ApmSpan, b: ApmSpan) => a.startTime - b.startTime || b.durationMs - a.durationMs;
-  roots.sort(sortByStart);
-
-  const out: SpanRow[] = [];
-  const walk = (span: ApmSpan, depth: number, parentKey: string) => {
-    const key = keyOf(span);
-    const kids = children.get(key) || [];
-    out.push({ key, span, depth, hasChildren: kids.length > 0, parentKey });
-    kids.sort(sortByStart).forEach((kid) => walk(kid, depth + 1, key));
-  };
-  roots.forEach((root) => walk(root, 0, ''));
-  return out;
-}
-
-function toggleNode(key: string) {
-  expanded[key] = expanded[key] === false;
-}
-
-function toggleAll() {
-  const next = !allExpanded.value;
-  for (const row of spanRows.value) expanded[row.key] = next;
-}
-
-async function loadTracePage() {
-  await loadTraces();
-  if (traceSource.value === 'apm' && !traceId.value && traces.value.length) {
-    await openTrace(traces.value[0].traceId);
-  } else if (traceSource.value === 'actuator' && !currentHttpRecord.value && httpRecords.value.length) {
-    openHttpRecord(httpRecords.value[0]);
-  }
-}
-
-/** 当前链路数据来源：apm = APM 引擎 span 树；actuator = Actuator httptrace/httpexchanges 请求记录 */
-const traceSource = ref<'apm' | 'actuator'>('apm');
-
-/** Actuator 请求记录（httptrace/httpexchanges） */
 interface HttpRecord {
   key: string;
   method: string;
@@ -1400,8 +1137,7 @@ const httpTraceExposed = ref(false);
 /**
  * Actuator 记录右侧主区视图：tree = 调用树（按父子层级缩进）；timeline = 时间轴瀑布。
  *
- * <p>与 APM 分支的「左树右瀑布」同构：树状把 traceparent/B3 关联键聚成的
- * 调用链按层级展开，时间轴把所有记录按时间戳排成瀑布。</p>
+ * <p>树状把 traceparent/B3 关联键聚成的调用链按层级展开，时间轴把所有记录按时间戳排成瀑布。</p>
  */
 const httpView = ref<'tree' | 'timeline'>('tree');
 const httpViews = [
@@ -1552,8 +1288,8 @@ function toggleHttpNode(key: string) {
 /**
  * 组内建树（按 parentSpanId 匹配同组 spanId），先序扁平化。
  *
- * <p>与 APM 的 buildRows 同构；找不到父节点（上游记录不在缓冲里）的
- * 记录成为根——真实的 Actuator 缓冲只留最近 200 条，跨明细丢失很正常。</p>
+ * <p>找不到父节点（上游记录不在缓冲里）的记录成为根——真实的 Actuator
+ * 缓冲只留最近 200 条，跨明细丢失很正常。</p>
  */
 function buildHttpRows(records: HttpRecord[]): HttpTreeRow[] {
   if (!records.length) return [];
@@ -1739,59 +1475,36 @@ async function loadHttpTraceFallback(): Promise<HttpRecord[]> {
   return [];
 }
 
+async function loadTracePage() {
+  await loadTraces();
+  if (!currentHttpRecord.value && httpRecords.value.length) {
+    openHttpRecord(httpRecords.value[0]);
+  }
+}
+
 async function loadTraces() {
   loading.value = true;
   traceEmpty.value = '';
   try {
-    // APM 状态探测单独兜底：引擎后端未部署 / 接口异常时（例如统一包装返回
-    // data=null 或 code≠00000，unwrapResult 会直接抛错）一律视为「未接入」，
-    // 走 Actuator 请求记录降级。不能把探测错误当成链路空态文案展示——
-    // 实测 APM 未部署时后端返回 {code:200,msg:'ok',data:null}，unwrapResult
-    // 抛出 message='ok' 的 Error，原实现会把 'ok' 渲染成空态，Actuator 降级被挡死。
-    let status: Awaited<ReturnType<typeof getApmStatus>> | null = null;
-    try {
-      status = await getApmStatus();
-    } catch {
-      status = null;
-    }
-    if (!status || !status.present || !status.capabilities?.includes('traces')) {
-      // APM 没接入：回退到项目自己的 Actuator 请求记录，用户在这里打开的就是 Actuator 语境，
-      // 不该被一句「先去注入 agent」挡在门外。
-      const records = await loadHttpTraceFallback();
-      traces.value = [];
-      traceSpans.value = [];
-      if (records.length) {
-        traceSource.value = 'actuator';
-        httpRecords.value = records;
-        if (!currentHttpRecord.value && records.length) openHttpRecord(records[0]);
-        return;
-      }
-      traceSource.value = 'apm';
-      httpRecords.value = [];
-      if (httpTraceExposed.value) {
-        traceEmpty.value = `项目 Actuator 已暴露 ${httpTraceEndpoint.value}，但近期没有请求记录`
-          + '（应用可能刚启动或没有流量）；要完整 span 链路可注入 SkyWalking / 平台 APM agent';
-      } else {
-        traceEmpty.value = 'APM 未接入，且项目 Actuator 未暴露 httptrace / httpexchanges：'
-          + '要完整 span 链路可注入 SkyWalking / 平台 APM agent；'
-          + '或确认 management.endpoints.web.exposure.include 含 httptrace';
-      }
-      return;
-    }
-    traceSource.value = 'apm';
-    httpRecords.value = [];
-    httpTraceEndpoint.value = 'httptrace';
-    traces.value = await listTraces({
-      service: props.apmService || undefined,
-      minutes: traceMinutes.value,
-      pageSize: 50,
-      orderByDuration: true,
-    });
-    if (!traces.value.length) {
-      traceEmpty.value = `近 ${traceMinutes.value} 分钟没有链路`;
+    // 读项目自己暴露的 Actuator 请求记录（httptrace / httpexchanges，后端探活选端点）：
+    // 拿得到多少记多少，没有记录时不假装有链路，只把原因写进空态。
+    const records = await loadHttpTraceFallback();
+    httpRecords.value = records;
+    currentHttpRecord.value = null;
+    httpRecordKey.value = '';
+    httpTraceKey.value = null;
+    if (records.length) {
+      openHttpRecord(records[0]);
+    } else if (httpTraceExposed.value) {
+      traceEmpty.value = `项目 Actuator 已暴露 ${httpTraceEndpoint.value}，但近期没有请求记录`
+        + '（应用可能刚启动或没有流量）；要完整 span 链路可注入 SkyWalking / 平台 APM agent';
+    } else {
+      traceEmpty.value = '项目 Actuator 未暴露 httptrace / httpexchanges：'
+        + '要完整 span 调用链可注入 SkyWalking / 平台 APM agent；'
+        + '或确认 management.endpoints.web.exposure.include 含 httptrace';
     }
   } catch (e: any) {
-    traces.value = [];
+    httpRecords.value = [];
     traceEmpty.value = e?.message || '读取链路失败';
   } finally {
     loading.value = false;
@@ -1804,22 +1517,6 @@ function openHttpRecord(r: HttpRecord) {
   // 树状视图下，点击组内记录时同步把所属链路组选为详情（未关联记录归 '' 组）
   if (httpView.value === 'tree') {
     httpTraceKey.value = r.traceId || '';
-  }
-}
-
-async function openTrace(id: string) {
-  if (!id) return;
-  traceId.value = id;
-  loading.value = true;
-  try {
-    const detail = await getTrace(id);
-    traceSpans.value = detail?.spans || [];
-    for (const row of buildRows(traceSpans.value)) expanded[row.key] = true;
-  } catch (e: any) {
-    traceSpans.value = [];
-    traceEmpty.value = e?.message || '读取链路详情失败';
-  } finally {
-    loading.value = false;
   }
 }
 

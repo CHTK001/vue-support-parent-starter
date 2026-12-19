@@ -66,10 +66,6 @@ import { createMonitorRoutes, createMonitorManageRoutes } from "@pages/monitor/s
 // 房间是服务侧的一种能力，由「服务管理」页在工作区里以页签打开。
 // 设备远程控制（@pages/control）：WebRTC 信令 + 桌面视频 + 键鼠控制。
 import { createControlRoutes } from "@pages/control/src/routes";
-// APM 观测台（@pages/apm）：按 SkyWalking 语义组织，自动适配当前服务器接入的 APM 引擎。
-// apmConfig 只用于菜单可见性（app.yaml 的 apmConfig.enable），与后端探测无关。
-import { apmRoutes } from "@pages/apm/src/routes";
-import { apmConfig } from "@pages/apm/src/config";
 // Actuator 观测（@pages/actuator）：一个菜单入口 + 11 个端点页签，
 // 页面路由由 @pages/actuator/src/routes 产出（视图、API、路由同源）。
 // 深导入 src/routes：包根 index.ts 会求值卡片贡献项，本文件只需要路由。
@@ -592,31 +588,6 @@ export const monitorRoutes: RouteConfigsTable[] = [
         meta: { title: "主机账号", showLink: false, rank: 35 },
       },
     ],
-  },
-
-  // ==================== APM 观测 ====================
-  // 一套按 SkyWalking 语义组织的观测台（总览 / 服务 / 端点 / 链路 / 拓扑 / 3D 基础设施 /
-  // 多实体对比 / 指标 / 剖析 / 告警 / 告警分析 / 日志），
-  // 路由由 @pages/apm 的 apmRoutes 产出（视图、API、路由同源），只消费统一 APM 契约；
-  // SkyWalking / hotspot / OpenTelemetry 等引擎由后端 ApmProvider 选择，前端不感知。
-  //
-  // showLink 用 getter 而不是字面量：本模块在 main.ts 顶部被 import，那一刻 app.yaml 还没加载，
-  // 求值会永远拿到默认值 true。菜单是在 mount 之后由 buildMenuFromRoutes 展开的，
-  // 届时配置已就绪，getter 才读得到真实的 apmConfig().enable。
-  {
-    path: "/grp-apm",
-    name: "GroupApm",
-    meta: {
-      // 组名不再与唯一子项同名：分组布局会渲染「组标题 + 组内条目」，
-      // 同名会连排两次「APM 观测」（2026-12-11 去重）。
-      title: "应用观测",
-      icon: "DataLine",
-      get showLink() {
-        return apmConfig().enable;
-      },
-      rank: 13,
-    },
-    children: apmRoutes,
   },
 
   // ==================== Actuator 观测 ====================
