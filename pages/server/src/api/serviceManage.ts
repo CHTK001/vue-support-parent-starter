@@ -462,3 +462,45 @@ export interface ServerNodeSummary {
 
 export const serverNodeSummary = () =>
   http().get('/ms/server/summary').then(r => unwrapResult<ServerNodeSummary>(r));
+
+// ===== 服务管理全局状态流（工作台用，2026-12-19 恢复）：12-18 的 sync 扫描整理时随
+// serverNodeSummary 一起被误删，pages/monitor 的 WorkbenchView 仍在 import，monitor 的
+// vite build 报 MISSING_EXPORT；按删除前实现原样恢复，端点用现行基址 /ms/monitor/server
+// （194 实测 /ms/monitor/server/summary 200、/ms/server/summary 404）=====
+
+/** 服务管理全局状态流回调 */
+export interface ServerStreamHandlers {
+  /** 收到「节点状态已变更」事件（建连就绪 ready 帧不透传） */
+  onChanged?: (payload: { reason?: string }) => void;
+  /** 连接建立（首次 / 断线重连都会触发，用于重连后补一次重取） */
+  onOpen?: () => void;
+  /** 连接出错（由客户端自动重连，页面不回退到短轮询） */
+  onError?: (e: unknown) => void;
+  /** 连接关闭 */
+  onClose?: () => void;
+}
+
+/**
+ * 订阅服务管理全局状态变更流。
+ *
+ * <p>一条 POST SSE 长连接覆盖整个页面：后端在节点定义 / 运行态发生变化时
+ * 推一条 {@code changed}，前端收到后静默重取摘要与当前页。相比原先每 10 秒
+ * 打一次 {@code /summary}+{@code /page} 的短轮询，无变化时不产生任何请求；
+ * 多个标签页由服务端广播共用同一份推送。</p>
+ */
+export const subscribeServerStream = (handlers: ServerStreamHandlers = {}) =>
+  http()
+    .post('/ms/monitor/server/stream')
+    .sse<{ reason?: string }>({
+      reconnect: true,
+      maxReconnectAttempts: Number.MAX_SAFE_INTEGER,
+      reconnectInterval: 5_000,
+      onOpen: () => handlers.onOpen?.(),
+      onError: (e) => handlers.onError?.(e),
+      onClose: () => handlers.onClose?.(),
+      onMessage: (e) => {
+        if (e.event !== 'changed') return;
+        const payload = e.data && typeof e.data === 'object' ? e.data : {};
+        handlers.onChanged?.(payload as { reason?: string });
+      },
+    });
