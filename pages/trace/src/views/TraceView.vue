@@ -1891,7 +1891,11 @@ onMounted(async () => {
 }
 
 /* ==================== 树模式（单栏 lazy 展开） ==================== */
+/* 树模式卡片是 .trace-view 的 flex 子项：用 flex:1 吃工具条之外的剩余高度。
+   不能沿用分栏面板的 height:100%（那会按整页高度算，卡片被工具条顶出视口）。 */
 .trace-tree-full {
+  flex: 1 1 auto;
+  height: auto;
   min-height: 0;
 }
 
