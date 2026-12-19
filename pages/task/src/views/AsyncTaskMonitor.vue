@@ -12,6 +12,7 @@ import ReInput from "@repo/ui/re-input";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReSkeleton from "@repo/ui/re-skeleton";
+import ReStatCard from "@repo/ui/re-stat-card";
 import ReTable, { type ReTableColumn } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { CircleClose, CopyDocument, Refresh, View } from "@element-plus/icons-vue";
@@ -359,27 +360,37 @@ onBeforeUnmount(() => stopPolling());
 </script>
 
 <template>
-  <div class="at-page">
-    <div class="at-page__header">
+  <div class="sched-center at-page">
+    <div class="sc-head">
       <div>
-        <h2 class="at-page__title">异步任务</h2>
-        <p class="at-page__subtitle">
+        <h2 class="sc-head__title">异步任务</h2>
+        <p class="sc-head__sub">
           异步任务底座的任务快照、处理器指标与取消入口（数据来自 /v2/asynctask）
         </p>
       </div>
-      <span class="at-page__header-actions">
-        <ReButton layout="modern" :icon="Refresh" :loading="loading" @click="loadAll">刷新</ReButton>
-      </span>
-    </div>
-
-    <div class="at-stats">
-      <div v-for="item in cardItems" :key="item.key" class="at-stat" :class="`is-${item.tone}`">
-        <span class="at-stat__label">{{ item.label }}</span>
-        <span class="at-stat__value">{{ item.value }}</span>
+      <div class="sc-head__actions">
+        <span class="at-head__meta">
+          共 {{ tasks.length }} 条<template v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 条</template>
+          <template v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</template>
+          <template v-if="polling"> · 自动刷新中</template>
+          <span v-if="staleData" class="at-filters__stale">（当前展示的是上次成功结果）</span>
+        </span>
+        <ReButton class="sc-cta" :loading="loading" @click="loadAll">刷新</ReButton>
       </div>
     </div>
 
-    <div class="at-filters">
+    <div class="collect-stats at-stats">
+      <ReStatCard
+        v-for="item in cardItems"
+        :key="item.key"
+        :title="item.label"
+        :value="item.value"
+        size="compact"
+      />
+    </div>
+
+    <div class="sc-card at-filter-card">
+      <div class="at-filters">
       <ReSegmented v-model="stateFilter" :options="stateOptions" aria-label="按任务状态筛选" />
       <ReSelect
         v-model="handlerFilter"
@@ -390,17 +401,11 @@ onBeforeUnmount(() => stopPolling());
       />
       <ReInput v-model="keyword" placeholder="任务 ID / 链路 ID / 处理器" aria-label="关键词筛选" class="at-filters__kw" />
       <ReSelect v-model="limit" :options="limitOptions" aria-label="最近条数" class="at-filters__limit" />
-      <span class="at-filters__meta">
-        共 {{ tasks.length }} 条<template v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 条</template>
-        <template v-if="activeCount"> · 活跃 {{ activeCount }}</template>
-        <template v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</template>
-        <template v-if="polling"> · 自动刷新中</template>
-        <span v-if="staleData" class="at-filters__stale">（当前展示的是上次成功结果）</span>
-      </span>
       <ReButton v-if="isFiltering" layout="modern" @click="clearFilters">清筛选</ReButton>
+      </div>
     </div>
 
-    <el-card shadow="never" class="at-card">
+    <div class="sc-card at-card">
       <ReSkeleton v-if="loading && !tasks.length" :rows="6" animated loading />
       <div v-else-if="loadError && !tasks.length" class="at-state">
         <p>任务列表加载失败：{{ loadError }}</p>
@@ -447,18 +452,16 @@ onBeforeUnmount(() => stopPolling());
           </span>
         </template>
       </ReTable>
-    </el-card>
+    </div>
 
-    <el-card shadow="never" class="at-card">
-      <template #header>
-        <div class="at-card__head">
+    <div class="sc-card at-card">
+      <div class="at-card__head">
           <span class="at-card__title">处理器指标</span>
           <span class="at-card__meta">
             共 {{ metrics.length }} 个处理器
             <ReButton layout="square" :icon="Refresh" tip="刷新指标" aria-label="刷新指标" :loading="loading" @click="loadMetrics()" />
           </span>
-        </div>
-      </template>
+      </div>
       <ReSkeleton v-if="metricsLoading && !metrics.length" :rows="3" animated loading />
       <div v-else-if="metricsError && !metrics.length" class="at-state">
         <p>处理器指标加载失败：{{ metricsError }}</p>
@@ -487,7 +490,7 @@ onBeforeUnmount(() => stopPolling());
           {{ fmtDuration(Number(row.p95Ms ?? 0)) }}
         </template>
       </ReTable>
-    </el-card>
+    </div>
 
     <el-drawer v-model="detailOpen" title="任务详情" size="460px">
       <ReSkeleton v-if="detailLoading && !detail" :rows="8" animated loading />
@@ -648,6 +651,48 @@ onBeforeUnmount(() => stopPolling());
 
 .at-card {
   min-height: 0;
+  padding: 14px 16px;
+}
+
+.at-filter-card {
+  padding: 10px 14px;
+}
+
+.at-head__meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 与调度中心一致：胶囊主 CTA（ReButton 根不是 el-button，这里补齐外形） */
+.at-page .sc-cta {
+  height: 42px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--el-radius-full, 9999px);
+  font-weight: 600;
+  color: var(--text-inverse);
+  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-light-3));
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.at-page .sc-cta:hover,
+.at-page .sc-cta:focus-visible {
+  color: var(--text-inverse);
+  background: linear-gradient(135deg, var(--el-color-primary-dark-2), var(--el-color-primary));
+  box-shadow: var(--el-box-shadow);
+}
+
+/* 统计卡：调度中心同一套 collect-stats 栅格（等高、可换行） */
+.at-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.at-stats > * {
+  flex: 1 1 150px;
+  min-width: 150px;
 }
 
 .at-card__head {

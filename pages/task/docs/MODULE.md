@@ -19,6 +19,8 @@
 | F2 页面命令（命令面板「任务中心 → 异步任务」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`） |
 | 任务派发管理页（`/task/dispatch`）、派发/节点/元信息 API、派发实时 SSE | 不支持（2026-12-18 已退役） | 后端 `/v2/taskdistribution` 只保留 submit/status/cancel/result 四个机器端点；页面、`api/taskApi.ts`、`composables/useTaskRealtime.ts`、派发类型已删除 |
 
+| 异步任务页 UI 与调度中心统一（`.sched-center` + `.sc-head` + `.collect-stats`/`ReStatCard` + `.sc-card` + 胶囊 CTA） | 支持 | 2026-12-19 重构：根容器 `sched-center at-page`、页头 `sc-head__title`（46×5 主色标尺）、6 张 `ReStatCard`、筛选/列表/指标三张 `sc-card`；`vue-tsc` 定向检查 `pages/task` 0 错误（仅 `packages/ui` 既有 1 条）；报告 `D:\ch\验收报告\02-监控\异步任务页UI重构\` |
+
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
@@ -33,6 +35,8 @@
 - ~~本轮修出的三处真实缺陷：后端 `/v2/asynctask` 404（自动配置未注册控制器）/ `Task` 直出序列化为 `{}`（改 `TaskSnapshot`）/ 条数下拉切换不重新取数（补 `watch(limit)`）~~（2026-12-17，证据：同报告「本轮发现并修复的缺陷」节）
 - ~~任务派发页历史验收（2026-12-14~16：筛选/计数/详情抽屉/新建派发/批量条/实时 SSE，34/34、49/49、18/19 等轮次）~~（历史证据保留在 `D:\ch\验收报告\02-监控\任务派发页生产级验收\`；页面已于 2026-12-18 退役，不再维护）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，`gen-module-docs -Verify`）
+
+- ~~异步任务页按「调度管理」设计语言重构~~（2026-12-19，证据：根容器改 `.sched-center.at-page`（渐变底/大圆角/纵向滚动）、页头换 `.sc-head` 大标题 + 46×5 主色标尺 + 胶囊 CTA（`.sc-cta`）、统计带改 `.collect-stats` + `ReStatCard` 六卡、筛选条与列表/指标两张卡统一 `.sc-card`（替代 `el-card`）、删除旧 `.at-page__header/__title/__stat` 视觉；同时修 `src/index.ts` 的菜单映射导入路径（`./AsyncTaskMonitor.vue` → `./views/AsyncTaskMonitor.vue`，原路径不存在会导致该菜单懒加载 404）；`vue-tsc` 定向检查 `pages/task` 0 错误（仅 `packages/ui` 既有 1 条））
 
 ## 5. 任务：进行中
 

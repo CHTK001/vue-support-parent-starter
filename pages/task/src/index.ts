@@ -10,7 +10,7 @@ import { registerMenuViewModules } from "@repo/core";
 
 // 后端菜单 component → 本地页面（懒加载，仅访问时 import）
 registerMenuViewModules({
-  "views/task/async/index.vue": () => import("./AsyncTaskMonitor.vue"),
+  "views/task/async/index.vue": () => import("./views/AsyncTaskMonitor.vue"),
 });
 
 export { taskRoutes, taskMenus } from "./routes";
