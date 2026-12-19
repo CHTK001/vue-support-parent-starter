@@ -1,6 +1,6 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
     <!-- 顶栏 -->
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
@@ -34,6 +34,7 @@
           @click="reloadOverview"
         />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ConsolePopoutButton />
       </div>
     </div>
 
@@ -41,13 +42,22 @@
          这类 gap 永远清不掉，按钮就是死的（与 etcd/neo4j/nacos/zk/redis/influx 对齐） -->
     <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
 
-    <div v-else class="dsm-body">
-      <!-- 左侧菜单 -->
-      <aside class="dsm-sidebar prm-nav">
-        <div class="dsm-view-bar">
-          <span class="prm-nav-title">PROMETHEUS 控制台</span>
-        </div>
-        <div class="prm-nav-list">
+    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏 -->
+    <ReLayout
+      v-else
+      class="dsm-body"
+      :title="source?.name || 'Prometheus 控制台'"
+      icon="DataLine"
+      storage-key="datasource.prometheus.explorer.width.v1"
+      :sidebar-width="208"
+      :min-width="172"
+      :max-width="340"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      @update:model-value="onWorkspaceTabChange"
+    >
+      <template #sidebar>
+        <nav class="prm-nav-list" aria-label="Prometheus 控制台分区">
           <button
             v-for="t in tabs"
             :key="t.name"
@@ -60,10 +70,9 @@
             <ReIcon :name="t.icon" :size="14" class="prm-nav-icon" />
             <span>{{ t.label }}</span>
           </button>
-        </div>
-      </aside>
+        </nav>
+      </template>
 
-      <!-- 内容区 -->
       <section class="prm-main">
         <PromOverviewPanel
           v-if="activeTab === 'overview'"
@@ -76,7 +85,18 @@
         <PromConfigPanel v-else-if="activeTab === 'config'" :datasource-id="datasourceId" />
         <PromLayoutPanel v-else-if="activeTab === 'layout'" :datasource-id="datasourceId" />
       </section>
-    </div>
+
+      <template #status-left>
+        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
+        <span v-if="source" class="re-layout__status-item">{{ source.host }}:{{ source.port || 9090 }}</span>
+      </template>
+      <template #status-right>
+        <span v-if="overview?.version" class="re-layout__status-item">v{{ overview.version }}</span>
+        <span v-if="overview?.revision" class="re-layout__status-item">{{ overview.revision.slice(0, 8) }}</span>
+        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
+        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
+      </template>
+    </ReLayout>
   </div>
 </template>
 
@@ -91,11 +111,15 @@ import { computed, onMounted, ref } from "vue";
 
 import ReButton from "@repo/ui/re-button";
 import ReIcon from "@repo/ui/re-icon";
+import ReLayout from "@repo/ui/re-layout";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import { ReOption } from "@repo/ui/re-kit";
+import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import PromOverviewPanel from "../../components/console/prometheus/PromOverviewPanel.vue";
 import PromQueryPanel from "../../components/console/prometheus/PromQueryPanel.vue";
 import PromMonitorPanel from "../../components/console/prometheus/PromMonitorPanel.vue";
@@ -105,6 +129,8 @@ import { useMiddlewareSource } from "../../utils/middlewareSource";
 import { fetchPrometheusOverview, fetchPrometheusSources, type PromOverview } from "../../api/prometheus/api";
 
 const { datasourceId, source, gap, bind, ready, fail } = useMiddlewareSource();
+/** 弹出新页面（/prometheus/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 const tabs = [
   { name: "overview", label: "总览", icon: "Odometer" },
@@ -115,6 +141,12 @@ const tabs = [
 ] as const;
 
 const activeTab = ref<(typeof tabs)[number]["name"]>("overview");
+
+/** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
+const workspaceTabs = computed<ReLayoutTab[]>(() =>
+  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+);
+const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
 
 const sources = ref<Awaited<ReturnType<typeof fetchPrometheusSources>>>([]);
 const overview = ref<PromOverview | null>(null);
@@ -157,8 +189,13 @@ const metaText = computed(() => {
   return parts.join(" · ");
 });
 
-function goTab(name: (typeof tabs)[number]["name"]): void {
-  activeTab.value = name;
+function goTab(name: string): void {
+  activeTab.value = name as (typeof tabs)[number]["name"];
+}
+
+/** ReLayout 页签条切换（id 即分区名） */
+function onWorkspaceTabChange(id: string | number): void {
+  goTab(String(id));
 }
 
 async function onGapRetry(): Promise<void> {
@@ -223,22 +260,21 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-/* 整页：与 nginx 控制台同款 dsm 壳（用户要求：背景非白 + 6px 间距） */
+/* 整页：IDE 工作台皮肤由主题层 data-console-ide.css 统一（--ws-* 令牌扁平画布） */
 .dsm {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 100%;
-  background: var(--bg-fill);
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .dsm-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .dsm-toolbar-left {

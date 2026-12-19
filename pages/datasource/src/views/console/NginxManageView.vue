@@ -1,6 +1,6 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
     <!-- 顶栏：与 Redis/ZK/etcd 等控制台同款（左=图标+标题+运行状态；右=模式/实例/操作） -->
     <!-- 顶部工具条：卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
     <div class="dsm-toolbar re-surface">
@@ -47,6 +47,8 @@
           :running="overview?.running"
           @changed="onLifecycleChanged"
         />
+        <!-- 弹出新页面：/nginx/full standalone 路由（纯组件沉浸式，带当前 datasourceId） -->
+        <ConsolePopoutButton />
       </div>
     </div>
 
@@ -76,28 +78,39 @@
          这类 gap 永远清不掉，按钮就是死的（与 etcd/neo4j/nacos/zk/redis/influx 对齐） -->
     <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
 
-    <div v-else class="dsm-body">
-      <!-- 左侧菜单（统一皮肤：对齐 Redis/etcd 侧栏列表样式） -->
-      <aside class="dsm-sidebar ngm-nav">
-        <div class="dsm-view-bar">
-          <span class="ngm-nav-title">NGINX 控制台</span>
-        </div>
-        <div class="ngm-nav-list">
+    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏。
+         与 Redis / Prometheus / SkyWalking 等控制台同款 ReLayout 版式，不再手写侧栏 + 卡片壳。 -->
+    <ReLayout
+      v-else
+      class="dsm-body"
+      :title="source?.name || 'Nginx 控制台'"
+      icon="Connection"
+      storage-key="datasource.nginx.explorer.width.v1"
+      :sidebar-width="216"
+      :min-width="176"
+      :max-width="360"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      @update:model-value="onWorkspaceTabChange"
+    >
+      <template #sidebar>
+        <nav class="ngm-nav-list" aria-label="Nginx 控制台分区">
           <button
             v-for="t in tabs"
             :key="t.name"
             class="ngm-nav-item"
             :class="{ active: activeTab === t.name }"
             type="button"
+            :data-testid="`ngm-tab-${t.name}`"
             @click="goTab(t.name)"
           >
             <ReIcon :name="t.icon" :size="14" class="ngm-nav-icon" />
             <span>{{ t.label }}</span>
+            <span v-if="t.name === 'gateway'" class="ngm-nav-badge">nginx-ui</span>
           </button>
-        </div>
-      </aside>
+        </nav>
+      </template>
 
-      <!-- 内容区 -->
       <section class="ngm-main">
         <NginxOverviewPanel
           v-if="activeTab === 'overview'"
@@ -112,6 +125,11 @@
           v-else-if="activeTab === 'site'"
           :datasource-id="datasourceId"
           @edit="onEditSite"
+        />
+        <NginxGatewayPanel
+          v-else-if="activeTab === 'gateway'"
+          :datasource-id="datasourceId"
+          @edit="onGatewayEdit"
         />
         <NginxConfigPanel
           v-else-if="activeTab === 'config'"
@@ -134,7 +152,23 @@
         />
         <NgxLayoutPanel v-else-if="activeTab === 'layout'" :datasource-id="datasourceId" />
       </section>
-    </div>
+
+      <template #status-left>
+        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
+        <span v-if="endpointText" class="re-layout__status-item">{{ endpointText }}</span>
+        <span v-if="overview?.configRoot" class="re-layout__status-item" :title="overview.configRoot">
+          配置目录 {{ overview.configRoot }}
+        </span>
+      </template>
+      <template #status-right>
+        <span v-if="overview?.listenPorts?.length" class="re-layout__status-item">
+          监听 {{ overview.listenPorts.map(p => `:${p}`).join(" ") }}
+        </span>
+        <span v-if="overview?.version?.version" class="re-layout__status-item">{{ overview.version.version }}</span>
+        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
+        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
+      </template>
+    </ReLayout>
   </div>
 </template>
 
@@ -145,13 +179,17 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReButtonGroup from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
+import ReLayout from "@repo/ui/re-layout";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
-// 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
-import "@repo/ui/surface";
+// 控制台 IDE 工作台皮肤（扁平画布 + 1px 分隔线 + --ws-* 令牌）由主题层 data-console-ide.css 统一提供
+import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
+import NginxGatewayPanel from "../../components/console/nginx/NginxGatewayPanel.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import NginxLifecycleBar from "../../components/console/NginxLifecycleBar.vue";
 import NginxOverviewPanel from "../../components/console/NginxOverviewPanel.vue";
 import NginxSitePanel from "../../components/console/NginxSitePanel.vue";
@@ -166,6 +204,8 @@ import { fetchNginxOverview, fetchNginxSources, type NginxOverview, type NginxSi
 type Instance = InstanceType<typeof NginxConfigPanel>;
 
 const { datasourceId, source, gap, bind, ready } = useMiddlewareSource();
+/** 弹出新页面（/nginx/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 使用模式：新人模式会打开中文说明、引导条，并把默认页签落在模板库 */
 const mode = ref<"standard" | "newbie">("standard");
@@ -175,16 +215,28 @@ const usageModes = [
 ];
 const isNewbie = computed(() => mode.value === "newbie");
 
-/** 左侧菜单条目 */
+/**
+ * 左侧资源管理器分区条目（同时驱动 ReLayout 页签条）。
+ * `gateway`（上游与证书）为参考 nginx-ui 新增：负载均衡上游 / 四层转发 / SSL 证书。
+ */
 const tabs = computed(() => [
   { name: "overview", label: "总览", icon: "HomeFilled" },
   { name: "site", label: "站点", icon: "Link" },
+  { name: "gateway", label: "上游与证书", icon: "Share" },
   { name: "config", label: "配置", icon: "Tools" },
   { name: "log", label: "日志", icon: "Document" },
   { name: "backup", label: "备份", icon: "Files" },
   { name: "template", label: "模板库", icon: "Grid" },
   { name: "layout", label: "自定义布局", icon: "DataBoard" },
 ]);
+
+type NginxTabName = "overview" | "site" | "gateway" | "config" | "log" | "backup" | "template" | "layout";
+
+/** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
+const workspaceTabs = computed<ReLayoutTab[]>(() =>
+  tabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+);
+const activeTabLabel = computed(() => tabs.value.find((t) => t.name === activeTab.value)?.label || "");
 
 const activeTab = ref("overview");
 const sources = ref<Awaited<ReturnType<typeof fetchNginxSources>>>([]);
@@ -275,6 +327,19 @@ async function onEditSite(site: NginxSite) {
   await configPanel.value?.openFile(site.file);
 }
 
+/** 从「上游与证书」面板跳到配置页签并打开对应配置文件（定位到节点） */
+async function onGatewayEdit(payload: { file: string; nodePath?: string }) {
+  focusNodePath.value = payload.nodePath || null;
+  activeTab.value = "config";
+  await nextTick();
+  await configPanel.value?.openFile(payload.file);
+}
+
+/** ReLayout 页签条 / 侧栏切换：统一收敛成 NginxTabName */
+function onWorkspaceTabChange(id: string | number) {
+  goTab(String(id));
+}
+
 async function onSwitchSource(id: number) {
   datasourceId.value = id;
   overview.value = null;
@@ -337,7 +402,7 @@ function onTemplateSaved() {
 }
 
 function goTab(name: string) {
-  activeTab.value = name;
+  activeTab.value = name as NginxTabName;
 }
 
 watch(mode, m => {
@@ -492,83 +557,27 @@ onMounted(async () => {
   text-overflow: ellipsis;
 }
 
-/* ============ 主体：左菜单 + 内容 ============ */
-.dsm-body {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-  overflow: hidden;
-}
-
-/* 左侧菜单：外层用 dsm-sidebar（边框/圆角/底色），条目皮肤对齐 dsm-tree-node */
-.ngm-nav {
-  width: 180px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-container);
-  overflow: hidden;
-}
-
-/* 侧栏标题行：与 Redis/etcd 控制台 dsm-view-bar 同款 */
-.dsm-view-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
-.ngm-nav-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-}
-
-.ngm-nav-list {
-  flex: 1;
-  padding: 6px 0;
-  overflow-y: auto;
-}
-
-.ngm-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 0.15s;
-
-  &:hover {
-    background: var(--bg-hover);
-  }
-
-  &.active {
-    background: var(--brand-50);
-    color: var(--brand-600);
-    font-weight: 600;
-  }
-}
-
-.ngm-nav-icon {
-  flex-shrink: 0;
-}
-
+/* ============ 主体：ReLayout 工作台（左资源管理器 + 页签条 + 内容 + 状态栏） ============
+   分栏、页签、状态栏由 ReLayout 提供；树行 / 导航行 / 1px 分隔线由主题层
+   data-console-ide.css 统一成 IDE 皮肤（--ws-* 令牌），这里只保留本页内容区的滚动与高度。 */
 .ngm-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: auto;
+  background: var(--ws-card, var(--bg-elevated));
+}
+
+/* 侧栏里的「nginx-ui」来源小标：只作说明，不抢行高 */
+.ngm-nav-badge {
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  background: var(--ws-group-bg, var(--bg-fill));
 }
 
 /* 各子面板是 .ngm-main 的直接子元素，自身按内容高度收缩。

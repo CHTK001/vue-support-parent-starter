@@ -661,11 +661,18 @@ function closeTab(tab: ReLayoutTab): void {
   height: 100%;
   overflow: hidden;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-frame, var(--bg-container));
+  /* 2026-12-19 扁平化（对齐截图）：整块工作台是一张连续的 --ws-card 画布（#fbfbfc），
+     区域之间只用 1px 分隔线划界，不再用岛式灰框 + 两张圆角白卡 */
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .re-layout__toolbar {
   flex: none;
+  background: var(--ws-card, var(--bg-elevated));
+  border-bottom: 1px solid var(--ws-border, var(--border-default));
+}
+.re-layout__toolbar:empty {
+  display: none;
 }
 
 /* 侧栏顶行（折叠按钮 / 视图胶囊等）：贴卡片顶部、左按钮 + 右侧动作同一行 */
@@ -694,7 +701,6 @@ function closeTab(tab: ReLayoutTab): void {
   width: 100%;
   border-right: 0;
   border-bottom: 0;
-  margin-bottom: 6px;
 }
 .re-layout__body--vertical .re-layout__main {
   width: 100%;
@@ -707,11 +713,11 @@ function closeTab(tab: ReLayoutTab): void {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 6px 0 0 6px;
+  margin: 0;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-fill));
+  background: var(--ws-card, var(--bg-elevated));
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .re-layout__explorer-head {
@@ -803,7 +809,7 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   flex-direction: column;
   min-height: 0;
-  background: var(--ws-card, var(--bg-fill));
+  background: var(--ws-card, var(--bg-elevated));
   border-top: 1px solid var(--ws-separator, var(--border-default));
 }
 
@@ -911,21 +917,22 @@ function closeTab(tab: ReLayoutTab): void {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 6px 6px 0 6px;
+  margin: 0;
   overflow: hidden;
   background: var(--ws-card, var(--bg-elevated));
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .re-layout__tabs {
   display: flex;
   align-items: center;
   flex: none;
-  height: 40px;
+  height: 38px;
   padding: 0 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--ws-card, var(--bg-fill));
+  background: var(--ws-card, var(--bg-elevated));
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
   scrollbar-width: none;
 }
 
@@ -965,7 +972,7 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__tab.is-active {
   color: var(--ws-text, var(--text-primary));
   background: var(--ws-tab-fill, var(--bg-elevated));
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-tab-edge, var(--border-default)) 55%, transparent);
 }
 
 .re-layout__tab-icon {

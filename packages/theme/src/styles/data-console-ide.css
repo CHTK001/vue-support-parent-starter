@@ -1,0 +1,352 @@
+/* ============================================================================
+ * datapool 控制台 · IDE 工作台皮肤（2026-12-19）
+ *
+ * 参考截图（Winc / VS Code 浅色工作区）：整块控制台是一张连续的浅色画布
+ * （--ws-card #fbfbfc），区域之间只用 1px 分隔线（--ws-border / --ws-separator）划界；
+ * 顶部工具栏收敛成 44px 的 IDE 标题栏；资源管理器条目 28px 紧凑行 + 圆角选中底；
+ * 激活页签是 --ws-tab-fill 圆角胶囊；底部状态栏 --ws-frame 通栏。
+ *
+ * 只作用于显式带 `data-workspace data-console` 的 datapool 控制台页面，
+ * 不影响宿主壳与其他业务页；颜色一律取 --ws-* / koi 令牌，明暗主题自动跟随。
+ * ========================================================================== */
+
+/* ---------- 1. 画布与沉浸式全屏 ---------- */
+.data-workspace.data-console {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 弹出新页面的 standalone 路由（/xxx/full）：无应用外壳，控制台就是整个视口 */
+.data-workspace.data-console.is-fullscreen,
+.data-workspace.data-console.dbm--fullscreen {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+/* ReLayout 作为控制台主体时吃满剩余高度：不能带 height:100% 把工具栏顶出视口 */
+.data-workspace.data-console > .re-layout {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+/* ---------- 2. 顶栏 = IDE 标题栏（44px，扁平分隔线） ---------- */
+.data-workspace.data-console :is(.dsm-toolbar, .dbm-toolbar, .workspace-tools) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px 6px 12px;
+  overflow: hidden;
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-bottom: 1px solid var(--ws-border, var(--border-default));
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.data-workspace.data-console :is(.dsm-toolbar-left, .workspace-tools__subject) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.data-workspace.data-console :is(.dsm-toolbar-right, .workspace-tools__actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.data-workspace.data-console .dsm-title,
+.data-workspace.data-console .workspace-tools__subject {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ws-text, var(--text-primary));
+  white-space: nowrap;
+}
+
+.data-workspace.data-console .workspace-tools__subject small {
+  margin-left: 8px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.data-workspace.data-console .dsm-title-icon {
+  flex: none;
+  color: var(--ws-accent, var(--brand-500));
+}
+
+.data-workspace.data-console .dsm-toolbar .rs-btn {
+  margin: 0;
+}
+
+.data-workspace.data-console .dsm-db-select {
+  width: 196px;
+  flex: none;
+}
+
+/* 顶部提示条 / gap 条：扁平化，不占圆角卡片 */
+.data-workspace.data-console > :is(.ngm-guide, .mw-gap, .es-red-banner) {
+  margin: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+}
+
+/* ---------- 3. 资源管理器（侧栏） ---------- */
+.data-workspace.data-console :is(.dsm-sidebar, .dbm-sidebar) {
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-right: 1px solid var(--ws-border, var(--border-default));
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ReLayout 已提供外框（--ws-card + 1px 分隔线）时，槽内的旧 .dsm-sidebar 不再重复画边框/底色 */
+.data-workspace.data-console .re-layout :is(.dsm-sidebar, .dbm-sidebar) {
+  border-right: 0;
+  background: transparent;
+}
+
+.data-workspace.data-console :is(.dsm-search-section, .dbm-tree-head) {
+  padding: 8px 10px;
+  border-color: var(--ws-separator, var(--border-subtle));
+  background: transparent;
+}
+
+.data-workspace.data-console :is(.dsm-view-bar, .dsw-nav-header, .dbm-explorer-head) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-color: var(--ws-separator, var(--border-subtle));
+  background: transparent;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* 树节点 / 列表行：28px 紧凑行，6px 圆角，选中底用 --ws-selected-unfocused（失焦选中色） */
+.data-workspace.data-console :is(.dsm-tree-node, .dbm-tree-node) {
+  min-height: 28px;
+  margin: 0 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ws-text, var(--text-primary));
+  font-size: 13px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.data-workspace.data-console :is(.dsm-tree-node, .dbm-tree-node):hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.data-workspace.data-console :is(.dsm-tree-node.active, .dbm-tree-node.active) {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-selected-unfocused, var(--ws-selected, var(--brand-50)));
+  box-shadow: none;
+}
+
+.data-workspace.data-console :is(.dsm-tree-label, .dbm-tree-label) {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.data-workspace.data-console :is(.dsm-tree-icon, .dbm-tree-icon) {
+  color: var(--ws-folder, var(--text-secondary));
+}
+
+.data-workspace.data-console :is(.dsm-tree-count, .dbm-tree-count) {
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: var(--ws-group-bg, var(--bg-fill));
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+/* 侧栏内导航列表（Nginx / Prometheus / SkyWalking 等）：旧的竖排菜单样式直接复用为 IDE 树行 */
+.data-workspace.data-console :is(.ngm-nav-list, .prm-nav-list, .dsw-nav-list) {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+}
+
+.data-workspace.data-console :is(.ngm-nav-item, .prm-nav-item, .dsw-nav-item) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ws-text, var(--text-primary));
+  font-size: 13px;
+  text-align: left;
+  box-shadow: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.data-workspace.data-console :is(.ngm-nav-item, .prm-nav-item, .dsw-nav-item):hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.data-workspace.data-console :is(.ngm-nav-item.active, .prm-nav-item.active, .dsw-nav-item.active) {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-selected-unfocused, var(--ws-selected, var(--brand-50)));
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.data-workspace.data-console :is(.ngm-nav-icon, .prm-nav-icon, .dsw-nav-icon) {
+  flex: none;
+  color: var(--ws-folder, var(--text-secondary));
+}
+
+/* ---------- 4. 内容区表面 ---------- */
+.data-workspace.data-console :is(.dsm-content, .dbm-content) {
+  min-width: 0;
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.data-workspace.data-console :is(.ngm-main, .prm-main, .dsw-main) {
+  min-width: 0;
+  background: var(--ws-card, var(--bg-elevated));
+}
+
+.data-workspace.data-console :is(.dsm-info-card, .dbm-info-card) {
+  padding: 12px 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.data-workspace.data-console :is(.dsm-info-label, .dbm-info-label) {
+  font-size: 11px;
+  color: var(--ws-text-muted, var(--text-secondary));
+}
+
+.data-workspace.data-console :is(.dsm-info-value, .dbm-info-value) {
+  font-size: 12px;
+  color: var(--ws-text, var(--text-primary));
+}
+
+.data-workspace.data-console .stat-grid {
+  gap: 0;
+  margin: 0;
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
+}
+
+.data-workspace.data-console .stat-card {
+  padding: 12px 16px;
+  border: 0;
+  border-right: 1px solid var(--ws-separator, var(--border-subtle));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.data-workspace.data-console .stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.data-workspace.data-console .stat-label {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ws-text-muted, var(--text-secondary));
+}
+
+/* 旧式块状页签（部分控制台暂未迁移到 ReLayout 页签）：胶囊化，与 IDE 页签同形 */
+.data-workspace.data-console :is(.dsm-tabs, .dbm-tabs) {
+  gap: 4px;
+  padding: 6px 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
+  border-radius: 0;
+}
+
+.data-workspace.data-console :is(.dsm-tab, .dbm-tab) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 13px;
+}
+
+.data-workspace.data-console :is(.dsm-tab, .dbm-tab):hover {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.data-workspace.data-console :is(.dsm-tab.active, .dbm-tab.active) {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-tab-fill, var(--brand-50));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-tab-edge, var(--border-default)) 55%, transparent);
+}
+
+/* 标题 / 小节头：收紧留白，贴近编辑器区的节奏 */
+.data-workspace.data-console :is(.dsm-section, .dsm-data-section) {
+  padding: 12px 14px;
+  border-color: var(--ws-separator, var(--border-subtle));
+  background: transparent;
+}
+
+.data-workspace.data-console :is(.dsm-section-title, .dsm-data-title) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-text, var(--text-primary));
+}
+
+/* 常量：状态栏与页签里的辅助文字 */
+.ds-console-muted {
+  color: var(--ws-text-muted, var(--text-secondary));
+}
+
+/* ---------- 5. 窄屏 ---------- */
+@media (max-width: 900px) {
+  .data-workspace.data-console :is(.dsm-toolbar, .dbm-toolbar, .workspace-tools) {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+  }
+}

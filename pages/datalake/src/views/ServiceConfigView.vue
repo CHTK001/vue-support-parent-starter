@@ -430,18 +430,30 @@ onMounted(() => { void load(); });
 
 <template>
   <div class="dl-config data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="workspace-tools">
-      <div class="dl-cfg-lead">
-        <ElButton :icon="ArrowLeft" aria-label="返回服务管理" @click="back" />
-        <span class="workspace-tools__subject">{{ isNew ? "新建服务" : `服务配置 · ${id}` }}<small>采集器按服务独立实例；编排与 Sink 在绑定的管线里维护</small></span>
+    <section class="dl-hero dl-cfg-hero dl-enter">
+      <div class="dl-hero__main">
+        <span class="dl-eyebrow">
+          <i class="dl-eyebrow__dot" :class="runtime?.running ? (runtime?.degraded ? 'is-warn' : 'is-live') : 'is-idle'" />
+          Service Config · 采集器实例 + 管线绑定
+        </span>
+        <h2 class="dl-hero__title">{{ isNew ? "新建" : "服务" }} <em>{{ isNew ? "服务" : "配置" }}</em></h2>
+        <p class="dl-hero__sub">采集器按服务独立实例；编排与 Sink 在绑定的管线里维护，保存并启动后立即生效。</p>
+        <div class="dl-hero__meta">
+          <span class="dl-pill dl-pill--muted dl-mono">{{ isNew ? "未命名服务" : id }}</span>
+          <span class="dl-pill" :class="runtime?.degraded ? 'dl-pill--warn' : (runtime?.running ? 'dl-pill--ok is-live' : 'dl-pill--muted')"><i />{{ runtime?.degraded ? "部分失败" : runtime?.running ? "运行中" : "已停止" }}</span>
+          <span class="dl-pill dl-pill--muted">管线 {{ pipelineId || "未选择" }}</span>
+        </div>
       </div>
-      <div class="workspace-tools__actions">
-        <ElButton v-if="!isNew" type="danger" plain :icon="Delete" aria-label="删除服务" @click="remove">删除</ElButton>
-        <ElButton :loading="toggling" :disabled="isNew" @click="toggleRuntime">{{ runtime?.running ? "停止" : "启动" }}</ElButton>
-        <ElButton :loading="saving" @click="save(false)">保存（停止态）</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save(true)">保存并启动</ElButton>
+      <div class="dl-hero__side">
+        <div class="dl-hero__actions">
+          <ElButton :icon="ArrowLeft" aria-label="返回服务管理" @click="back" />
+          <ElButton v-if="!isNew" type="danger" plain :icon="Delete" aria-label="删除服务" @click="remove">删除</ElButton>
+          <ElButton :loading="toggling" :disabled="isNew" @click="toggleRuntime">{{ runtime?.running ? "停止" : "启动" }}</ElButton>
+          <ElButton :loading="saving" @click="save(false)">保存（停止态）</ElButton>
+          <ElButton type="primary" :loading="saving" @click="save(true)">保存并启动</ElButton>
+        </div>
       </div>
-    </div>
+    </section>
 
     <div class="dl-cfg-body">
       <ElEmpty v-if="loadError" :description="loadError" :image-size="80">
@@ -653,12 +665,15 @@ onMounted(() => { void load(); });
   </div>
 </template>
 
+<style src="../styles/console.css"></style>
 <style scoped>
-.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
-.dl-cfg-lead { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.dl-cfg-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
-.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: var(--space-4); align-items: start; }
-.dl-cfg-card { min-width: 0; }
+.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; color: var(--text-primary); padding-right: 2px; }
+.dl-cfg-hero { flex: 0 0 auto; }
+.dl-cfg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 2px 4px 0; }
+.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: 16px; align-items: start; }
+.dl-cfg-card { min-width: 0; border-radius: var(--radius-xl); border-color: var(--border-subtle); background: var(--bg-container); box-shadow: var(--shadow-sm); overflow: hidden; }
+.dl-cfg-card :deep(.el-card__header) { padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); }
+.dl-cfg-card :deep(.el-card__body) { padding: 16px; }
 .dl-cfg-card--wide { grid-column: span 1; }
 .dl-cfg-card-head { display: flex; align-items: center; gap: var(--space-2); }
 .dl-cfg-card-title { font-weight: 600; }

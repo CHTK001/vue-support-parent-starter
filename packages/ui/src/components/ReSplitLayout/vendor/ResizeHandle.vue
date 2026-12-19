@@ -92,7 +92,8 @@ onUnmounted(() => {
   background: var(--brand-500, #007acc);
 }
 
-/* ghost：无中间小棍——常态透明，仅 5px 命中区；悬停 / 拖拽显居中 1px 发丝线 */
+/* ghost：无中间小棍——IDE 式 1px 分隔线（常态可见，取 --ws-separator / --border-subtle），
+   悬停 / 拖拽时整条线变成主题强调色，命中区仍为 5px，视觉不占宽度 */
 .resize-handle.variant-ghost {
   background: transparent;
   position: relative;
@@ -100,12 +101,12 @@ onUnmounted(() => {
 .resize-handle.variant-ghost::before {
   content: '';
   position: absolute;
-  background: var(--brand-500, #007acc);
-  opacity: 0;
-  transition: opacity 0.15s;
+  background: var(--ws-separator, var(--border-subtle));
+  opacity: 1;
+  transition: background 0.15s, box-shadow 0.15s;
   pointer-events: none;
 }
-/* 左右分栏：竖条内一条 1px 竖向发丝线 */
+/* 左右分栏：竖条内一条 1px 竖向分隔线 */
 .resize-handle.variant-ghost.horizontal::before {
   left: 50%;
   top: 0;
@@ -113,7 +114,7 @@ onUnmounted(() => {
   height: 100%;
   transform: translateX(-50%);
 }
-/* 上下分栏：横条内一条 1px 横向发丝线 */
+/* 上下分栏：横条内一条 1px 横向分隔线 */
 .resize-handle.variant-ghost.vertical::before {
   left: 0;
   top: 50%;
@@ -123,6 +124,7 @@ onUnmounted(() => {
 }
 .resize-handle.variant-ghost:hover::before,
 .resize-handle.variant-ghost.active::before {
-  opacity: 1;
+  background: var(--ws-accent, var(--brand-500));
+  box-shadow: 0 0 0 1px var(--ws-accent, var(--brand-500));
 }
 </style>

@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /**
- * 面板（内联自 reactive-layout，MIT）。
+ * 面板（内联自 reactive-layout，MIT；2026-12-19 按 IDE 工作台截图重绘）。
  *
  * <p>页签栏 + 内容区。内容由上层注入的 `layoutPanelContent` 组件渲染，
  * 再把 `activeTab` 透传出去（本项目用它桥接页面的 `#panel` 作用域插槽）。</p>
+ *
+ * <p>视觉对齐 Winc / VS Code 工作区：页签是 26px 圆角胶囊（激活浅蓝底 `--ws-tab-fill`），
+ * 左侧可配文件图标 / 状态圆点 / 关闭 ×，右侧可放 `+` 新建与面板动作；
+ * 内容区右侧可挂缩略图（minimap）列。样式全部取 `--ws-*` 令牌，明暗主题自动跟随。</p>
  *
  * <p>同时支持把页签拖到别的面板（合并 / 拆分），因此页签栏与内容区都要接
  * dragover / drop：内容区按落点位置决定上下左右拆分成新面板。</p>
@@ -13,7 +17,9 @@
  * → `B | A | C`。</p>
  */
 import { ref, computed, inject, unref, type Component, type ComputedRef } from 'vue';
-import type { PanelNode } from './useLayout';
+import type { PanelNode, PanelTab } from './useLayout';
+import ReIcon from '../../ReIcon';
+import ReFileIcon from '../../ReFileIcon/ReFileIcon.vue';
 
 const props = defineProps<{
   panel: PanelNode;
@@ -29,6 +35,10 @@ const movePanel = inject<
 >('movePanel', () => {});  // 独立使用 SplitLayout 时退化为无操作
 const panelContent = inject<Component>('layoutPanelContent', null as any);
 const tabIconComponent = inject<Component>('layoutTabIcon', null as any);
+const tabActionsComponent = inject<Component>('layoutTabActions', null as any);
+const minimapComponent = inject<Component>('layoutMinimap', null as any);
+const tabAdd = inject<((panelId: string) => void) | null>('layoutTabAdd', null);
+const minimapWidth = inject<ComputedRef<number>>('split-layout-minimap-width', null as any);
 const showTabs = inject<ComputedRef<boolean>>('split-layout-show-tabs');
 const tabsVisible = computed(() => unref(showTabs) ?? true);
 
@@ -40,13 +50,24 @@ function setActiveTab(tabId: string) {
   props.panel.activeTabId = tabId;
 }
 
+/** 是否按文件解析图标：带 fileIcon 标记，或标题形如文件名（含扩展名 / 路径） */
+function useFileIcon(tab: PanelTab): boolean {
+  if (tab.fileIcon) return true;
+  if (tab.icon || tabIconComponent) return false;
+  return /\.[a-z0-9]{1,8}$/i.test(tab.label) || !!tab.path;
+}
+
+function fileIconName(tab: PanelTab): string | undefined {
+  return typeof tab.fileIcon === 'string' ? tab.fileIcon : undefined;
+}
+
 // --- 内容区落点：决定是否拆分成新面板 ---
 type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center' | null;
 const dropZone = ref<DropZone>(null);
-const contentEl = ref<HTMLElement | null>(null);
+const stageEl = ref<HTMLElement | null>(null);
 
 function getDropZone(e: DragEvent): DropZone {
-  const el = contentEl.value;
+  const el = stageEl.value;
   if (!el) return 'center';
   const rect = el.getBoundingClientRect();
   const x = (e.clientX - rect.left) / rect.width;
@@ -126,7 +147,7 @@ function onPanelDragStart(e: DragEvent): void {
 }
 
 /** 面板拖拽结束：回收拖拽影像 */
-function onPanelDragEnd(e: DragEvent): void {
+function onPanelDragEnd() {
   panelDragId.value = null;
   if (panelDragGhost) {
     panelDragGhost.remove();
@@ -218,11 +239,11 @@ const dropIndicatorStyle = computed(() => {
   if (!dropZone.value) return null;
   const base = {
     position: 'absolute' as const,
-    background: 'var(--brand-500, #007acc)',
-    opacity: 0.16,
-    border: '1px dashed var(--brand-500, #007acc)',
+    background: 'color-mix(in srgb, var(--ws-accent, var(--brand-500)) 12%, transparent)',
+    border: '1px dashed var(--ws-accent, var(--brand-500))',
     pointerEvents: 'none' as const,
     zIndex: 100,
+    boxSizing: 'border-box' as const,
   };
   switch (dropZone.value) {
     case 'left':
@@ -247,7 +268,7 @@ const tabInsertLineStyle = computed(() => {
   const barRect = tabBarEl.value.getBoundingClientRect();
 
   if (tabEls.length === 0) {
-    xPos = 4;
+    xPos = 8;
   } else if (tabDropIndex.value >= tabEls.length) {
     const lastRect = tabEls[tabEls.length - 1].getBoundingClientRect();
     xPos = lastRect.right - barRect.left;
@@ -259,14 +280,17 @@ const tabInsertLineStyle = computed(() => {
   return {
     position: 'absolute' as const,
     left: xPos + 'px',
-    top: '0',
-    bottom: '0',
+    top: '6px',
+    bottom: '6px',
     width: '2px',
-    background: 'var(--brand-500, #007acc)',
+    borderRadius: '1px',
+    background: 'var(--ws-accent, var(--brand-500))',
     pointerEvents: 'none' as const,
     zIndex: 100,
   };
 });
+
+const showMinimap = computed(() => !!minimapComponent);
 </script>
 
 <template>
@@ -275,6 +299,8 @@ const tabInsertLineStyle = computed(() => {
       v-if="tabsVisible"
       ref="tabBarEl"
       class="panel-tab-bar"
+      role="tablist"
+      aria-label="面板页签"
       @dragover="onTabBarDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
@@ -283,9 +309,10 @@ const tabInsertLineStyle = computed(() => {
       <div
         class="panel-drag-handle"
         draggable="true"
+        title="拖拽此面板重排序"
+        aria-label="拖拽此面板重排序"
         @dragstart="onPanelDragStart"
         @dragend="onPanelDragEnd"
-        aria-label="拖拽此面板重排序"
       >
         <span class="panel-drag-handle__grip" aria-hidden="true">
           <span class="panel-drag-handle__bar" />
@@ -293,35 +320,87 @@ const tabInsertLineStyle = computed(() => {
           <span class="panel-drag-handle__bar" />
         </span>
       </div>
-      <div
-        v-for="(tab, i) in panel.tabs"
-        :key="tab.id"
-        class="panel-tab"
-        :data-tab-id="tab.id"
-        :class="{
-          active: tab.id === panel.activeTabId,
-          'before-active': panel.tabs[i + 1]?.id === panel.activeTabId,
-        }"
-        :draggable="panel.tabs.length > 1"
-        @click="setActiveTab(tab.id)"
-        @dragstart="(e: DragEvent) => onTabDragStart(e, tab.id)"
-      >
-        <component v-if="tabIconComponent" :is="tabIconComponent" :tab="tab" />
-        {{ tab.label }}
-        <span v-if="tab.closable" class="tab-close" @click.stop="closeTab(tab.id)">&times;</span>
+      <div class="panel-tabs-scroll">
+        <div
+          v-for="(tab, i) in panel.tabs"
+          :key="tab.id"
+          class="panel-tab"
+          :data-tab-id="tab.id"
+          :data-testid="tab.testId"
+          :class="{
+            active: tab.id === panel.activeTabId,
+            'before-active': panel.tabs[i + 1]?.id === panel.activeTabId,
+            'has-subtitle': !!tab.subtitle,
+          }"
+          role="tab"
+          :aria-selected="tab.id === panel.activeTabId"
+          :title="tab.label"
+          draggable="true"
+          @click="setActiveTab(tab.id)"
+          @dragstart="(e: DragEvent) => onTabDragStart(e, tab.id)"
+        >
+          <component v-if="tabIconComponent" :is="tabIconComponent" :tab="tab" />
+          <ReIcon v-else-if="tab.icon" :name="tab.icon" :size="14" class="panel-tab__icon" />
+          <ReFileIcon
+            v-else-if="useFileIcon(tab)"
+            :name="tab.label"
+            :icon="fileIconName(tab)"
+            :size="15"
+            class="panel-tab__file-icon"
+          />
+          <span class="panel-tab__text">
+            <span class="panel-tab__label">{{ tab.label }}</span>
+            <span v-if="tab.subtitle" class="panel-tab__subtitle">{{ tab.subtitle }}</span>
+          </span>
+          <span v-if="tab.dirty" class="panel-tab__dirty" aria-label="未保存" />
+          <button
+            v-if="tab.closable"
+            type="button"
+            class="tab-close"
+            title="关闭"
+            aria-label="关闭页签"
+            @click.stop="closeTab(tab.id)"
+          >
+            <ReIcon name="Close" :size="11" />
+          </button>
+        </div>
+        <button
+          v-if="tabAdd"
+          type="button"
+          class="panel-tab-add"
+          title="新建页签"
+          aria-label="新建页签"
+          @click="tabAdd(panel.id)"
+        >
+          <ReIcon name="Plus" :size="13" />
+        </button>
+        <div class="tab-bar-spacer" />
       </div>
-      <div class="tab-bar-spacer"></div>
+      <div v-if="tabActionsComponent" class="panel-tab-actions">
+        <component :is="tabActionsComponent" :panel="panel" :active-tab="activeTab" />
+      </div>
       <div v-if="tabInsertLineStyle" :style="tabInsertLineStyle" />
     </div>
-    <div
-      ref="contentEl"
-      class="panel-content"
-      @dragover="onContentDragOver"
-      @dragleave="onDragLeave"
-      @drop="onDrop"
-    >
-      <div v-if="dropIndicatorStyle" :style="dropIndicatorStyle" />
-      <component v-if="activeTab && panelContent" :is="panelContent" :active-tab="activeTab" :panel="panel" />
+
+    <div class="panel-content" :class="{ 'has-minimap': showMinimap }">
+      <div
+        ref="stageEl"
+        class="panel-stage"
+        @dragover="onContentDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
+      >
+        <div v-if="dropIndicatorStyle" :style="dropIndicatorStyle" />
+        <component v-if="activeTab && panelContent" :is="panelContent" :active-tab="activeTab" :panel="panel" />
+      </div>
+      <aside
+        v-if="showMinimap"
+        class="panel-minimap"
+        :style="minimapWidth ? { width: `${minimapWidth}px` } : undefined"
+        aria-label="缩略图"
+      >
+        <component :is="minimapComponent" :panel="panel" :active-tab="activeTab" />
+      </aside>
     </div>
   </div>
 </template>
@@ -333,86 +412,191 @@ const tabInsertLineStyle = computed(() => {
   height: 100%;
   width: 100%;
   overflow: hidden;
+  background: var(--ws-card, var(--bg-container));
 }
+
+/* ---------- 页签条（IDE 风：扁平、圆角胶囊页签、1px 底分隔线） ---------- */
 .panel-tab-bar {
   display: flex;
-  align-items: stretch;
-  height: 34px;
-  background: var(--bg-fill, #f6f7f9);
-  border-bottom: 1px solid var(--border-subtle, #e5e7eb);
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 8px 0 4px;
+  box-sizing: border-box;
+  background: var(--ws-card, var(--bg-container));
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
   flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
   position: relative;
 }
-.panel-tab {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-secondary, #666);
-  padding: 0 14px;
+
+.panel-tabs-scroll {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.panel-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.panel-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  height: 26px;
+  max-width: 220px;
+  padding: 0 8px 0 10px;
+  box-sizing: border-box;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 400;
+  color: var(--ws-text-muted, var(--text-secondary));
   background: transparent;
-  border-bottom: 2px solid transparent;
+  border: 0;
+  border-radius: 8px;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  flex-shrink: 0;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 .panel-tab:hover {
-  color: var(--text-primary, #222);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 .panel-tab.active {
-  color: var(--brand-600, var(--text-primary, #222));
-  background: var(--bg-container, #fff);
-  border-bottom-color: var(--brand-500, #3b82f6);
-  font-weight: 600;
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-tab-fill, var(--brand-50));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-tab-edge, var(--border-default)) 55%, transparent);
+  font-weight: 400;
 }
+.panel-tab.has-subtitle {
+  height: 32px;
+  padding-block: 2px;
+}
+
+.panel-tab__icon {
+  flex: none;
+  color: var(--ws-file-package, var(--brand-500));
+}
+.panel-tab.active .panel-tab__icon {
+  color: var(--ws-accent, var(--brand-500));
+}
+.panel-tab__file-icon {
+  flex: none;
+}
+.panel-tab__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.15;
+}
+.panel-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-tab__subtitle {
+  overflow: hidden;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-tab__dirty {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ws-git-modified, var(--brand-500));
+}
+
 .tab-close {
-  margin-left: 4px;
-  font-size: 16px;
-  line-height: 1;
-  color: var(--text-tertiary, #999);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: -3px;
+  padding: 0;
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0.75;
 }
 .tab-close:hover {
-  color: var(--text-primary, #222);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-current-file, rgba(0, 0, 0, 0.07));
+  opacity: 1;
 }
+
+.panel-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.panel-tab-add:hover {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.panel-tab-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  margin-left: 6px;
+}
+
 .tab-bar-spacer {
-  flex: 1;
+  flex: 0 0 4px;
 }
-.panel-tab[draggable='true'] {
-  cursor: grab;
-}
-.panel-tab[draggable='true']:active {
-  cursor: grabbing;
-}
+
 /* 面板拖拽手柄：整块区域重排序（拖动到另一块区域左侧/上方即插前，右/下即插后） */
 .panel-drag-handle {
-  order: -1;
   flex-shrink: 0;
-  width: 22px;
+  width: 16px;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 3px;
-  color: var(--text-tertiary, #999);
+  color: var(--ws-text-dim, var(--text-tertiary));
   cursor: grab;
   user-select: none;
+  opacity: 0.45;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+.panel-drag-handle:hover {
+  opacity: 1;
+  color: var(--ws-text, var(--text-primary));
 }
 .panel-drag-handle:active {
   cursor: grabbing;
-  color: var(--brand-500, #007acc);
-}
-.panel-drag-handle:hover {
-  color: var(--text-primary, #222);
-  background: var(--bg-tertiary, rgba(0, 0, 0, 0.06));
+  color: var(--ws-accent, var(--brand-500));
 }
 .panel-drag-handle__grip {
   display: flex;
   flex-direction: column;
-  gap: 2.5px;
+  gap: 2px;
   align-items: center;
 }
 .panel-drag-handle__bar {
@@ -422,25 +606,51 @@ const tabInsertLineStyle = computed(() => {
   border-radius: 50%;
   background: currentColor;
 }
+
+.panel-tab[draggable='true'] {
+  cursor: pointer;
+}
+
+.panel-tab:active {
+  cursor: grabbing;
+}
+
 /* 面板拖拽时跟随鼠标的浮牌 */
 .panel-drag-ghost {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
-  border-radius: 5px;
-  background: var(--brand-500, #007acc);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 500;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  background: var(--ws-tab-fill, var(--brand-50));
+  color: var(--ws-text, var(--text-primary));
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
+
+/* ---------- 内容区 ---------- */
 .panel-content {
+  display: flex;
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
+  background: var(--ws-card, var(--bg-container));
+}
+.panel-stage {
   position: relative;
-  background: var(--bg-container, #fff);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.panel-minimap {
+  flex: none;
+  width: 72px;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ws-card, var(--bg-container));
+  border-left: 1px solid var(--ws-separator, var(--border-subtle));
 }
 </style>

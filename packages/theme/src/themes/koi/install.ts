@@ -57,6 +57,9 @@ import "./styles/index.scss";
 // 数据工作区共享规格（.data-workspace）：全局引入，避免 27 个业务 SFC 各自 <style src> 同一文件时
 // @vitejs/plugin-vue 按 src 缓存键互相覆盖、构建期 styles[index] 越界（reading 'scoped'）
 import "../../styles/data-workspace.css";
+// datapool 控制台 IDE 工作台皮肤（2026-12-19）：只作用于 data-workspace data-console 页面，
+// 在 data-workspace.css 之后引入以覆盖旧的卡片化工具栏 / 侧栏规格
+import "../../styles/data-console-ide.css";
 import { setupCommonDirectives } from "@repo/core";
 import { setupSvgSprite as setupKoiSvgSprite } from "@repo/assets";
 import { AppUiContextKey } from "@repo/theme";

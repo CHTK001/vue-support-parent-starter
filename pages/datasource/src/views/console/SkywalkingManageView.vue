@@ -1,6 +1,6 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
     <!-- 顶栏 -->
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
@@ -34,18 +34,28 @@
           @click="reloadOverview"
         />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ConsolePopoutButton />
       </div>
     </div>
 
     <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
 
-    <div v-else class="dsm-body">
-      <!-- 左侧菜单 -->
-      <aside class="dsm-sidebar dsw-nav">
-        <div class="dsw-nav-header">
-          <span class="dsw-nav-title">SKYWALKING 控制台</span>
-        </div>
-        <div class="dsw-nav-list">
+    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏 -->
+    <ReLayout
+      v-else
+      class="dsm-body"
+      :title="source?.name || 'SkyWalking 控制台'"
+      icon="DataLine"
+      storage-key="datasource.skywalking.explorer.width.v1"
+      :sidebar-width="200"
+      :min-width="168"
+      :max-width="320"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      @update:model-value="onWorkspaceTabChange"
+    >
+      <template #sidebar>
+        <nav class="dsw-nav-list" aria-label="SkyWalking 控制台分区">
           <button
             v-for="t in tabs"
             :key="t.name"
@@ -58,10 +68,9 @@
             <ReIcon :name="t.icon" :size="14" class="dsw-nav-icon" />
             <span>{{ t.label }}</span>
           </button>
-        </div>
-      </aside>
+        </nav>
+      </template>
 
-      <!-- 内容区 -->
       <section class="dsw-main">
         <!-- 总览 -->
         <div v-if="activeTab === 'overview'" class="dsw-view">
@@ -304,7 +313,19 @@
           </ReTable>
         </div>
       </section>
-    </div>
+
+      <template #status-left>
+        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
+        <span v-if="source" class="re-layout__status-item">{{ source.host }}:{{ source.port || 12800 }}</span>
+      </template>
+      <template #status-right>
+        <span v-if="overview?.version" class="re-layout__status-item">v{{ overview.version }}</span>
+        <span v-if="overview?.serviceCount != null" class="re-layout__status-item">{{ overview.serviceCount }} 服务</span>
+        <span v-if="overview?.alarmCount != null" class="re-layout__status-item">{{ overview.alarmCount }} 告警</span>
+        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
+        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
+      </template>
+    </ReLayout>
 
     <!-- 服务详情（实例 / 端点）弹窗 -->
     <ReDialog
@@ -409,13 +430,15 @@
  * @author CH
  * @since 4.0.0.51
  */
-// 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
-import "@repo/ui/surface";
 import { message } from "@repo/core";
 import { computed, onMounted, ref } from "vue";
 import ReTag from "@repo/ui/re-tag";
 
 import ReButton from "@repo/ui/re-button";
+import ReLayout from "@repo/ui/re-layout";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
+import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
@@ -457,6 +480,8 @@ import {
 } from "../../api/skywalking/api";
 
 const { datasourceId, source, gap, bind, ready, fail } = useMiddlewareSource();
+/** 弹出新页面（/skywalking/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 // ==================== 页签 ====================
 
@@ -471,8 +496,19 @@ const tabs = [
 
 const activeTab = ref<(typeof tabs)[number]["name"]>("overview");
 
+/** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
+const workspaceTabs = computed<ReLayoutTab[]>(() =>
+  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+);
+const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
+
 function goTab(name: (typeof tabs)[number]["name"]): void {
   activeTab.value = name;
+}
+
+/** ReLayout 页签条切换（id 即分区名） */
+function onWorkspaceTabChange(id: string | number): void {
+  goTab(String(id) as (typeof tabs)[number]["name"]);
 }
 
 // ==================== 数据源 ====================

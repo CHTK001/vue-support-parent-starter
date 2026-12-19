@@ -19,6 +19,18 @@ export interface PanelTab {
   panelType?: string;
   label: string;
   closable?: boolean;
+  /** 页签图标（ReIcon name；如 Coin / Document / Setting） */
+  icon?: string;
+  /** 按文件解析 Fluent 文件图标（true=按 label/path 自动解析，或直接给图标名如 'xml' / 'code'） */
+  fileIcon?: boolean | string;
+  /** 未保存改动圆点 */
+  dirty?: boolean;
+  /** 次行副标题 */
+  subtitle?: string;
+  /** 文件路径（同名页签时用于区分） */
+  path?: string;
+  /** 验收锚点 */
+  testId?: string;
 }
 
 export interface PanelNode {
@@ -308,6 +320,27 @@ export function useLayout(options: UseLayoutOptions) {
     layout.value = { ...root };
   }
 
+  /**
+   * 在指定面板末尾追加页签（不要求面板里已有同名页签；面板为空时也能直接挂上）。
+   *
+   * <p>{@code addTab} 以「已有页签 id」定位面板，空面板或新拆出的面板没法用；
+   * 分屏工作台里点面板页签条的「+」按钮时拿到的就是 panelId，因此单独补这一条。</p>
+   *
+   * @param panelId 目标面板 id
+   * @param tab 新页签
+   * @param activate 是否立即激活（默认 true）
+   */
+  function addTabToPanel(panelId: string, tab: PanelTab, activate = true) {
+    const root = layout.value;
+    const panel = findPanelById(root, panelId);
+    if (!panel) return;
+    if (!panel.tabs.some((t) => t.id === tab.id)) {
+      panel.tabs.push(tab);
+    }
+    if (activate) panel.activeTabId = tab.id;
+    layout.value = { ...root };
+  }
+
   function removeTab(tabId: string) {
     const root = layout.value;
     const panel = findTabOwner(root, tabId);
@@ -338,6 +371,7 @@ export function useLayout(options: UseLayoutOptions) {
     layout,
     moveTab,
     addTab,
+    addTabToPanel,
     removeTab,
     splitPanel,
     movePanel,
