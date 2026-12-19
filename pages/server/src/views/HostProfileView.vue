@@ -68,6 +68,7 @@ const ProfileFirewall = defineAsyncComponent(() => import("../components/profile
 const ProfileMounts = defineAsyncComponent(() => import("../components/profile/ProfileMounts.vue"));
 const ProfileSystemConfig = defineAsyncComponent(() => import("../components/profile/ProfileSystemConfig.vue"));
 const ProfileDeletedFiles = defineAsyncComponent(() => import("../components/profile/ProfileDeletedFiles.vue"));
+const ProfileStartup = defineAsyncComponent(() => import("../components/profile/ProfileStartup.vue"));
 import type { Host, Group } from "./AssetsView.vue";
 import ReDialog from "@repo/ui/re-dialog";
 
@@ -139,7 +140,8 @@ type SectionKey =
   | "memory-modules"
   | "disk-io"
   | "batteries"
-  | "deleted";
+  | "deleted"
+  | "startup";
 
 /** 分区定义（各分区走对应采集端点） */
 const sections: Array<{ name: SectionKey; label: string }> = [
@@ -157,6 +159,7 @@ const sections: Array<{ name: SectionKey; label: string }> = [
   { name: "memory-modules", label: "内存条" },
   { name: "disk-io", label: "磁盘 IO" },
   { name: "batteries", label: "电池" },
+  { name: "startup", label: "启动项" },
   { name: "deleted", label: "已删除文件" },
 ];
 
@@ -324,6 +327,7 @@ const KEYWORD_HINTS: Record<string, string> = {
   mounts: "设备 / 挂载点 / 文件系统",
   sysconfig: "配置键 / 说明",
   deleted: "路径 / 进程名 / PID",
+  startup: "名称 / 发布者 / 位置 / 命令",
 };
 const keywordPlaceholder = computed(() => KEYWORD_HINTS[active.value] ?? "关键字过滤");
 
@@ -1638,6 +1642,18 @@ onBeforeUnmount(() => {
             @commit="onCommit"
             @refresh="loadSection"
             @apply="onApplyConfig"
+          />
+
+          <!-- 启动项：五列表格 + 开关 + 右键菜单（按参考图复刻；无刷新按钮，数据由时间轮推送覆盖） -->
+          <ProfileStartup
+            v-else-if="active === 'startup'"
+            :rows="clientRows"
+            :host-id="selectedHost.id"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @refresh="loadSection"
+            @open-location="openFileManager"
           />
 
           <!-- 已删除文件：被进程占用但已 unlink 的文件，可截断释放空间 -->

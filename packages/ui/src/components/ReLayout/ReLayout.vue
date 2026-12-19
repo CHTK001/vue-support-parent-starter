@@ -674,7 +674,7 @@ function closeTab(tab: ReLayoutTab): void {
   align-items: center;
   flex: none;
   gap: 6px;
-  height: 34px;
+  height: 40px;
   padding: 0 8px;
 }
 

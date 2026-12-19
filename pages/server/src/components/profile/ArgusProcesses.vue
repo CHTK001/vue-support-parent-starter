@@ -198,29 +198,33 @@ async function load(silent = false): Promise<void> {
       loading.value = false;
     }
 
-    const res = await fetchHostProfileSection(hid, "processes", 1, 200);
-    const rich: ProcessInfo[] = sectionRows(res) as ProcessInfo[];
-    const list: ProcessInfo[] = rich.length ? rich : quickList;
-    const resTotal = (res as { total?: number } | null)?.total;
-    const at = Date.now();
-    const next = new Map<number, RowRate>();
-    for (const r of list) {
-      const prev = prevSample.get(r.pid);
-      const readBytes = toNum(r.ioReadBytes);
-      const writeBytes = toNum(r.ioWriteBytes);
-      let readKb = 0;
-      let writeKb = 0;
-      if (prev && at - prev.at >= 200) {
-        const dt = (at - prev.at) / 1000;
-        readKb = Math.max(0, (readBytes - prev.read) / 1024 / dt);
-        writeKb = Math.max(0, (writeBytes - prev.write) / 1024 / dt);
+    try {
+      const res = await fetchHostProfileSection(hid, "processes", 1, 200);
+      const rich: ProcessInfo[] = sectionRows(res) as ProcessInfo[];
+      const list: ProcessInfo[] = rich.length ? rich : quickList;
+      const resTotal = (res as { total?: number } | null)?.total;
+      const at = Date.now();
+      const next = new Map<number, RowRate>();
+      for (const r of list) {
+        const prev = prevSample.get(r.pid);
+        const readBytes = toNum(r.ioReadBytes);
+        const writeBytes = toNum(r.ioWriteBytes);
+        let readKb = 0;
+        let writeKb = 0;
+        if (prev && at - prev.at >= 200) {
+          const dt = (at - prev.at) / 1000;
+          readKb = Math.max(0, (readBytes - prev.read) / 1024 / dt);
+          writeKb = Math.max(0, (writeBytes - prev.write) / 1024 / dt);
+        }
+        next.set(r.pid, { readKb, writeKb, netKb: toNum(r.networkRxKb) + toNum(r.networkTxKb) });
       }
-      next.set(r.pid, { readKb, writeKb, netKb: toNum(r.networkRxKb) + toNum(r.networkTxKb) });
+      prevSample = new Map(list.map(r => [r.pid, { read: toNum(r.ioReadBytes), write: toNum(r.ioWriteBytes), at }]));
+      rates.value = next;
+      rows.value = list;
+      total.value = toNum(resTotal) || list.length;
+    } catch {
+      // 富字段分区失败或超时：保留快接口的进程行，不把整表打成错误
     }
-    prevSample = new Map(list.map(r => [r.pid, { read: toNum(r.ioReadBytes), write: toNum(r.ioWriteBytes), at }]));
-    rates.value = next;
-    rows.value = list;
-    total.value = toNum(resTotal) || list.length;
   } catch (e) {
     error.value = e instanceof Error && e.message ? e.message : "网络异常或服务暂不可用";
   } finally {

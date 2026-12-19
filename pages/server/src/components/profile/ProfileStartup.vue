@@ -1,114 +1,219 @@
 <script setup lang="ts">
 /**
- * 启动项分区 —— 登录 / 开机时自动运行的程序（对标任务管理器的「启动」页）。
+ * 启动项分区 —— 按参考图（Windows 启动项管理器）像素级复刻。
  *
- * <p>数据全部来自目标机的真实来源：Windows 合并「注册表 Run 键 / 启动文件夹 / 带登录或开机
- * 触发器的计划任务」，Linux 取已启用的 systemd 服务与 {@code /etc/init.d} 脚本。组件自己按
- * {@code hostId} 拉数，不依赖父级预取——画像页新增分区时父级还没接线。</p>
+ * <p>结构：</p>
+ * <ul>
+ *   <li>表头五列：名称 / 发布者 / 状态 / 位置 / 命令（状态、位置带下拉箭头）；</li>
+ *   <li>行高 27，名称前 14px 图标位，名称后「文件不存在」徽标；</li>
+ *   <li>状态列为 25×14 开关（开 #005A9E / 关 #8E92A0）+「已启用 / 已禁用」；</li>
+ *   <li>底栏左侧「已启用 N / 共 M 项」，右侧管理员提示；</li>
+ *   <li>行右键：禁用 / 启用 · 打开文件位置 · 复制 ▸ · 删除 · 置顶 · 添加备注。</li>
+ * </ul>
  *
- * <p><b>状态三态而不是两态</b>：{@code enabled} 为 {@code null} 表示<b>该来源没有「启用 / 禁用」
- * 这个概念</b>（注册表 Run 项在 StartupApproved 里没有记录、init.d 脚本由 chkconfig 维护），
- * 显示「—」而不是「已禁用」；只有 {@code true} / {@code false} 才是目标机给出的真实状态。</p>
+ * <p>不保留前端刷新按钮与轮询：数据由画像页的 SSE 分区推送（后台时间轮 host-section）实时覆盖，
+ * 组件只消费父级传入的 rows；启用 / 禁用写成功后 emit('refresh') 让父级回读一次真实状态。</p>
  *
- * @author CH
- * @since 4.0.0.60
+ * <p>启用位口径：{@code enabled === false} 才是已禁用；{@code true} 是已启用；{@code null}
+ * 表示目标机在 StartupApproved 里没有登记（Windows 此时按默认随登录启动），界面按已启用显示。</p>
+ *
+ * <p>后端没有的能力（删除、置顶、备注）在菜单里置灰并写明原因，不伪造。</p>
  */
-import { computed, onMounted, ref, watch } from 'vue';
-import { message } from "@repo/core";
-import ProfilePopout from './ProfilePopout.vue';
-import { fetchStartupItems, setStartupItemEnabled, type StartupItem } from '../../api/hostProfile';
-import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
-import { copyText, useRowContextMenu } from "./useRowContextMenu";
+import { computed, ref } from 'vue';
+import { message } from '@repo/core';
+import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
+import { setStartupItemEnabled, type StartupItem } from '../../api/hostProfile';
+import { copyText, useRowContextMenu } from './useRowContextMenu';
+
+type Row = Record<string, any>;
 
 interface Props {
-  /** 主机 id（组件自己取数） */
-  hostId: number | string;
+  /** 启动项行（父级从分区接口 / host-section 推送得到） */
+  rows: Row[];
+  /** 主机 id（启用 / 禁用写接口用） */
+  hostId?: number;
+  /** 关键字（仅用于空表文案） */
+  keyword?: string;
+  loading?: boolean;
+  error?: string;
+}
+const props = withDefaults(defineProps<Props>(), {
+  hostId: undefined, keyword: '', loading: false, error: '',
+});
+
+const emit = defineEmits<{
+  (e: 'refresh'): void;
+  (e: 'open-location', path: string): void;
+}>();
+
+/* ==================== 取值口径 ==================== */
+
+/** 行稳定键：同名项可能同时出现在注册表与计划任务里，带上来源与位置 */
+function rowKey(row: Row): string {
+  return `${row.name ?? ''}|${row.source ?? ''}|${row.location ?? ''}`;
 }
 
-const props = defineProps<Props>();
-
-/** 状态筛选：全部 / 已启用 / 已禁用 */
-const FILTER_OPTIONS: { label: string; value: string }[] = [
-  { label: '全部', value: 'all' },
-  { label: '已启用', value: 'on' },
-  { label: '已禁用', value: 'off' },
-];
-
-/** 聚合条单元格 */
-interface StripCell {
-  label: string;
-  value: string;
-  icon: string;
-  sub?: string;
+/** 是否已启用：false 才是禁用；true / null（无 StartupApproved 记录，Windows 默认随登录启动）都按已启用 */
+function isEnabled(row: Row): boolean {
+  return row.enabled !== false;
 }
 
-/** 启动项原始行（后端顺序即来源顺序） */
-const rows = ref<StartupItem[]>([]);
-/** 搜索关键字（本地过滤，不打后端） */
-const keyword = ref('');
-/** 状态筛选 */
-const filter = ref('all');
-/** 请求在途 */
-const loading = ref(false);
-/** 首载是否已完成（含失败）：用来区分「还没拉过」与「确实为空」 */
-const bootstrapped = ref(false);
-/** 失败原因（保留旧行时挂在列表上方，不清空数据） */
-const error = ref('');
-/** 正在切换的启动项键（行内按钮 loading / 互斥） */
+/** 状态悬浮说明 */
+function statusTip(row: Row): string {
+  if (row.enabled === false) return '已禁用：不会随登录 / 开机启动';
+  if (row.enabled === null || row.enabled === undefined) {
+    return '系统未登记启用位，按默认（随登录启动）显示为已启用';
+  }
+  return '已启用：随登录 / 开机启动';
+}
+
+const nameText = (row: Row): string => String(row.name ?? '').trim() || '—';
+const publisherText = (row: Row): string => String(row.publisher ?? '').trim() || '—';
+const commandText = (row: Row): string => String(row.command ?? '').trim() || '—';
+const isFileMissing = (row: Row): boolean => row.fileMissing === true;
+
+/** 「位置」列文案：把来源 / 作用域翻成参考图的中文口径 */
+function locationLabel(row: Row): string {
+  const source = String(row.source ?? '').trim();
+  const scope = String(row.scope ?? '').trim().toLowerCase();
+  const raw = String(row.location ?? '').toUpperCase();
+  if (source.includes('注册表')) {
+    const allUsers = source.includes('系统') || raw.startsWith('HKLM');
+    if (!allUsers) return '注册表（当前用户）';
+    const is32 = source.includes('32') || raw.includes('WOW6432NODE');
+    return is32 ? '注册表（所有用户，32 位）' : '注册表（所有用户）';
+  }
+  if (source.includes('启动文件夹')) {
+    return scope === 'system' ? '启动文件夹（所有用户）' : '启动文件夹（当前用户）';
+  }
+  if (source.includes('计划任务')) {
+    return scope === 'system' ? '计划任务（SYSTEM）' : '计划任务（当前用户）';
+  }
+  return source || '—';
+}
+
+/** 取命令里的首个可执行文件路径（兼容带引号路径） */
+function executablePath(row: Row): string {
+  const cmd = String(row.command ?? '').trim();
+  if (!cmd) return '';
+  const m = cmd.match(/^"([^"]+)"/) ?? cmd.match(/^([^\s"]+)/);
+  return m ? m[1] : '';
+}
+
+/** 可执行文件所在目录；相对命令 / 空命令返回空串（不猜测） */
+function locationDir(row: Row): string {
+  const p = executablePath(row);
+  if (!p) return '';
+  if (!/^[A-Za-z]:[\\/]/.test(p) && !p.startsWith('/')) return '';
+  const idx = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+  return idx > 0 ? p.slice(0, idx) : '';
+}
+
+/** 底栏计数：已启用 = enabled 不为 false 的行 */
+const enabledCount = computed(() => props.rows.filter(r => isEnabled(r)).length);
+const total = computed(() => props.rows.length);
+
+/* ==================== 启用 / 禁用 ==================== */
+
 const busyKey = ref('');
-/** 放大弹窗 */
-const popout = ref(false);
 
-/* ==================== 行右键菜单 ==================== */
+async function toggle(row: Row): Promise<void> {
+  const hostId = Number(props.hostId);
+  if (!Number.isFinite(hostId) || hostId <= 0 || busyKey.value) return;
+  const key = rowKey(row);
+  const next = !isEnabled(row);
+  busyKey.value = key;
+  try {
+    // 后端返回 HostActionVO（{ success, message }），旧接口声明成 string；两种形态都兼容
+    const res: any = await setStartupItemEnabled(hostId, row as StartupItem, next);
+    const text = typeof res === 'string' ? res.trim() : String(res?.message ?? '').trim();
+    message.success(text || `${nameText(row)} 已${next ? '启用' : '禁用'}`);
+    // 写后由父级回读一次真实状态；后续实时变化由后台时间轮的 host-section 推送覆盖
+    emit('refresh');
+  } catch (e) {
+    message.error(String((e as Error)?.message || '').trim() || '操作失败，目标机状态未改变');
+  } finally {
+    busyKey.value = '';
+  }
+}
 
-const { menu: stMenu, open: openStMenu, close: closeStMenu } = useRowContextMenu<StartupItem>();
+/* ==================== 行右键菜单（对齐参考图） ==================== */
 
-/** 菜单项：启用/禁用文案随当前状态翻转，缺字段的复制项直接灰掉 */
-const stMenuItems = computed<ReContextMenuItem[]>(() => {
-  const row = stMenu.row;
-  const enable = row ? toggleToEnabled(row) : false;
+const { menu, open: openMenu, close: closeMenu } = useRowContextMenu<Row>();
+
+const menuItems = computed<ReContextMenuItem[]>(() => {
+  const row = menu.row;
+  if (!row) return [];
+  const on = isEnabled(row);
+  const busy = !!busyKey.value && busyKey.value === rowKey(row);
+  const dir = locationDir(row);
   return [
     {
-      label: enable ? "启用" : "禁用",
-      icon: enable ? "VideoPlay" : "VideoPause",
-      disabled: !row || (!!busyKey.value && busyKey.value !== rowKey(row as StartupItem)),
-      hint: enable ? "随登录 / 开机自动启动" : "不再自动启动",
-      title: row ? toggleTip(row) : undefined,
-      command: "toggle",
+      label: on ? '禁用' : '启用',
+      command: 'toggle',
+      disabled: busy,
+      title: on ? '不再随登录 / 开机自动启动' : '恢复随登录 / 开机自动启动',
     },
-    { separator: true },
     {
-      label: "复制",
-      icon: "CopyDocument",
-      disabled: !row,
+      label: '打开文件位置',
+      icon: 'FolderOpened',
+      command: 'open-location',
+      disabled: !dir,
+      title: dir ? `在文件管理中打开 ${dir}` : '无法从命令解析出所在目录',
+    },
+    {
+      label: '复制',
+      icon: 'CopyDocument',
       children: [
-        { label: "名称", command: "copy-name", disabled: !row?.name },
-        { label: "命令 / 路径", command: "copy-command", disabled: !row?.command },
-        { label: "来源", command: "copy-source", disabled: !row?.source },
+        { label: '名称', command: 'copy-name', disabled: nameText(row) === '—' },
+        { label: '命令', command: 'copy-command', disabled: commandText(row) === '—' },
+        { label: '位置', command: 'copy-location' },
       ],
     },
     { separator: true },
-    { label: "刷新", icon: "Refresh", command: "refresh" },
+    {
+      label: '删除',
+      icon: 'Delete',
+      danger: true,
+      command: 'delete',
+      disabled: true,
+      title: '当前通道未提供删除启动项的能力',
+    },
+    { separator: true },
+    {
+      label: '置顶',
+      icon: 'Top',
+      command: 'pin',
+      disabled: true,
+      title: '当前通道未提供置顶启动项的能力',
+    },
+    {
+      label: '添加备注',
+      icon: 'EditPen',
+      command: 'note',
+      disabled: true,
+      title: '当前通道未提供启动项备注的能力',
+    },
   ];
 });
 
-/** 菜单命令分发 */
-function onStMenuSelect(command: string): void {
-  const target = stMenu.row;
-  closeStMenu();
-  if (!target) return;
-  if (command === "toggle") {
-    toggle(target);
+function onMenuSelect(command: string): void {
+  const row = menu.row;
+  closeMenu();
+  if (!row) return;
+  if (command === 'toggle') {
+    void toggle(row);
     return;
   }
-  if (command === "refresh") {
-    void load();
+  if (command === 'open-location') {
+    const dir = locationDir(row);
+    if (dir) emit('open-location', dir);
     return;
   }
   const map: Record<string, { text: string; label: string }> = {
-    "copy-name": { text: String(target.name ?? ""), label: "名称" },
-    "copy-command": { text: String(target.command ?? ""), label: "命令 / 路径" },
-    "copy-source": { text: String(target.source ?? ""), label: "来源" },
+    'copy-name': { text: nameText(row), label: '名称' },
+    'copy-command': { text: commandText(row), label: '命令' },
+    'copy-location': { text: locationLabel(row), label: '位置' },
   };
   const hit = map[command];
   if (!hit) return;
@@ -118,521 +223,299 @@ function onStMenuSelect(command: string): void {
     else message.warning(`${hit.label}为空或复制失败`);
   })();
 }
-
-const hostIdNum = computed(() => {
-  const value = Number(props.hostId);
-  return Number.isFinite(value) && value > 0 ? value : 0;
-});
-
-/** 行的稳定键：同名项可能同时出现在注册表与计划任务里，必须带上来源与位置 */
-function rowKey(row: StartupItem): string {
-  return `${row.source || ''}|${row.location || ''}|${row.name || ''}`;
-}
-
-/** 按状态 + 关键字过滤后的行 */
-const filtered = computed<StartupItem[]>(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  return rows.value.filter(row => {
-    if (filter.value === 'on' && row.enabled !== true) return false;
-    if (filter.value === 'off' && row.enabled !== false) return false;
-    if (!kw) return true;
-    return [row.name, row.command, row.source, row.location]
-      .some(value => String(value ?? '').toLowerCase().includes(kw));
-  });
-});
-
-/** 聚合条数字（全部来自真实行，失败时不显示 0） */
-const strip = computed<StripCell[]>(() => {
-  const total = rows.value.length;
-  const on = rows.value.filter(row => row.enabled === true).length;
-  const off = rows.value.filter(row => row.enabled === false).length;
-  const unknown = total - on - off;
-  return [
-    { label: '启动项', value: bootstrapped.value && !error.value ? `${total} 项` : '—', icon: 'Collection',
-      sub: total ? '注册表 / 启动文件夹 / 计划任务 / 服务' : '' },
-    { label: '已启用', value: bootstrapped.value && !error.value ? `${on} 项` : '—', icon: 'VideoPlay' },
-    { label: '已禁用', value: bootstrapped.value && !error.value ? `${off} 项` : '—', icon: 'VideoPause' },
-    { label: '状态未知', value: bootstrapped.value && !error.value ? `${unknown} 项` : '—', icon: 'QuestionFilled',
-      sub: unknown ? '该来源没有启用状态记录' : '' },
-  ];
-});
-
-/** 状态展示文案 */
-function statusText(row: StartupItem): string {
-  if (row.enabled === true) return '已启用';
-  if (row.enabled === false) return '已禁用';
-  return '—';
-}
-
-/** 状态语义色 */
-function statusTone(row: StartupItem): 'ok' | 'mute' | 'warn' {
-  if (row.enabled === true) return 'ok';
-  if (row.enabled === false) return 'warn';
-  return 'mute';
-}
-
-/** 状态文案的悬浮说明（null 时说明「为什么是 —」） */
-function statusTip(row: StartupItem): string {
-  if (row.enabled === true) return '随登录 / 开机自动启动';
-  if (row.enabled === false) return '已被停用，不会随登录 / 开机启动';
-  return '目标机没有该启动项的启用状态记录（该来源本身不记录启用位）';
-}
-
-/** 作用域展示文案 */
-function scopeText(row: StartupItem): string {
-  const scope = String(row.scope ?? '').toLowerCase();
-  if (scope === 'user') return '当前用户';
-  if (scope === 'system') return '系统';
-  return '—';
-}
-
-/** 空串 / null 统一显示占位，不编造内容 */
-function display(value: unknown): string {
-  const text = value == null ? '' : String(value).trim();
-  return text || '—';
-}
-
-/** 行内按钮：是否处于「禁用」方向（true 已启用或状态未知 → 提供禁用；false → 提供启用） */
-function toggleToEnabled(row: StartupItem): boolean {
-  return row.enabled === false;
-}
-
-/** 行内按钮的提示语 */
-function toggleTip(row: StartupItem): string {
-  if (row.enabled === false) return '启用（恢复随登录 / 开机自动启动）';
-  if (row.enabled === null) return '禁用（该来源没有启用状态记录，将写入停用记录）';
-  return '禁用（不再随登录 / 开机自动启动）';
-}
-
-/** 拉取启动项：失败保留旧数据，错误挂在列表上方 */
-async function load(): Promise<void> {
-  if (!hostIdNum.value) {
-    error.value = '缺少主机标识，无法读取启动项';
-    bootstrapped.value = true;
-    return;
-  }
-  loading.value = true;
-  try {
-    const data = await fetchStartupItems(hostIdNum.value);
-    rows.value = Array.isArray(data) ? data : [];
-    error.value = '';
-  } catch (e) {
-    // 失败原因可能是网络层（没有 message），给可读回退而不是 undefined
-    error.value = String((e as Error)?.message || '').trim() || '网络异常或服务暂不可用';
-  } finally {
-    loading.value = false;
-    bootstrapped.value = true;
-  }
-}
-
-/** 启用 / 禁用：成功后重新拉取，以后端回读的真实状态为准 */
-async function toggle(row: StartupItem): Promise<void> {
-  const key = rowKey(row);
-  if (!hostIdNum.value || busyKey.value) return;
-  const next = toggleToEnabled(row);
-  busyKey.value = key;
-  try {
-    const text = await setStartupItemEnabled(hostIdNum.value, row, next);
-    message.success(String(text || '').trim() || `${row.name} 已${next ? '启用' : '禁用'}`);
-    await load();
-  } catch (e) {
-    message.error(String((e as Error)?.message || '').trim() || '操作失败，目标机状态未改变');
-  } finally {
-    busyKey.value = '';
-  }
-}
-
-onMounted(load);
-watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
 </script>
 
 <template>
   <div class="st">
-    <!-- 聚合条：先看数字（取不到真实值时显示 —，不显示 0） -->
-    <div class="pf-strip">
-      <div v-for="item in strip" :key="item.label" class="pf-stat">
-        <span class="pf-stat-l"><ReIcon :name="item.icon" :size="13" />{{ item.label }}</span>
-        <span class="pf-stat-v">{{ item.value }}</span>
-        <span v-if="item.sub" class="pf-stat-s">{{ item.sub }}</span>
-      </div>
-    </div>
+    <!-- 失败横幅：只报告原因；刷新由实时推送驱动，页面没有刷新按钮 -->
+    <div v-if="error" class="st-error" role="alert">{{ error }}</div>
 
-    <!-- 工具条：搜索 + 状态筛选 + 刷新 + 放大 -->
-    <div class="st-bar">
-      <span class="st-count">
-        <ReIcon name="Collection" :size="14" />
-        共 {{ filtered.length }} 项<template v-if="keyword.trim()">（已按关键字过滤）</template>
-      </span>
-      <div class="st-tools">
-        <ReInput
-          v-model="keyword"
-          class="st-search"
-          placeholder="名称 / 命令 / 来源 / 位置"
-          clearable
-          aria-label="搜索启动项"
-        />
-        <ReSegmented v-model="filter" :options="FILTER_OPTIONS" aria-label="启动项状态筛选" />
-        <ReButton
-          icon="Refresh"
-          layout="square"
-          :disabled="loading"
-          :title="loading ? '刷新中…' : '刷新'"
-          tip="刷新"
-          aria-label="刷新启动项"
-          @click="load()"
-        />
-        <ProfilePopout
-          v-model="popout"
-          title="启动项"
-          width="1180px"
-          tip="放大查看启动项"
-          :disabled="!filtered.length"
-        >
-          <div class="st-pop">
-            <div class="st-grid st-grid--pop">
-              <div class="st-head" role="row">
-                <span role="columnheader">名称</span>
-                <span role="columnheader">发布者</span>
-                <span role="columnheader">状态</span>
-                <span role="columnheader">来源</span>
-                <span role="columnheader">命令</span>
-                <span role="columnheader">操作</span>
-              </div>
-              <div v-for="row in filtered" :key="`pop-${rowKey(row)}`" class="st-row" role="row">
-                <span class="st-name" :title="display(row.name)">{{ display(row.name) }}</span>
-                <span class="st-publisher" title="发布者：通道未提供">—</span>
-                <span :class="['st-state', `is-${statusTone(row)}`]" :title="statusTip(row)">{{ statusText(row) }}</span>
-                <span class="st-src">{{ display(row.source) }}</span>
-                <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
-                <span class="st-ops">
-                  <ReButton
-                    layout="square"
-                    :type="toggleToEnabled(row) ? 'success' : 'danger'"
-                    :icon="toggleToEnabled(row) ? 'VideoPlay' : 'VideoPause'"
-                    :tip="toggleTip(row)"
-                    :aria-label="`${toggleToEnabled(row) ? '启用' : '禁用'} ${row.name}`"
-                    :loading="busyKey === rowKey(row)"
-                    :disabled="!!busyKey && busyKey !== rowKey(row)"
-                    @click="toggle(row)"
-                  />
-                </span>
-              </div>
-            </div>
-            <p class="st-pop__note">
-              <ReIcon name="InfoFilled" :size="14" />
-              数据来自目标机真实来源；注册表与启动文件夹项的启用状态取 StartupApproved 记录，没有记录时显示「—」。
-            </p>
+    <!-- 五列表格 -->
+    <div class="st-table" role="table" aria-label="启动项列表">
+      <div class="st-head" role="row">
+        <span role="columnheader">名称</span>
+        <span role="columnheader">发布者</span>
+        <span role="columnheader">状态<i class="caret" aria-hidden="true" /></span>
+        <span role="columnheader" class="h-loc">位置<i class="caret caret--end" aria-hidden="true" /></span>
+        <span role="columnheader">命令</span>
+      </div>
+      <div class="st-body" role="rowgroup">
+        <template v-if="rows.length">
+          <div
+            v-for="row in rows"
+            :key="rowKey(row)"
+            class="st-row"
+            :class="{ 'is-busy': !!busyKey && busyKey === rowKey(row) }"
+            role="row"
+            @contextmenu.prevent.stop="openMenu($event, row)"
+          >
+            <span class="c-name" :title="nameText(row)">
+              <ReIcon name="Monitor" :size="14" class="c-ico" />
+              <span class="c-name__text">{{ nameText(row) }}</span>
+              <span v-if="isFileMissing(row)" class="c-missing" title="命令指向的程序文件在目标机上不存在">文件不存在</span>
+            </span>
+            <span class="c-pub" :title="publisherText(row)">{{ publisherText(row) }}</span>
+            <span class="c-state" :title="statusTip(row)">
+              <button
+                type="button"
+                role="switch"
+                class="sw"
+                :class="{ 'is-on': isEnabled(row) }"
+                :aria-checked="isEnabled(row)"
+                :aria-label="`${isEnabled(row) ? '禁用' : '启用'} ${nameText(row)}`"
+                :disabled="!!busyKey"
+                @click.stop="toggle(row)"
+              ><i class="sw-knob" /></button>
+              <span class="c-state__text" :class="{ 'is-off': !isEnabled(row) }">{{ isEnabled(row) ? '已启用' : '已禁用' }}</span>
+            </span>
+            <span class="c-loc" :title="locationLabel(row)">{{ locationLabel(row) }}</span>
+            <span class="c-cmd" :title="commandText(row)">{{ commandText(row) }}</span>
           </div>
-        </ProfilePopout>
+        </template>
+        <div v-else-if="loading" class="st-empty" aria-busy="true">正在读取启动项…</div>
+        <div v-else class="st-empty">{{ keyword ? '没有匹配的启动项' : '该主机未上报启动项' }}</div>
       </div>
     </div>
 
-    <!-- 首载骨架 -->
-    <div v-if="loading && !rows.length" class="st-skeleton" role="status" aria-busy="true">
-      <div v-for="n in 6" :key="n" class="st-skeleton__row">
-        <i /><i /><i /><i />
-      </div>
-      <p class="st-skeleton__hint">正在读取目标机启动项…</p>
-    </div>
+    <!-- 底栏：左计数、右管理员提示（无刷新 / 定时控件：节奏由后台时间轮推送决定） -->
+    <footer class="st-foot">
+      <span class="st-foot__count">已启用 {{ enabledCount }} / 共 {{ total }} 项</span>
+      <span class="st-foot__hint">禁用后可重新启用。更改“所有用户”的启动项需要管理员权限。</span>
+    </footer>
 
-    <!-- 首载失败：真实原因 + 重试 -->
-    <div v-else-if="error && !rows.length" class="pf-error">
-      <b class="pf-error-title"><ReIcon name="Warning" :size="16" />读取启动项失败</b>
-      <span class="pf-error-text">{{ error }}</span>
-      <div class="st-error-actions">
-        <ReButton icon="Refresh" :loading="loading" @click="load()">重试</ReButton>
-      </div>
-    </div>
-
-    <template v-else>
-      <!-- 刷新失败但手上还有旧数据：错误挂在上方，数据继续显示 -->
-      <div v-if="error" class="pf-error">
-        <b class="pf-error-title"><ReIcon name="Warning" :size="16" />刷新失败</b>
-        <span class="pf-error-text">{{ error }}（下方为上次成功读取的数据）</span>
-      </div>
-
-      <div v-if="!filtered.length" class="pf-empty">
-        <ReIcon :name="keyword.trim() || filter !== 'all' ? 'Search' : 'Collection'" :size="28" />
-        <span>
-          {{ rows.length
-            ? (keyword.trim() || filter !== 'all' ? '当前筛选条件未命中任何启动项' : '该主机没有可见的启动项')
-            : '该主机未上报启动项' }}
-        </span>
-        <small>{{ rows.length ? '调整筛选或清空关键字后重试' : '可刷新重试，或检查该主机的采集通道' }}</small>
-      </div>
-
-      <div v-else class="st-grid" role="table" aria-label="启动项列表">
-        <div class="st-head" role="row">
-          <span role="columnheader">名称</span>
-          <span role="columnheader">发布者</span>
-          <span role="columnheader">状态</span>
-          <span role="columnheader">来源</span>
-          <span role="columnheader">命令</span>
-          <span role="columnheader">操作</span>
-        </div>
-        <div v-for="row in filtered" :key="rowKey(row)" class="st-row" role="row" @contextmenu.prevent="openStMenu($event, row)">
-          <span class="st-name" :title="display(row.name)">{{ display(row.name) }}</span>
-          <span class="st-publisher" title="发布者：通道未提供">—</span>
-          <span :class="['st-state', `is-${statusTone(row)}`]" :title="statusTip(row)">{{ statusText(row) }}</span>
-          <span class="st-src">{{ display(row.source) }}</span>
-          <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
-          <span class="st-ops">
-            <ReButton
-              layout="square"
-              :type="toggleToEnabled(row) ? 'success' : 'danger'"
-              :icon="toggleToEnabled(row) ? 'VideoPlay' : 'VideoPause'"
-              :tip="toggleTip(row)"
-              :aria-label="`${toggleToEnabled(row) ? '启用' : '禁用'} ${row.name}`"
-              :loading="busyKey === rowKey(row)"
-              :disabled="!!busyKey && busyKey !== rowKey(row)"
-              @click="toggle(row)"
-            />
-          </span>
-        </div>
-      </div>
-    </template>
-
-    <!-- 行右键菜单：启用 / 禁用 + 复制来源信息 -->
     <ReContextMenu
-      :items="stMenuItems"
-      :visible="stMenu.visible"
-      :x="stMenu.x"
-      :y="stMenu.y"
-      title="启动项"
-      @select="onStMenuSelect"
-      @close="closeStMenu"
+      v-model:visible="menu.visible"
+      :items="menuItems"
+      :x="menu.x"
+      :y="menu.y"
+      @select="onMenuSelect"
+      @close="closeMenu"
     />
   </div>
 </template>
 
 <style scoped lang="scss">
-@use "./_profile-kit.scss";
-
+/* 尺寸 / 颜色按参考图取样：表头 36、行高 27、开关 25×14、12~13px 正文、底栏 27。 */
 .st {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
+  color: var(--text-primary, #1b1c22);
+  font-size: 13px;
+  line-height: 1.4;
+  background: var(--bg-container, #f9f9f9);
 }
-.st-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: nowrap;
-  flex-shrink: 0;
-  margin-bottom: var(--space-2);
-}
-.st-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--font-size-small);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.st-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: nowrap;
-  margin-left: auto;
-}
-.st-search {
-  width: 220px;
-  flex-shrink: 0;
+.st-error {
+  margin: 8px 12px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--status-danger, #c42b1c);
+  border-radius: 6px;
+  color: var(--status-danger, #c42b1c);
+  font-size: 12px;
 }
 
-/* 列表：表头 + 行共用同一套列宽，窄屏横向滚动而不是挤成一团 */
-.st-grid {
+/* 五列表格：名称 / 发布者 / 状态 / 位置 / 命令；窄屏横向滚动不挤压 */
+.st-table {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--bg-container);
 }
 .st-head,
 .st-row {
   display: grid;
-  grid-template-columns: minmax(160px, 360px) minmax(100px, 280px) 96px minmax(100px, 280px) minmax(240px, 1fr) 64px;
+  grid-template-columns: minmax(170px, 1fr) minmax(150px, 1fr) 100px 180px minmax(220px, 4fr);
   align-items: center;
   column-gap: 0;
-  min-width: 720px;
+  min-width: 760px;
   padding: 0 10px;
 }
 .st-head {
   position: sticky;
   top: 0;
   z-index: 1;
-  min-height: 34px;
-  border-bottom: 1px solid var(--border-default);
-  background: var(--bg-elevated);
+  flex: 0 0 auto;
+  height: 36px;
+  border-bottom: 1px solid var(--border-default, #e6e6e6);
+  background: var(--bg-container, #f9f9f9);
+  color: var(--text-secondary, #5b5f6d);
   font-size: 12px;
-  color: var(--text-tertiary);
-}
-.st-head > span:last-child,
-.st-ops {
-  justify-self: end;
-}
-.st-row {
-  height: 30px;
-  border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--font-size-small);
-  color: var(--text-secondary);
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-.st-publisher {
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  user-select: none;
 }
-.st-row:last-child {
-  border-bottom: 0;
-}
-.st-row:hover {
-  background: var(--bg-hover);
-}
-.st-name {
-  font-weight: 500;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-.st-cmd {
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-caption);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.st-src,
-.st-scope {
-  overflow-wrap: anywhere;
-}
-.st-state {
+.st-head > span {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-  font-size: var(--font-size-caption);
-  color: var(--text-secondary);
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.st-state.is-ok {
-  color: var(--sev-p3-text);
-  background: var(--sev-p3-bg);
-  border-color: var(--sev-p3-border);
+.st-head > span:hover {
+  background: var(--bg-hover, #efefef);
 }
-.st-state.is-warn {
-  color: var(--sev-p2-text);
-  background: var(--sev-p2-bg);
-  border-color: var(--sev-p2-border);
-}
-.st-state.is-mute {
-  color: var(--text-tertiary);
-}
-
-/* 首载骨架：与真实行同一套几何，只用独立类名区分 */
-.st-skeleton {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--bg-container);
-}
-.st-skeleton__row {
-  display: grid;
-  grid-template-columns: 1.1fr 2fr 130px 84px;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.st-skeleton__row i {
-  display: block;
-  height: 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-  animation: st-pulse 1.4s var(--ease-out) infinite;
-}
-.st-skeleton__row i:nth-child(2) {
-  animation-delay: 0.12s;
-}
-.st-skeleton__row i:nth-child(3) {
-  animation-delay: 0.24s;
-}
-.st-skeleton__row i:nth-child(4) {
-  animation-delay: 0.36s;
-}
-.st-skeleton__hint {
-  margin: var(--space-3) 0 0;
-  font-size: var(--font-size-caption);
-  color: var(--text-tertiary);
-}
-@keyframes st-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.st-error-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-/* 放大弹窗 */
-.st-pop {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-height: 70vh;
-}
-.st-grid--pop {
-  max-height: none;
-}
-.st-pop__note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--bg-fill);
-  font-size: var(--font-size-caption);
-  line-height: 1.8;
-  color: var(--text-tertiary);
-}
-.st-pop__note > :first-child {
+/* 表头的下拉箭头：细 V 形（状态紧随文字，位置贴列右缘） */
+.caret {
   flex: none;
-  margin-top: 3px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1px solid var(--text-tertiary, #8e92a0);
+  border-bottom: 1px solid var(--text-tertiary, #8e92a0);
+  transform: rotate(45deg);
+}
+.caret--end {
+  margin-left: auto;
+  margin-right: 20px;
 }
 
-@media (max-width: 900px) {
-  .st-bar {
-    flex-wrap: wrap;
-  }
-  .st-tools {
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-  .st-search {
-    width: 100%;
-  }
+.st-row {
+  height: 27px;
+  white-space: nowrap;
+  cursor: default;
 }
+.st-row:hover {
+  background: var(--bg-hover, #f2f2f3);
+}
+.st-row.is-busy {
+  opacity: 0.6;
+}
+.st-row > span {
+  min-width: 0;
+}
+
+/* 名称列：14px 图标位 + 名称 + 「文件不存在」徽标 */
+.c-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary, #1b1c22);
+  overflow: hidden;
+}
+.c-ico {
+  flex: none;
+  color: var(--text-secondary, #5b5f6d);
+}
+.c-name__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c-missing {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border: 1px solid #dbb370;
+  border-radius: 5px;
+  background: transparent;
+  color: #c27a00;
+  font-size: 11px;
+  line-height: 1;
+}
+.c-pub,
+.c-loc,
+.c-cmd {
+  color: var(--text-tertiary, #8e92a0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态列：25×14 开关 + 文案（已启用深色 / 已禁用灰色） */
+.c-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sw {
+  position: relative;
+  flex: none;
+  width: 25px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: var(--text-tertiary, #8e92a0);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.sw.is-on {
+  background: #005a9e;
+}
+.sw:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.sw-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f3f3f3;
+  transition: transform 0.15s ease;
+}
+.sw.is-on .sw-knob {
+  transform: translateX(10px);
+}
+.c-state__text {
+  min-width: 0;
+  color: var(--text-primary, #1b1c22);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c-state__text.is-off {
+  color: var(--text-tertiary, #8e92a0);
+}
+
+.st-empty {
+  padding: 24px 12px;
+  color: var(--text-tertiary, #8e92a0);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 底栏：左计数、右管理员提示；无刷新 / 定时控件 */
+.st-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 27px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border-default, #e6e6e6);
+  background: var(--bg-container, #f9f9f9);
+  color: var(--text-secondary, #5b5f6d);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.st-foot__count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-foot__hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .st-skeleton__row i {
-    animation: none;
-  }
-  .st-row {
+  .sw,
+  .sw-knob {
     transition: none;
   }
 }

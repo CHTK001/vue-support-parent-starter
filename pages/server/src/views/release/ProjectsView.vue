@@ -2754,7 +2754,7 @@ watch(dialogVisible, (v) => {
     aiGenerating.value = false;
     aiStage.value = '';
     // 取消新建（列表仍为空）时复位空态动画，避免文档停在文件夹里
-    if (!list.value.length) emptyStateRef.value?.reset();
+    if (!list.value.length) (emptyStateRef.value as { reset?: () => void } | null)?.reset?.();
   }
 });
 

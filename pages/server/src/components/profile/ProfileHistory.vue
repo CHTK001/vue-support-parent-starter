@@ -423,15 +423,15 @@ const procMenuItems = computed<ReContextMenuItem[]>(() => {
     { label: "复制名称与 PID", command: "copy", disabled: !row },
   ];
 });
-async function onProcMenuSelect(item: ReContextMenuItem): Promise<void> {
+async function onProcMenuSelect(command: string): Promise<void> {
   const row = procMenu.value.row;
   procMenu.value = { ...procMenu.value, visible: false };
   if (!row) return;
-  if (item.command === "goto") {
+  if (command === "goto") {
     void router.push({ name: "HostDetail", params: { id: String(props.hostId ?? "") } });
     return;
   }
-  if (item.command === "copy") {
+  if (command === "copy") {
     const textToCopy = row.pid ? `${row.name} (PID ${row.pid})` : row.name;
     try {
       await navigator.clipboard.writeText(textToCopy);
@@ -603,7 +603,7 @@ function earliestText(): string {
           <b class="ah-lane__now">
             <template v-if="points.length">
               <template v-if="d.unit === 'pct'">{{ points[points.length - 1][d.key === 'mem' ? 'memPercent' : 'cpuPercent'] ?? '—' }}%</template>
-              <template v-else>{{ fmtRate(d.key === 'disk' ? points[points.length - 1].diskReadKbs : points[points.length - 1].netRxKb) }}</template>
+              <template v-else>{{ fmtRate((d.key === 'disk' ? points[points.length - 1].diskReadKbs : points[points.length - 1].netRxKb) ?? undefined) }}</template>
             </template>
             <template v-else>—</template>
           </b>

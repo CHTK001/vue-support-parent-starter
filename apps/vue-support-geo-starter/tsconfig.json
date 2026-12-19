@@ -4,6 +4,8 @@
     "jsx": "preserve",
     "types": ["vite/client"],
     "paths": {
+      "@repo/assets": ["packages/assets/src/index.ts"],
+      "@repo/assets/*": ["packages/assets/src/*"],
       "@/*": ["apps/vue-support-geo-starter/src/*"]
     }
   },

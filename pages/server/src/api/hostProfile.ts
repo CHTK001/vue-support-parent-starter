@@ -192,6 +192,10 @@ export interface StartupItem {
   scope: string;
   /** 注册表键路径 / 启动文件夹路径 / 计划任务路径；无对应概念时为空串 */
   location: string;
+  /** 发布者（目标程序文件版本信息里的公司名）；读不到时为空串 */
+  publisher?: string;
+  /** 目标程序文件是否已不存在（只对能解析出的绝对路径判定） */
+  fileMissing?: boolean;
 }
 
 /**

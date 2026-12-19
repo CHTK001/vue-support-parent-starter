@@ -696,6 +696,7 @@ type TabKind =
   | "ports"
   | "processes"
   | "services"
+  | "startup"
   | "disks"
   | "mounts"
   | "network"
@@ -732,6 +733,7 @@ const TAB_KINDS: Record<TabKind, TabKindMeta> = {
   ports: { label: "监听端口", icon: "Connection", section: "ports" },
   processes: { label: "进程", icon: "Cpu", section: "processes" },
   services: { label: "服务", icon: "SetUp", section: "services" },
+  startup: { label: "启动项", icon: "SwitchButton", section: "startup" },
   disks: { label: "磁盘", icon: "Coin", section: "disks" },
   mounts: { label: "挂载盘", icon: "Files", section: "mounts" },
   network: { label: "网络", icon: "Share", section: "network" },
@@ -1152,6 +1154,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "监听端口", icon: "Connection", command: "tab-ports" },
       { label: "进程", icon: "Cpu", command: "tab-processes" },
       { label: "服务", icon: "SetUp", command: "tab-services" },
+      { label: "启动项", icon: "SwitchButton", command: "tab-startup" },
       { label: "磁盘", icon: "Coin", command: "tab-disks" },
       { label: "挂载盘", icon: "Files", command: "tab-mounts" },
       { label: "网络", icon: "Share", command: "tab-network" },
@@ -1331,7 +1334,7 @@ function ctxCommand(cmd: string): void {
     case "open-all-profile": {
       // 一次把画像分区全开出来：巡检某台机器时的批量动作
       ([
-        "ports", "processes", "services", "disks", "mounts", "network", "env", "firewall",
+        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall",
         "sysconfig", "deleted",
       ] as TabKind[])
         .forEach(k => openTab(h, k));
@@ -1737,6 +1740,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
   "tab-ports": "ports",
   "tab-processes": "processes",
   "tab-services": "services",
+  "tab-startup": "startup",
   "tab-disks": "disks",
   "tab-mounts": "mounts",
   "tab-network": "network",
@@ -1753,7 +1757,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
  * 主机禁用后反而更需要看它最后一段曲线。</p>
  */
 const HOST_REACH_TABS = new Set<TabKind>([
-  "remote", "desktop", "files", "workbench", "ports", "processes", "services",
+  "remote", "desktop", "files", "workbench", "ports", "processes", "services", "startup",
   "disks", "mounts", "network", "env", "firewall", "sysconfig", "deleted",
   "sys-log", "user-log", "software", "software-instance",
 ]);

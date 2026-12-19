@@ -1039,7 +1039,7 @@ async function submitBatchUpgrade() {
 watch(dialogVisible, (visible, prev) => {
   // 取消新建（对话框关闭但列表仍为空）时把文档从文件夹里复位，不显示假的「已创建」
   if (prev && !visible && !list.value.length) {
-    emptyStateRef.value?.reset();
+    (emptyStateRef.value as { reset?: () => void } | null)?.reset?.();
   }
 });
 
