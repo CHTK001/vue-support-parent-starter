@@ -7,9 +7,17 @@
  * 数据全部来自 `/v2/travel/**`；回滚只做预览，不在页面执行；捕获启停走真实写端点。
  */
 import { computed, onMounted, ref } from "vue";
-import { ElDrawer, ElMessageBox } from "element-plus";
+import { ElMessageBox } from "element-plus";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReEcharts from "@repo/ui/re-echarts";
+import ReInput from "@repo/ui/re-input";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReSelect from "@repo/ui/re-select";
+import ReStatsCard from "@repo/ui/re-stats-card";
+import ReTextarea from "@repo/ui/re-textarea";
+import type { ReStatsCardItem } from "@repo/ui/re-stats-card";
 import { travelApi } from "../api/travelApi";
 import type {
   TravelCapture,
@@ -90,6 +98,9 @@ const RANGES = [
   { days: 30, label: "近 30 天" },
   { days: 90, label: "近 90 天" },
 ] as const;
+
+const RANGE_OPTIONS = RANGES.map((item) => ({ label: item.label, value: item.days }));
+const PAGE_SIZE_OPTIONS = [10, 20, 50].map((value) => ({ label: `${value} 条 / 页`, value }));
 
 const FILTERS = [
   { key: "", label: "全部" },
@@ -185,6 +196,104 @@ const activeFilters = computed(() => {
 
 /** 当前筛选摘要（KPI 副标题 / 台账提示用） */
 const rangeLabel = computed(() => RANGES.find((item) => item.days === rangeDays.value)?.label ?? `近 ${rangeDays.value} 天`);
+
+/** ReSegmented 的筛选项：数字统计与筛选状态保持同一份 counters。 */
+const filterOptions = computed(() => FILTERS.map((item) => {
+  const count = item.key === ""
+    ? counters.value.total
+    : item.key === "UPDATE"
+      ? counters.value.update
+      : item.key === "DELETE"
+        ? counters.value.delete
+        : item.key === "INSERT"
+          ? counters.value.insert
+          : counters.value.event;
+  return { label: `${item.label} ${count}`, value: item.key };
+}));
+
+/** 首屏指标卡：所有数值来自已返回的真实摘要，未返回时显示占位符。 */
+const statCards = computed<ReStatsCardItem[]>(() => {
+  const hasSummary = summaryReady.value && overview.value;
+  const series = days.value.map((item) => item.total);
+  return [
+    {
+      key: "total",
+      title: "累计变更",
+      value: hasSummary ? overview.value?.total ?? 0 : "—",
+      unit: hasSummary ? "条" : "",
+      desc: `${rangeLabel.value} ${counters.value.total} 条`,
+      series,
+      valueColor: "var(--brand-600)",
+    },
+    {
+      key: "updates",
+      title: "修改操作",
+      value: hasSummary ? counters.value.update : "—",
+      unit: hasSummary ? "条" : "",
+      desc: `占区间 ${hasSummary && counters.value.total ? ((counters.value.update / counters.value.total) * 100).toFixed(1) : "—"}%`,
+      series: days.value.map((item) => item.update),
+    },
+    {
+      key: "max-seq",
+      title: "最大位点",
+      value: hasSummary ? overview.value?.maxSeq ?? 0 : "—",
+      desc: `${overview.value?.supportsSharding ? "支持分片" : "单表存储"} · ${overview.value?.shardTables?.length ?? 0} 片`,
+    },
+    {
+      key: "cleanable",
+      title: "待清理",
+      value: hasSummary ? cleanable.value : "—",
+      unit: hasSummary ? "条" : "",
+      desc: "保留策略外 · 只读预览",
+      level: cleanable.value > 0 ? "warn" : "ok",
+      valueColor: cleanable.value > 0 ? "var(--status-warning)" : undefined,
+    },
+  ];
+});
+
+/** 每日变更折线：x 轴保留完整日期，标签只显示月日。 */
+const trendOption = computed<Record<string, unknown>>(() => ({
+  animationDuration: 420,
+  tooltip: { trigger: "axis", valueFormatter: (value: unknown) => `${value} 条` },
+  grid: { left: 42, right: 18, top: 14, bottom: 28 },
+  xAxis: {
+    type: "category",
+    boundaryGap: false,
+    data: days.value.map((item) => item.date),
+    axisLabel: { formatter: (value: string) => value.slice(5), hideOverlap: true },
+    axisTick: { show: false },
+  },
+  yAxis: { type: "value", minInterval: 1 },
+  series: [{
+    name: "变更量",
+    type: "line",
+    smooth: true,
+    showSymbol: false,
+    data: days.value.map((item) => item.total),
+    areaStyle: {},
+  }],
+}));
+
+/** 当前筛选范围内的操作分布饼图。 */
+const distributionOption = computed<Record<string, unknown>>(() => ({
+  tooltip: { trigger: "item", valueFormatter: (value: unknown) => `${value} 条` },
+  legend: { bottom: 0, left: "center", itemWidth: 9, itemHeight: 9 },
+  series: [{
+    name: "操作分布",
+    type: "pie",
+    radius: ["36%", "68%"],
+    center: ["50%", "46%"],
+    avoidLabelOverlap: true,
+    label: { show: false },
+    emphasis: { label: { show: true } },
+    data: [
+      { name: "修改", value: counters.value.update },
+      { name: "删除", value: counters.value.delete },
+      { name: "新增", value: counters.value.insert },
+      { name: "事件", value: counters.value.event },
+    ].filter((item) => item.value > 0),
+  }],
+}));
 
 /**
  * 毫秒转日期键。
@@ -1062,201 +1171,34 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 指标带：操作构成环 + 四块关键读数 -->
-      <section class="dl-tv-overview">
-        <div class="dl-card dl-tv-donut-card">
-          <div class="dl-card__head">
-            <h3 class="dl-card__title">操作构成 <small>{{ selectedDay || "区间合计" }}</small></h3>
-            <span class="dl-card__spacer" />
-            <span class="dl-pill" :class="deleteRatio > 20 ? 'dl-pill--warn' : 'dl-pill--ok'">删除占比 {{ deleteRatio.toFixed(1) }}%</span>
-          </div>
-          <div class="dl-tv-donut-body">
-            <div class="dl-tv-donut">
-              <svg viewBox="0 0 84 84" width="112" height="112" role="img" :aria-label="`操作构成：修改 ${counters.update}，删除 ${counters.delete}，新增 ${counters.insert}，事件 ${counters.event}`">
-                <circle cx="42" cy="42" :r="DONUT_RADIUS" class="dl-tv-donut__track" />
-                <circle
-                  v-for="seg in donutSegments"
-                  :key="seg.key"
-                  cx="42"
-                  cy="42"
-                  :r="DONUT_RADIUS"
-                  class="dl-tv-donut__seg"
-                  :style="{ stroke: seg.color, strokeDasharray: seg.dash, strokeDashoffset: String(seg.offset) }"
-                />
-              </svg>
-              <div class="dl-tv-donut__center">
-                <b class="dl-num">{{ counters.total }}</b>
-                <span>条变更</span>
-              </div>
-            </div>
-            <ul class="dl-tv-legend">
-              <li>
-                <i class="dl-tv-legend__dot is-update" />
-                <span>修改</span>
-                <b class="dl-num">{{ counters.update }}</b>
-                <small>{{ counters.total ? ((counters.update / counters.total) * 100).toFixed(0) : 0 }}%</small>
-              </li>
-              <li>
-                <i class="dl-tv-legend__dot is-delete" />
-                <span>删除</span>
-                <b class="dl-num">{{ counters.delete }}</b>
-                <small>{{ counters.total ? ((counters.delete / counters.total) * 100).toFixed(0) : 0 }}%</small>
-              </li>
-              <li>
-                <i class="dl-tv-legend__dot is-insert" />
-                <span>新增</span>
-                <b class="dl-num">{{ counters.insert }}</b>
-                <small>{{ counters.total ? ((counters.insert / counters.total) * 100).toFixed(0) : 0 }}%</small>
-              </li>
-              <li>
-                <i class="dl-tv-legend__dot is-event" />
-                <span>事件</span>
-                <b class="dl-num">{{ counters.event }}</b>
-                <small>{{ counters.total ? ((counters.event / counters.total) * 100).toFixed(0) : 0 }}%</small>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="dl-tv-tiles">
-          <div class="dl-tile dl-tile--info dl-enter">
-            <div class="dl-tile__top">
-              <span class="dl-tile__label">区间变更</span>
-              <span class="dl-tile__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5" /><path d="M4 15l5-5 4 3 7-8" /></svg>
-              </span>
-            </div>
-            <div class="dl-tile__value">{{ stats?.totals.total ?? 0 }}<small>条</small></div>
-            <div class="dl-tile__sub">
-              <span>{{ rangeLabel }}</span>
-              <span>·</span>
-              <span>今日 <b>{{ activeDay?.total ?? 0 }}</b></span>
-              <span v-if="stats?.truncated" class="dl-pill dl-pill--warn">已截断</span>
-            </div>
-          </div>
-          <div class="dl-tile dl-tile--warn dl-enter">
-            <div class="dl-tile__top">
-              <span class="dl-tile__label">删除变更</span>
-              <span class="dl-tile__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /></svg>
-              </span>
-            </div>
-            <div class="dl-tile__value">{{ counters.delete }}<small>条 · {{ deleteRatio.toFixed(1) }}%</small></div>
-            <div class="dl-tile__sub">
-              <span>事件 <b>{{ counters.event }}</b></span>
-              <span>·</span>
-              <span>新增 <b class="is-ok">{{ counters.insert }}</b></span>
-            </div>
-          </div>
-          <div class="dl-tile dl-enter">
-            <div class="dl-tile__top">
-              <span class="dl-tile__label">分片盘点</span>
-              <span class="dl-tile__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5" /><rect x="3" y="14" width="18" height="6" rx="1.5" /></svg>
-              </span>
-            </div>
-            <div class="dl-tile__value">{{ nonEmptyShards.length }}<small>个有效分片</small></div>
-            <div class="dl-tile__sub">
-              <span>粒度 <b>{{ overview?.shardKey ?? "—" }}</b></span>
-              <span>·</span>
-              <button type="button" class="dl-tv-link" @click="shardsOpen = true">查看分片明细</button>
-            </div>
-          </div>
-          <div class="dl-tile" :class="(insights?.tables.length ?? 0) ? 'dl-tile--info' : ''">
-            <div class="dl-tile__top">
-              <span class="dl-tile__label">活跃峰值</span>
-              <span class="dl-tile__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-              </span>
-            </div>
-            <div class="dl-tile__value">
-              {{ insights && peakHour >= 0 ? hourRange(peakHour) : "—" }}
-            </div>
-            <div class="dl-tile__sub">
-              <span v-if="insights">扫描 <b>{{ insights.scanned }}</b> 条 · 热点表 <b>{{ insights.tables.length }}</b> 张</span>
-              <span v-else>洞察接口暂不可用</span>
-            </div>
-          </div>
-        </div>
+      <!-- 统计卡：统一使用 @repo/ui 的 ReStatsCard，卡片内 sparkline 与真实每日统计同源。 -->
+      <section class="dl-tv-stats" aria-label="时间回溯统计">
+        <ReStatsCard :list="statCards" columns="auto" :duration="520" />
       </section>
 
-      <!-- 变更日历：柱高为量、颜色为操作构成；侧栏含选中日构成与 24 小时分布 -->
-      <section class="dl-card dl-tv-cal dl-enter">
-        <div class="dl-tv-cal__lead">
-          <span class="dl-eyebrow">Change Calendar</span>
-          <h3>变更日历</h3>
-          <p>柱高为当日变更量，颜色为操作构成；点击日期过滤下方台账。</p>
-          <div class="dl-tv-range" role="group" aria-label="统计区间">
-            <button
-              v-for="item in RANGES"
-              :key="item.days"
-              type="button"
-              class="dl-chip"
-              :class="{ on: rangeDays === item.days }"
-              :aria-pressed="rangeDays === item.days"
-              @click="pickRange(item.days)"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-          <div class="dl-tv-cal__sel">
-            <span>当前视图</span>
-            <b>{{ selectedDay || activeDay?.date || "最近一天" }}</b>
-          </div>
-        </div>
-        <div class="dl-tv-cal__strip" role="group" aria-label="每日变更量">
-          <button
-            v-for="day in days"
-            :key="day.date"
-            type="button"
-            class="dl-tv-col"
-            :class="{ on: day.date === selectedDay, break: day.date.endsWith('-01') }"
-            :aria-label="`${day.date} 共 ${day.total} 条变更`"
-            :title="`${day.date}：共 ${day.total} 条（修改 ${day.update} / 删除 ${day.delete} / 新增 ${day.insert} / 事件 ${day.event}）`"
-            @click="pickDay(day.date)"
-          >
-            <span class="dl-tv-col__stack">
-              <i v-if="day.event" class="e" :style="{ height: barHeight(day.event) }"></i>
-              <i v-if="day.delete" class="d" :style="{ height: barHeight(day.delete) }"></i>
-              <i v-if="day.insert" class="n" :style="{ height: barHeight(day.insert) }"></i>
-              <i v-if="day.update" class="u" :style="{ height: barHeight(day.update) }"></i>
-            </span>
-            <span class="dl-tv-col__cap">{{ day.date.slice(8) }}</span>
-          </button>
-          <p v-if="!days.length" class="dl-tv-cal__empty">{{ summaryLoading ? "正在加载统计…" : "该区间尚无统计" }}</p>
-        </div>
-        <div class="dl-tv-cal__side">
-          <span class="dl-eyebrow">Selected Day</span>
-          <div class="dl-tv-cal__big">
-            <b class="dl-num">{{ activeDay?.total ?? 0 }}</b>
-            <span>条变更 · {{ activeDay?.date || "—" }}</span>
-          </div>
-          <div class="dl-tv-cal__ops">
-            <span><i class="dot u"></i>修改 {{ activeDay?.update ?? 0 }}</span>
-            <span><i class="dot d"></i>删除 {{ activeDay?.delete ?? 0 }}</span>
-            <span><i class="dot n"></i>新增 {{ activeDay?.insert ?? 0 }}</span>
-            <span><i class="dot e"></i>事件 {{ activeDay?.event ?? 0 }}</span>
-          </div>
-          <div class="dl-tv-hours">
-            <div class="dl-tv-hours__head">
-              <span>24 小时落库分布</span>
-              <b v-if="insights && peakHour >= 0">峰值 {{ String(peakHour).padStart(2, "0") }}:00</b>
+      <!-- 趋势与分布：使用统一图表封装，避免页面级 SVG 与主题颜色分裂。 -->
+      <section class="dl-tv-charts dl-enter" aria-label="变更趋势与操作分布">
+        <div class="dl-card dl-tv-chart-card">
+          <div class="dl-card__head">
+            <div>
+              <h3 class="dl-card__title">变更趋势 <small>{{ rangeLabel }}</small></h3>
+              <p class="dl-tv-chart-card__sub">按落库日期统计每日变更量</p>
             </div>
-            <div class="dl-tv-hours__bars" role="img" :aria-label="insights ? `近 ${rangeDays} 天按小时落库分布，峰值 ${hourRange(peakHour)}` : '时段分布不可用'">
-              <span
-                v-for="(count, hour) in hourly"
-                :key="hour"
-                class="dl-tv-hour"
-                :class="{ peak: hour === peakHour, empty: count === 0 }"
-                :title="`${hourRange(hour)} · ${count} 条`"
-                :style="{ height: hourHeight(count) }"
-              ></span>
-              <template v-if="!hourly.length">
-                <span v-for="n in 24" :key="`ph-${n}`" class="dl-tv-hour empty is-placeholder"></span>
-              </template>
-            </div>
-            <div class="dl-tv-hours__axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+            <ReSegmented v-model="rangeDays" :options="RANGE_OPTIONS" aria-label="统计区间" @change="pickRange(Number($event))" />
           </div>
+          <div v-if="days.length" class="dl-tv-chart"><ReEcharts :option="trendOption" height="230px" not-merge /></div>
+          <div v-else class="dl-tv-chart-empty">{{ summaryLoading ? "正在加载统计…" : "该区间尚无统计" }}</div>
+        </div>
+        <div class="dl-card dl-tv-chart-card">
+          <div class="dl-card__head">
+            <div>
+              <h3 class="dl-card__title">操作分布 <small>{{ selectedDay || "区间合计" }}</small></h3>
+              <p class="dl-tv-chart-card__sub">修改、删除、新增与事件的构成</p>
+            </div>
+            <span class="dl-pill" :class="deleteRatio > 20 ? 'dl-pill--warn' : 'dl-pill--ok'">删除 {{ deleteRatio.toFixed(1) }}%</span>
+          </div>
+          <div v-if="counters.total" class="dl-tv-chart"><ReEcharts :option="distributionOption" height="230px" not-merge /></div>
+          <div v-else class="dl-tv-chart-empty">当前区间没有可分布的变更</div>
         </div>
       </section>
 

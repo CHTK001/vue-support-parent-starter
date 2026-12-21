@@ -11,7 +11,7 @@
 import { registerMenuViewModules } from "@repo/core";
 
 // 样式随包走：谁 import 本包谁就得到调度侧样式，宿主不必记得单独引
-import "./styles/scheduler.css";
+import "@repo/theme/styles/scheduler.css";
 
 /*
  * 本包视图复用采集侧的骨架类（collect-page / collect-stats / collect-card /

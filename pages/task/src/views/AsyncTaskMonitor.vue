@@ -543,84 +543,6 @@ onBeforeUnmount(() => stopPolling());
   </div>
 </template>
 
-<style scoped>
-.at-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-}
-
-.at-page__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.at-page__title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.at-page__subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.at-page__header-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.at-stats {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.at-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-container);
-}
-
-.at-stat__label {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.at-stat__value {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.at-stat.is-success .at-stat__value {
-  color: var(--status-success);
-}
-
-.at-stat.is-warning .at-stat__value {
-  color: var(--status-warning);
-}
-
-.at-stat.is-error .at-stat__value {
-  color: var(--status-error);
-}
-
-.at-stat.is-info .at-stat__value {
-  color: var(--brand-500);
-}
-
 .at-filters {
   display: flex;
   align-items: center;
@@ -662,37 +584,6 @@ onBeforeUnmount(() => stopPolling());
   font-size: 12px;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
-}
-
-/* 与调度中心一致：胶囊主 CTA（ReButton 根不是 el-button，这里补齐外形） */
-.at-page .sc-cta {
-  height: 42px;
-  padding: 0 20px;
-  border: none;
-  border-radius: var(--el-radius-full, 9999px);
-  font-weight: 600;
-  color: var(--text-inverse);
-  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-light-3));
-  box-shadow: var(--el-box-shadow-light);
-}
-
-.at-page .sc-cta:hover,
-.at-page .sc-cta:focus-visible {
-  color: var(--text-inverse);
-  background: linear-gradient(135deg, var(--el-color-primary-dark-2), var(--el-color-primary));
-  box-shadow: var(--el-box-shadow);
-}
-
-/* 统计卡：调度中心同一套 collect-stats 栅格（等高、可换行） */
-.at-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.at-stats > * {
-  flex: 1 1 150px;
-  min-width: 150px;
 }
 
 .at-card__head {
@@ -801,10 +692,6 @@ onBeforeUnmount(() => stopPolling());
 }
 
 @media (max-width: 900px) {
-  .at-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .at-filters__kw,
   .at-filters__handler {
     width: 100%;

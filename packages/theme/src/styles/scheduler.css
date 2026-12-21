@@ -1,0 +1,153 @@
+/**
+ * 调度中心共享视觉基线。
+ *
+ * Job 与 task 两个页面包都消费这份样式，保证在独立宿主中也保持同一套
+ * 页头、统计带、卡片、输入控件与表格表现。颜色和阴影只走 koi 令牌。
+ */
+.sched-center {
+  position: relative;
+  --sched-gap: var(--space-3);
+  --sched-gap-sm: var(--space-2);
+  --sched-gap-lg: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sched-gap);
+  min-height: 0;
+  padding: var(--sched-gap-sm) var(--sched-gap-sm) var(--sched-gap);
+  overflow-y: auto;
+  border-radius: var(--el-radius-xl);
+  background:
+    radial-gradient(900px 420px at 8% -10%, var(--el-color-primary-light-9), transparent 60%),
+    radial-gradient(700px 380px at 96% 0%, var(--el-color-primary-light-9), transparent 55%),
+    var(--el-fill-color-light);
+}
+
+.sched-center .sc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sched-center .sc-head__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.4px;
+  color: var(--el-text-color-primary);
+}
+
+.sched-center .sc-head__title::after {
+  content: "";
+  display: block;
+  width: 46px;
+  height: 5px;
+  margin-top: 9px;
+  border-radius: var(--el-radius-full, 9999px);
+  background: var(--el-color-primary);
+}
+
+.sched-center .sc-head__sub {
+  max-width: 780px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+}
+
+.sched-center .sc-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sched-center .sc-cta {
+  height: 42px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--el-radius-full, 9999px);
+  font-weight: 600;
+  color: var(--text-inverse) !important;
+  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-light-3)) !important;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.sched-center .sc-cta:hover,
+.sched-center .sc-cta:focus-visible {
+  color: var(--text-inverse) !important;
+  background: linear-gradient(135deg, var(--el-color-primary-dark-2), var(--el-color-primary)) !important;
+  box-shadow: var(--el-box-shadow);
+}
+
+.sched-center .sc-card {
+  min-width: 0;
+  padding: 20px 22px;
+  border: none;
+  border-radius: var(--el-radius-xl);
+  background: var(--el-bg-color-overlay, var(--el-bg-color));
+  box-shadow: var(--el-box-shadow-lighter);
+}
+
+.sched-center .collect-stats {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sched-center .collect-stats > * {
+  flex: 1 1 150px;
+  min-width: 150px;
+}
+
+.sched-center .re-stat-card {
+  padding: 18px 20px;
+  border: none;
+  border-radius: var(--el-radius-lg);
+  background: var(--el-bg-color-overlay, var(--el-bg-color));
+  box-shadow: var(--el-box-shadow-lighter);
+}
+
+.sched-center .re-stat-card__value {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-center .el-input__wrapper,
+.sched-center .el-select__wrapper,
+.sched-center .el-textarea__inner,
+.sched-center .el-range-editor.el-input__wrapper {
+  background: var(--el-fill-color-light);
+  box-shadow: 0 0 0 1px transparent inset;
+  border-radius: var(--el-border-radius-base);
+}
+
+.sched-center .el-input__wrapper:hover,
+.sched-center .el-select__wrapper:hover,
+.sched-center .el-range-editor.el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--el-color-primary-light-7) inset;
+}
+
+.sched-center .el-input__wrapper.is-focus,
+.sched-center .el-select__wrapper.is-focused,
+.sched-center .el-textarea__inner:focus,
+.sched-center .el-range-editor.is-active {
+  box-shadow: 0 0 0 2px var(--el-color-primary-light-7) inset !important;
+}
+
+.sched-center .re-table {
+  background: transparent;
+}
+
+.sched-center .el-tag {
+  border: none;
+  border-radius: var(--el-radius-full, 9999px);
+}
+
+@media (max-width: 900px) {
+  .sched-center .collect-stats > * {
+    flex-basis: calc(33.333% - 12px);
+  }
+}

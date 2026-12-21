@@ -7,6 +7,7 @@
  * 调度中心与调度控制台已迁至 @pages/job。
  */
 import { registerMenuViewModules } from "@repo/core";
+import "@repo/theme/styles/scheduler.css";
 
 // 后端菜单 component → 本地页面（懒加载，仅访问时 import）
 registerMenuViewModules({
