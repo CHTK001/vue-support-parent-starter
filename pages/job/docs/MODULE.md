@@ -3,7 +3,7 @@
 ## 1. 模块说明
 
 - 一句话定位：调度页面包（调度概览、调度作业台账、远程节点、作业日志），同一份页面被采集控制台与系统管理两个宿主复用。
-- 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/config`、`@repo/utils`，并显式引入 `@pages/collect/src/styles/collect.css` 骨架样式；下游由 monitor 宿主经 `jobRoutes` 静态路由树挂载，system 宿主经后端菜单 `component` 字段 + `registerMenuViewModules` 本地视图映射解析。
+- 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/config`、`@repo/utils`、`@repo/theme`，并显式引入 `@pages/collect/src/styles/collect.css` 骨架样式；调度中心视觉基线由 `@repo/theme/styles/scheduler.css` 提供，task/job 两包共用；下游由 monitor 宿主经 `jobRoutes` 静态路由树挂载，system 宿主经后端菜单 `component` 字段 + `registerMenuViewModules` 本地视图映射解析。
 - 边界：归本模块的是调度页面呈现与治理接口调用（任务台账、启停/派发、日志观测）；不归本模块的是采集业务与调度判定（选主、触发、执行归后端 job-starter）。见规则.md R1/R2：前端只调治理契约，不直连 `sys_job` 表、不实现调度规则。
 - 装配入口：`src/index.ts`（样式自带 + 本地视图映射注册 + 导出 `jobRoutes`/`jobApi`）、`src/routes/index.ts`（`/grp-scheduler` 分组，四页 + 一条隐藏 ovx 沙箱路由）。
 - 协作契约（与相邻模块）：后端出口前缀由宿主配置 `url.jobApi` 决定——采集控制台走 `/v2/scheduler/**`（控制台会话鉴权），系统管理走 `/v2/job/**`（平台认证），缺省回落 `/v2/scheduler`；跨页跳转经 `src/utils/hostPath.ts` 的 `resolveHostPath` 按宿主路由表择一映射，不得写死路径。

@@ -19,7 +19,7 @@
 | F2 页面命令（命令面板「任务中心 → 异步任务」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`） |
 | 任务派发管理页（`/task/dispatch`）、派发/节点/元信息 API、派发实时 SSE | 不支持（2026-12-18 已退役） | 后端 `/v2/taskdistribution` 只保留 submit/status/cancel/result 四个机器端点；页面、`api/taskApi.ts`、`composables/useTaskRealtime.ts`、派发类型已删除 |
 
-| 异步任务页 UI 与调度中心统一（`.sched-center` + `.sc-head` + `.collect-stats`/`ReStatCard` + `.sc-card` + 胶囊 CTA） | 支持 | 2026-12-19 重构：根容器 `sched-center at-page`、页头 `sc-head__title`（46×5 主色标尺）、6 张 `ReStatCard`、筛选/列表/指标三张 `sc-card`；`vue-tsc` 定向检查 `pages/task` 0 错误（仅 `packages/ui` 既有 1 条）；报告 `D:\ch\验收报告\02-监控\异步任务页UI重构\` |
+| 异步任务页 UI 与调度中心统一（`.sched-center` + `.sc-head` + `.collect-stats`/`ReStatCard` + `.sc-card` + 胶囊 CTA） | 支持 | 2026-12-19 重构：根容器 `sched-center at-page`、页头 `sc-head__title`（46×5 主色标尺）、6 张 `ReStatCard`、筛选/列表/指标三张 `sc-card`；共享基线来自 `@repo/theme/styles/scheduler.css`，task/job 两包同源；`vue-tsc` 定向检查 `pages/task` 0 错误（仅 `packages/ui` 既有 1 条）；报告 `D:\ch\验收报告\02-监控\异步任务页UI重构\` |
 
 ## 3. SPI 支持矩阵
 

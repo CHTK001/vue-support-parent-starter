@@ -543,6 +543,7 @@ onBeforeUnmount(() => stopPolling());
   </div>
 </template>
 
+<style scoped>
 .at-filters {
   display: flex;
   align-items: center;

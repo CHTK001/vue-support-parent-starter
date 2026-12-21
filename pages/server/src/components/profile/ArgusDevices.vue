@@ -79,7 +79,8 @@ let reqSeq = 0;
 
 function statusKindOf(v: string): StatusKind {
   const s = v.trim().toUpperCase();
-  if (!s) return 'unknown';
+  // 空 = 通道没上报；字面量 UNKNOWN（WMI 设备状态可能回 Unknown）= 状态未知，都不算「需要关注」
+  if (!s || s === 'UNKNOWN' || s === '未知') return 'unknown';
   if (s === 'OK' || s === 'STARTED' || s === 'RUNNING' || s === 'CONNECTED') return 'ok';
   return 'bad';
 }
@@ -191,7 +192,7 @@ function matchKw(r: DevRow): boolean {
 }
 const viewFiltered = computed<DevRow[]>(() => view.value.filter(r => {
   if (statusFilter.value === 'ok' && r.statusKind !== 'ok') return false;
-  if (statusFilter.value === 'bad' && r.statusKind === 'bad') return false;
+  if (statusFilter.value === 'bad' && r.statusKind !== 'bad') return false;
   return matchKw(r);
 }));
 
@@ -630,6 +631,10 @@ defineExpose({ reload });
               <span class="dv-hd" :class="{ 'is-sort': sortKey === k }" :title="`点击按「${COL_LABEL[k]}」排序`">
                 {{ COL_LABEL[k] }}<em v-if="sortKey === k" class="dv-sort">{{ sortDir === 'asc' ? '▲' : '▼' }}</em>
               </span>
+            </template>
+            <!-- 自己给空态：ReTable 默认 #empty 在本地空数组时会先走骨架分支，空表/筛选无结果时停在「正在加载」 -->
+            <template #empty>
+              <ReErrorState type="empty" :description="emptyText" />
             </template>
           </ReTable>
         </div>

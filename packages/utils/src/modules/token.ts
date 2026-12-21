@@ -301,10 +301,54 @@ export function clearAuthToken(): void {
   }
 }
 
-/** 完整登出清理：令牌 + 菜单缓存 + 布局缓存 */
+/** 用户级本地存储键前缀：u:<userId>:<rawKey>（packages/ui 组件的按 id 持久化配置统一走这里） */
+export const USER_SCOPED_LOCAL_PREFIX = "u";
+
+/** 当前登录用户 id（未登录 / 解析失败 → "anonymous"） */
+export function getCurrentUserId(): string {
+  return resolveUserId();
+}
+
+/**
+ * 用户级本地存储键：把原始键补上当前用户 id 前缀。
+ * 例：rawKey = "datasource.nginx"、userId = 1001 → "u:1001:datasource.nginx"
+ */
+export function userScopedKey(rawKey: string): string {
+  return `${USER_SCOPED_LOCAL_PREFIX}:${resolveUserId()}:${rawKey}`;
+}
+
+/**
+ * 清除某个用户的全部用户级本地配置（默认当前登录用户）。
+ * 退出登录时由 {@link clearAllAuthData} 调用；返回删除的键数量。
+ */
+export function clearUserScopedStorage(userId?: string): number {
+  if (typeof window === "undefined" || !window.localStorage) return 0;
+  let uid = userId;
+  if (uid === undefined) uid = resolveUserId();
+  if (!uid) return 0;
+  const prefix = `${USER_SCOPED_LOCAL_PREFIX}:${uid}:`;
+  let removed = 0;
+  try {
+    const victims: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(prefix)) victims.push(k);
+    }
+    victims.forEach((k) => window.localStorage.removeItem(k));
+    removed = victims.length;
+  } catch {
+    /* 隐私模式等：忽略 */
+  }
+  return removed;
+}
+
+/** 完整登出清理：令牌 + 菜单缓存 + 布局缓存 + 当前用户级 UI 配置（packages/ui 按 id 持久化的键） */
 export function clearAllAuthData(): void {
+  // 先取 uid：clearAuthToken 会移除 userInfo，之后再解析就只剩 anonymous
+  const uid = resolveUserId();
   clearAuthToken();
   clearAuthCache();
+  clearUserScopedStorage(uid);
 }
 
 /**

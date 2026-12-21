@@ -110,14 +110,8 @@ const FILTERS = [
   { key: "EVENT", label: "事件" },
 ] as const;
 
-const DONUT_RADIUS = 34;
-const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
-
 /** 统计区间内的每日数据（按日期升序） */
 const days = computed(() => stats.value?.days ?? []);
-
-/** 日历柱高基准，至少 1 避免除零 */
-const maxDayTotal = computed(() => Math.max(1, ...days.value.map((item) => item.total)));
 
 /** 当前选中的一天（没有选中则用最后一天展示摘要） */
 const activeDay = computed(() => {
@@ -137,32 +131,6 @@ const counters = computed(() => {
   return totals ?? { total: 0, insert: 0, update: 0, delete: 0, event: 0 };
 });
 
-/** 操作构成环：按 修改→删除→新增→事件 顺序铺在圆环上 */
-const donutSegments = computed(() => {
-  const value = counters.value;
-  const total = Math.max(1, value.total);
-  const defs = [
-    { key: "update", label: "修改", value: value.update, color: "var(--brand-400)" },
-    { key: "delete", label: "删除", value: value.delete, color: "var(--status-error)" },
-    { key: "insert", label: "新增", value: value.insert, color: "var(--status-success)" },
-    { key: "event", label: "事件", value: value.event, color: "var(--brand-300)" },
-  ];
-  let offset = 0;
-  return defs
-    .filter((item) => item.value > 0)
-    .map((item) => {
-      const length = (item.value / total) * DONUT_CIRCUMFERENCE;
-      const segment = {
-        ...item,
-        percent: (item.value / total) * 100,
-        dash: `${length} ${DONUT_CIRCUMFERENCE - length}`,
-        offset: -offset,
-      };
-      offset += length;
-      return segment;
-    });
-});
-
 /** 可清理条数（各提供方合计） */
 const cleanable = computed(() => plans.value.reduce((sum, item) => sum + item.cleanable, 0));
 
@@ -172,12 +140,8 @@ const deleteRatio = computed(() => {
   return value.total > 0 ? (value.delete / value.total) * 100 : 0;
 });
 
-/** 24 小时落库分布的峰值基准 */
-const hourly = computed<number[]>(() => insights.value?.hourly ?? []);
-const maxHourly = computed(() => Math.max(1, ...hourly.value));
-const peakHour = computed(() => insights.value?.peakHour ?? -1);
-
 /** 热点表的最高变更量（排行条基准） */
+const peakHour = computed(() => insights.value?.peakHour ?? -1);
 const maxTableCount = computed(() => Math.max(1, ...(insights.value?.tables ?? []).map((item) => item.count)));
 const maxHotRowChanges = computed(() => Math.max(1, ...(insights.value?.hotRows ?? []).map((item) => item.changes)));
 
@@ -352,15 +316,6 @@ function relativeTime(ms?: number): string {
 }
 
 /**
- * 小时桶文案（如 14:00–15:00）。
- *
- * @param hour 小时（0~23）
- */
-function hourRange(hour: number): string {
-  return `${String(hour).padStart(2, "0")}:00–${String((hour + 1) % 24).padStart(2, "0")}:00`;
-}
-
-/**
  * 日期键转当天起止毫秒。
  *
  * @param day 日期（yyyy-MM-dd）
@@ -519,24 +474,6 @@ function opGlyph(value?: string): string {
   if (value === "UPDATE") return "改";
   if (value === "DELETE") return "删";
   return "事";
-}
-
-/**
- * 日历柱的分段样式（每段占柱高百分比）。
- *
- * @param value 数量
- */
-function barHeight(value: number): string {
-  return `${Math.max(value > 0 ? 4 : 0, (value / maxDayTotal.value) * 100)}%`;
-}
-
-/**
- * 24 小时分布的小柱高度。
- *
- * @param value 数量
- */
-function hourHeight(value: number): string {
-  return `${Math.max(value > 0 ? 8 : 0, (value / maxHourly.value) * 100)}%`;
 }
 
 /**
@@ -1184,7 +1121,7 @@ onMounted(() => {
               <h3 class="dl-card__title">变更趋势 <small>{{ rangeLabel }}</small></h3>
               <p class="dl-tv-chart-card__sub">按落库日期统计每日变更量</p>
             </div>
-            <ReSegmented v-model="rangeDays" :options="RANGE_OPTIONS" aria-label="统计区间" @change="pickRange(Number($event))" />
+            <ReSegmented :model-value="rangeDays" :options="RANGE_OPTIONS" aria-label="统计区间" @update:model-value="pickRange(Number($event))" />
           </div>
           <div v-if="days.length" class="dl-tv-chart"><ReEcharts :option="trendOption" height="230px" not-merge /></div>
           <div v-else class="dl-tv-chart-empty">{{ summaryLoading ? "正在加载统计…" : "该区间尚无统计" }}</div>
@@ -1286,30 +1223,22 @@ onMounted(() => {
               <p>按位点倒序 · 字段级前后对比 · 点击库表或主键可下钻</p>
             </div>
           </div>
-          <div class="dl-seg dl-tv-seg" role="group" aria-label="操作筛选">
-            <button
-              v-for="item in FILTERS"
-              :key="item.key"
-              type="button"
-              class="dl-seg__item"
-              :class="{ on: kindFilter === item.key }"
-              :aria-pressed="kindFilter === item.key"
-              @click="pickFilter(item.key)"
-            >
-              {{ item.label }}
-              <i v-if="item.key === ''">{{ counters.total }}</i>
-              <i v-else-if="item.key === 'UPDATE'">{{ counters.update }}</i>
-              <i v-else-if="item.key === 'DELETE'">{{ counters.delete }}</i>
-              <i v-else-if="item.key === 'INSERT'">{{ counters.insert }}</i>
-              <i v-else>{{ counters.event }}</i>
-            </button>
-          </div>
+          <ReSegmented
+            :model-value="kindFilter"
+            :options="filterOptions"
+            aria-label="操作筛选"
+            @update:model-value="pickFilter(String($event))"
+          />
           <span class="dl-card__spacer" />
           <div class="dl-tv-ledger__tools">
-            <label class="dl-input dl-tv-search2">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
-              <input v-model="keyword" placeholder="关键字 / 载荷 / 行像" aria-label="关键字" @keyup.enter="query(true)" />
-            </label>
+            <ReInput
+              v-model="keyword"
+              class="dl-tv-search2"
+              placeholder="关键字 / 载荷 / 行像"
+              aria-label="关键字"
+              clearable
+              @keyup.enter="query(true)"
+            />
             <ReButton size="small" type="primary" icon="Search" tip="查询" show-text @click="query(true)">查询</ReButton>
             <ReButton size="small" layout="square" icon="RefreshLeft" tip="重置全部筛选" aria-label="重置全部筛选" @click="reset" />
             <span class="dl-tv-toolsep" aria-hidden="true"></span>
@@ -1437,18 +1366,20 @@ onMounted(() => {
             <ReButton size="small" layout="square" icon="ArrowLeft" tip="上一页" aria-label="上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
             <span class="dl-tv-pager2__now">{{ pageNum }} / {{ totalPages || 1 }}</span>
             <ReButton size="small" layout="square" icon="ArrowRight" tip="下一页" aria-label="下一页" :disabled="loading || !totalPages || pageNum >= totalPages" @click="onPageChange(pageNum + 1)" />
-            <label class="dl-select-wrap dl-tv-pagesize">
-              <select :value="pageSize" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
-                <option :value="10">10 条 / 页</option><option :value="20">20 条 / 页</option><option :value="50">50 条 / 页</option>
-              </select>
-            </label>
+            <ReSelect
+              :model-value="pageSize"
+              :data="PAGE_SIZE_OPTIONS"
+              aria-label="每页条数"
+              size="small"
+              @update:model-value="onPageSizeChange(Number($event))"
+            />
           </div>
         </footer>
       </section>
     </template>
 
     <!-- 记录详情 -->
-    <ElDrawer v-model="detailOpen" title="记录详情" size="600px">
+    <ReDrawer v-model="detailOpen" title="记录详情" size="600px" :footer-hidden="true" close-only>
       <template v-if="detailRow">
         <div class="dl-tv-drawer-head">
           <span :class="opClass(opLabel(detailRow))">{{ opLabel(detailRow) }}</span>
@@ -1474,25 +1405,25 @@ onMounted(() => {
         </dl>
         <div class="dl-tv-json-block">
           <div class="dl-tv-json-block__head"><h4>变更前（before）</h4><ReButton size="small" layout="square" icon="CopyDocument" tip="复制变更前" aria-label="复制变更前" @click="copyText(pretty(detailRow.before), '变更前已复制')" /></div>
-          <pre class="dl-tv-json">{{ pretty(detailRow.before) }}</pre>
+          <ReTextarea :model-value="pretty(detailRow.before)" :rows="7" readonly resize="vertical" aria-label="变更前" />
         </div>
         <div class="dl-tv-json-block">
           <div class="dl-tv-json-block__head"><h4>变更后（after）</h4><ReButton size="small" layout="square" icon="CopyDocument" tip="复制变更后" aria-label="复制变更后" @click="copyText(pretty(detailRow.after), '变更后已复制')" /></div>
-          <pre class="dl-tv-json">{{ pretty(detailRow.after) }}</pre>
+          <ReTextarea :model-value="pretty(detailRow.after)" :rows="7" readonly resize="vertical" aria-label="变更后" />
         </div>
         <div class="dl-tv-json-block">
           <div class="dl-tv-json-block__head"><h4>逐列差异（changed）</h4><ReButton size="small" layout="square" icon="CopyDocument" tip="复制逐列差异" aria-label="复制逐列差异" @click="copyText(pretty(detailRow.changed), '差异已复制')" /></div>
-          <pre class="dl-tv-json">{{ pretty(detailRow.changed) }}</pre>
+          <ReTextarea :model-value="pretty(detailRow.changed)" :rows="7" readonly resize="vertical" aria-label="逐列差异" />
         </div>
         <div class="dl-tv-json-block">
           <div class="dl-tv-json-block__head"><h4>载荷（payload）</h4><ReButton size="small" layout="square" icon="CopyDocument" tip="复制载荷" aria-label="复制载荷" @click="copyText(pretty(detailRow.payload), '载荷已复制')" /></div>
-          <pre class="dl-tv-json">{{ pretty(detailRow.payload) }}</pre>
+          <ReTextarea :model-value="pretty(detailRow.payload)" :rows="5" readonly resize="vertical" aria-label="载荷" />
         </div>
       </template>
-    </ElDrawer>
+    </ReDrawer>
 
     <!-- 行版本链 -->
-    <ElDrawer v-model="versionsOpen" title="行版本链" size="640px">
+    <ReDrawer v-model="versionsOpen" title="行版本链" size="640px" :footer-hidden="true" close-only>
       <div v-if="versionsLoading" class="dl-tv-skeleton" role="status" aria-busy="true" aria-label="版本链加载中">
         <div class="dl-skel dl-tv-skel-row"></div>
         <div class="dl-skel dl-tv-skel-row"></div>
@@ -1508,10 +1439,10 @@ onMounted(() => {
         </button>
       </div>
       <div v-else class="dl-empty"><p class="dl-empty__desc">该行还没有历史版本</p></div>
-    </ElDrawer>
+    </ReDrawer>
 
     <!-- 回滚预览（只读） -->
-    <ElDrawer v-model="rollbackOpen" title="回滚预览（只读）" size="740px">
+    <ReDrawer v-model="rollbackOpen" title="回滚预览（只读）" size="740px" :footer-hidden="true" close-only>
       <div v-if="rollbackLoading" class="dl-tv-skeleton" role="status" aria-busy="true" aria-label="回滚计划生成中">
         <div class="dl-skel dl-tv-skel-row dl-tv-skel-row--head"></div>
         <div class="dl-skel dl-tv-skel-row"></div>
@@ -1545,17 +1476,17 @@ onMounted(() => {
             <span class="dl-card__spacer" />
             <ReButton v-if="item.sql" size="small" layout="square" icon="CopyDocument" tip="复制该条 SQL" aria-label="复制该条 SQL" @click="copyText(item.sql, 'SQL 已复制')" />
           </div>
-          <pre v-if="item.sql" class="dl-tv-json">{{ item.sql }}</pre>
-          <pre v-else class="dl-tv-json warn">该操作无法生成 SQL（表/列为空或标识符非法）</pre>
-          <pre v-if="item.params?.length" class="dl-tv-json">参数：{{ pretty(item.params) }}</pre>
+           <ReTextarea v-if="item.sql" :model-value="item.sql" :rows="5" readonly resize="vertical" :aria-label="`位点 ${item.seq} SQL`" />
+           <ReTextarea v-else model-value="该操作无法生成 SQL（表/列为空或标识符非法）" :rows="3" readonly resize="vertical" aria-label="无法生成 SQL" />
+           <ReTextarea v-if="item.params?.length" :model-value="`参数：${pretty(item.params)}`" :rows="3" readonly resize="vertical" aria-label="SQL 参数" />
         </div>
         <div v-if="!rollbackPlan.operations.length" class="dl-empty"><p class="dl-empty__desc">该行没有可生成的反做操作</p></div>
       </template>
       <div v-else class="dl-empty"><p class="dl-empty__desc">未生成回滚计划</p></div>
-    </ElDrawer>
+    </ReDrawer>
 
     <!-- 物理分片 -->
-    <ElDrawer v-model="shardsOpen" title="物理分片" size="600px">
+    <ReDrawer v-model="shardsOpen" title="物理分片" size="600px" :footer-hidden="true" close-only>
       <p class="dl-tv-note">
         分片粒度 <b>{{ overview?.shardKey ?? "—" }}</b> · 共 {{ shardStats.length }} 片，其中 {{ nonEmptyShards.length }} 片有数据。
       </p>
@@ -1570,10 +1501,10 @@ onMounted(() => {
         </div>
       </div>
       <div v-else class="dl-empty"><p class="dl-empty__desc">还没有写入过分片数据</p></div>
-    </ElDrawer>
+    </ReDrawer>
 
     <!-- 清理预览与执行 -->
-    <ElDrawer v-model="cleanOpen" title="清理预览与执行" size="560px">
+    <ReDrawer v-model="cleanOpen" title="清理预览与执行" size="560px" :footer-hidden="true" close-only>
       <p class="dl-tv-note">
         清理策略与备份保留一致（保留天数 / 最大条数），由后端 <code>plugin.travel.clean.*</code> 配置；预览只读，执行不可撤销。
       </p>
@@ -1593,10 +1524,10 @@ onMounted(() => {
       <div class="dl-tv-drawer-actions">
         <ReButton size="small" type="danger" icon="Delete" tip="执行清理" show-text :loading="cleaning" :disabled="!cleanable" @click="runClean">执行清理</ReButton>
       </div>
-    </ElDrawer>
+    </ReDrawer>
 
     <!-- 变更捕获 -->
-    <ElDrawer v-model="capturesOpen" title="变更捕获" size="640px">
+    <ReDrawer v-model="capturesOpen" title="变更捕获" size="640px" :footer-hidden="true" close-only>
       <p class="dl-tv-note">
         捕获实例把源库变更写入同一时间回溯引擎。启动 / 停止是写操作，受 <code>plugin.travel.access-token</code> 或回环 / 私网闸门保护。
       </p>
@@ -1675,7 +1606,7 @@ onMounted(() => {
           </div>
         </div>
       </template>
-    </ElDrawer>
+    </ReDrawer>
   </div>
 </template>
 
