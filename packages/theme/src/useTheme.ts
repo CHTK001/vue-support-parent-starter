@@ -14,7 +14,7 @@
  * └─────────────────────────────────────────────────────────────┘
  *
  * html class 与 store 映射（applyTheme）：
- *   skin-spring-festival ← themeSkin === "spring-festival"（默认皮肤 default 不写装饰类）
+ *   skin-spring-festival / skin-pixel ← themeSkin 当前值（默认皮肤 default 不写皮肤类）
  *   dark              ← isDark
  *   header-inverted   ← headerInverted && !isDark（暗色下反转无意义，由 dark 覆盖）
  *   aside-inverted    ← asideInverted && !isDark
@@ -51,6 +51,7 @@ export interface ThemeSkinDef {
 export const THEME_SKINS: ThemeSkinDef[] = [
   { id: "default", style: "", labelKey: "default", icon: "Star" },
   { id: "spring-festival", style: "skins/spring-festival/index.scss", labelKey: "springFestival", icon: "Present" },
+  { id: "pixel", style: "skins/pixel/index.scss", labelKey: "pixel", icon: "Grid" },
 ];
 
 /** 主题皮肤值（由注册表派生）：新增皮肤只改注册表一处 */
@@ -152,11 +153,12 @@ export const useTheme = () => {
     for (const def of THEME_SKINS) {
       if (def.id !== "default") html.classList.toggle(`skin-${def.id}`, skin === def.id);
     }
-    /* 装饰密度：仅季节皮肤下生效。minimal 时收起灯笼/梅枝/飘雪/水印只留剪纸条与角标；
+    /* 装饰密度：仅春节皮肤下生效。minimal 时收起灯笼/梅枝/飘雪/水印只留剪纸条与角标；
        standard 时只收飘雪（动画最抢眼的一层）。窄屏另由 CSS 媒体查询降级。 */
     const density = normalizeSeasonDensity(seasonDecoDensity?.value);
-    html.classList.toggle("season-density-minimal", skin !== "default" && density === "minimal");
-    html.classList.toggle("season-density-standard", skin !== "default" && density === "standard");
+    const isSpringFestival = skin === "spring-festival";
+    html.classList.toggle("season-density-minimal", isSpringFestival && density === "minimal");
+    html.classList.toggle("season-density-standard", isSpringFestival && density === "standard");
     html.style.colorScheme = effectiveDark ? "dark" : "light";
     /* vxe-table 自带一套明暗两套配色，只认根元素上的 data-vxe-ui-theme 属性：
        [data-vxe-ui-theme=light] 给 --vxe-ui-layout-background-color: #fff、
@@ -301,7 +303,7 @@ export const useTheme = () => {
   };
 
   /**
-   * 设置主题皮肤（default / spring-festival）。
+   * 设置主题皮肤（default / spring-festival / pixel）。
    * 皮肤与明暗正交：只切换 html.skin-* 装饰类，不改 themeMode/isDark，
    * 明亮/黑暗/自动三态在任一皮肤下行为一致；未知值收敛为默认皮肤。
    * 切换观感与明暗共用同一套揭幕：进季节皮肤时新帧铺开、退回默认时旧帧收回，

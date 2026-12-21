@@ -185,7 +185,7 @@
               </div>
             </div>
 
-            <!-- 主题皮肤：默认 / 春节（与明暗正交，默认皮肤为系统默认、零装饰） -->
+            <!-- 主题皮肤：默认 / 春节 / 像素（同级互斥，与明暗正交） -->
             <div class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Star /></el-icon>
@@ -199,10 +199,10 @@
                   variant="capsule"
                   nav-only
                   class="theme-skin-tabs"
-                  @update:model-value="(val: string) => changeThemeSkin(val as 'default' | 'spring-festival')"
+                   @update:model-value="(val: string) => changeThemeSkin(val as ThemeSkinValue)"
                 />
                 <p class="skin-hint">{{ t("themeConfig.sections.skinDefHint") }}</p>
-                <template v-if="themeSkin !== 'default'">
+                <template v-if="themeSkin === 'spring-festival'">
                   <ReTab
                     :tabs="seasonDensityTabs"
                     :model-value="seasonDecoDensity"
@@ -910,7 +910,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, watch, computed } from "vue";
 import { DEFAULT_THEME } from "@repo/config";
-import { THEME_SKINS, useTheme } from "@repo/theme";
+import { THEME_SKINS, useTheme, type ThemeSkinValue } from "@repo/theme";
 import { storeToRefs } from "pinia";
 import { mittBus, applyMessageColorVars, mixColor, normalizeThemeColor, Http } from "@repo/utils";
 import useGlobalStore from "@repo/pinia/modules/global";

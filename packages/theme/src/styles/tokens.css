@@ -68,6 +68,14 @@
   --season-charm-hi: var(--brand-300);
   --season-charm-ink: var(--brand-600);
   --season-shadow: rgb(143 33 21 / 0.14);
+  /* Pixel skin tokens: kept here so the independent pixel skin consumes the koi token system. */
+  --pixel-font-family: "Fusion Pixel", "Cascadia Mono", ui-monospace, "Microsoft YaHei", monospace;
+  --pixel-surface: #d7c7a4;
+  --pixel-surface-deep: #7b5b3e;
+  --pixel-accent: #4f772d;
+  --pixel-accent-strong: #31521b;
+  --pixel-ink: #26351d;
+  --pixel-shadow: color-mix(in srgb, var(--pixel-ink) 72%, transparent);
   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
   --text-on-warning: #1f2430;
 
@@ -534,6 +542,12 @@ html.dark {
     var(--brand-500) 0%,
     var(--brand-400) 100%
   );
+  --pixel-surface: #252b2a;
+  --pixel-surface-deep: #141918;
+  --pixel-accent: #8fbd5a;
+  --pixel-accent-strong: #b7e476;
+  --pixel-ink: #dbe8c5;
+  --pixel-shadow: color-mix(in srgb, #000 78%, transparent);
 
   /* 阴影（dark 下更深更柔） */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);

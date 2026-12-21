@@ -718,6 +718,7 @@ export default {
     themeSkinTabs: {
       default: "Default",
       springFestival: "Spring Festival",
+      pixel: "Pixel World",
       densityFull: "Full decor",
       densityStandard: "Standard decor",
       densityMinimal: "Minimal decor",

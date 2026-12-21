@@ -149,10 +149,11 @@
         <template #expand="{ row }">
           <div class="flow-expand" :class="row.status === 'SUCCESS' ? 'is-ok' : 'is-bad'">
             <div class="flow-expand__summary">
-              <span class="flow-status" :class="row.status === 'SUCCESS' ? 'ok' : 'bad'">{{ row.status === "SUCCESS" ? "成功" : "失败" }}</span>
+                <ReTag size="small" effect="plain" :type="row.status === 'SUCCESS' ? 'success' : 'danger'">{{ row.status === "SUCCESS" ? "成功" : "失败" }}</ReTag>
               <span class="flow-expand__meta flow-mono">{{ row.runTime }}</span>
               <span class="flow-expand__meta">{{ triggerLabel(row.trigger) }}</span>
-              <span class="flow-expand__meta">{{ row.costMs ?? "—" }} ms</span>
+                <ReCostText v-if="row.costMs != null" :cost="row.costMs" />
+                <span v-else class="flow-expand__meta">—</span>
               <span class="flow-expand__meta">{{ row.lineCount }} 行</span>
               <span v-if="row.readCount != null || row.writeCount != null" class="flow-expand__meta flow-rw">
                 读 <b class="flow-mono">{{ row.readCount ?? "—" }}</b> / 写 <b class="flow-mono">{{ row.writeCount ?? "—" }}</b> 行
@@ -212,12 +213,13 @@
 
         <!-- 摘要条：状态 + 时间 + 触发 + 耗时 + 行数 + 读/写 -->
         <div class="flow-detail-summary">
-          <span class="flow-status" :class="detail.status === 'SUCCESS' ? 'ok' : 'bad'">
+          <ReTag size="small" effect="plain" :type="detail.status === 'SUCCESS' ? 'success' : 'danger'">
             {{ detail.status === "SUCCESS" ? "成功" : "失败" }}
-          </span>
+          </ReTag>
           <span class="flow-detail-meta"><span class="flow-mono">{{ detail.runTime }}</span></span>
           <span class="flow-detail-meta">{{ triggerLabel(detail.trigger) }}</span>
-          <span class="flow-detail-meta">{{ detail.costMs ?? "—" }} ms</span>
+          <ReCostText v-if="detail.costMs != null" :cost="detail.costMs" />
+          <span v-else class="flow-detail-meta">—</span>
           <span class="flow-detail-meta">{{ detail.lineCount }} 行</span>
           <span v-if="detail.readCount != null || detail.writeCount != null" class="flow-detail-meta flow-rw">
             读 <b class="flow-mono">{{ detail.readCount ?? "—" }}</b> / 写 <b class="flow-mono">{{ detail.writeCount ?? "—" }}</b> 行

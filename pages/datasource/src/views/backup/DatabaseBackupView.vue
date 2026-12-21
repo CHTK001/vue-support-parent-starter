@@ -235,7 +235,7 @@ const toolsVisible = ref(false);
 const toolsLoading = ref(false);
 const toolsFailed = ref(false);
 const tools = ref<DatabaseToolView[]>([]);
-const toolDrafts = reactive<Record<string, { binDir: string; downloadUrl: string }>>({});
+const toolDrafts = reactive<Record<string, { binDir: string }>>({});
 const toolBusy = reactive<Record<string, boolean>>({});
 const toolDownloads = reactive<Record<string, DatabaseToolDownloadStatus>>({});
 let toolPollTimer: number | undefined;
@@ -245,7 +245,6 @@ function syncToolDrafts(list: DatabaseToolView[]): void {
   for (const tool of list) {
     toolDrafts[tool.product] = {
       binDir: tool.binDir ?? "",
-      downloadUrl: tool.downloadUrl ?? "",
     };
   }
 }
@@ -295,7 +294,7 @@ async function saveTool(tool: DatabaseToolView): Promise<void> {
     const before = tool.downloadable === true;
     const saved = await saveDatabaseTool(tool.product, {
       binDir: draft.binDir.trim(),
-      downloadUrl: draft.downloadUrl.trim(),
+      downloadUrl: tool.downloadUrl ?? null,
       version: tool.version,
     });
     replaceTool(saved);
@@ -328,17 +327,17 @@ async function detectTool(tool: DatabaseToolView): Promise<void> {
 /** 启动在线下载（仅 portable 工具）。 */
 async function downloadTool(tool: DatabaseToolView): Promise<void> {
   const draft = toolDrafts[tool.product];
-  if (!draft || !draft.downloadUrl.trim()) {
-    message.warning("请先填写工具 zip 下载地址");
+  if (!draft || !tool.downloadUrl) {
+    message.warning("当前数据库工具没有官方可下载地址");
     return;
   }
   toolBusy[tool.product] = true;
   try {
-    const id = await downloadDatabaseTool(tool.product, draft.downloadUrl.trim());
+    const id = await downloadDatabaseTool(tool.product, tool.downloadUrl);
     toolDownloads[tool.product] = {
       id,
       product: tool.product,
-      url: draft.downloadUrl.trim(),
+      url: tool.downloadUrl,
       state: "RUNNING",
       totalBytes: -1,
       downloadedBytes: 0,
@@ -3114,16 +3113,21 @@ onBeforeUnmount(() => {
           <template v-if="toolDrafts[tool.product] && tool.toolMode !== 'none'">
             <div class="dbb-tool__body">
               <ReInput v-model="toolDrafts[tool.product].binDir" placeholder="客户端 bin 目录（留空走 PATH）" clearable />
-              <div v-if="tool.downloadable" class="dbb-tool__download">
-                <ReInput v-model="toolDrafts[tool.product].downloadUrl" placeholder="https:// 官方客户端 zip 地址" clearable />
-                <ReButton size="small" :loading="toolBusy[tool.product]" :disabled="!toolDrafts[tool.product].downloadUrl" @click="downloadTool(tool)">下载</ReButton>
-              </div>
               <div class="dbb-tool__actions">
+                <ReButton
+                  v-if="tool.downloadable"
+                  size="small"
+                  :loading="toolBusy[tool.product]"
+                  :progress="toolDownloads[tool.product]?.state === 'RUNNING' && toolDownloads[tool.product].totalBytes > 0 ? Math.round(toolDownloads[tool.product].downloadedBytes / toolDownloads[tool.product].totalBytes * 100) : undefined"
+                  :disabled="toolBusy[tool.product] || !tool.downloadUrl"
+                  @click="downloadTool(tool)"
+                >{{ toolDownloads[tool.product]?.state === 'RUNNING' ? '下载中' : toolDownloads[tool.product]?.state === 'FAILURE' ? '重新下载' : toolDownloads[tool.product]?.state === 'SUCCESS' ? '重新下载' : '下载' }}</ReButton>
                 <ReButton size="small" :loading="toolBusy[tool.product]" @click="saveTool(tool)">保存</ReButton>
                 <ReButton size="small" :loading="toolBusy[tool.product]" @click="detectTool(tool)">检测</ReButton>
               </div>
               <div v-if="toolDownloads[tool.product]?.state === 'RUNNING'" class="dbb-tool__progress">
-                下载中… {{ Math.round((toolDownloads[tool.product].downloadedBytes || 0) / 1048576) }} MB
+                下载中… {{ toolDownloads[tool.product].totalBytes > 0 ? Math.round(toolDownloads[tool.product].downloadedBytes / toolDownloads[tool.product].totalBytes * 100) : '—' }}%
+                · {{ Math.round((toolDownloads[tool.product].downloadedBytes || 0) / 1048576) }} MB
                 <span v-if="toolDownloads[tool.product].totalBytes > 0"> / {{ Math.round(toolDownloads[tool.product].totalBytes / 1048576) }} MB</span>
               </div>
             </div>

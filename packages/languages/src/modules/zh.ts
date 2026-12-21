@@ -737,6 +737,7 @@ export default {
     themeSkinTabs: {
       default: "默认",
       springFestival: "春节",
+      pixel: "像素世界",
       densityFull: "全量装饰",
       densityStandard: "标准装饰",
       densityMinimal: "精简装饰",
