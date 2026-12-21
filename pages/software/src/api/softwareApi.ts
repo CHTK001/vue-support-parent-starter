@@ -7,6 +7,8 @@
 import { getAccessToken, http, unwrapResult } from "@repo/utils";
 import type {
   DirectoryProbe,
+  LibraryConfigView,
+  LocalLibrary,
   PagedData,
   ProviderPageQuery,
   SoftwareSettingView,
@@ -296,4 +298,30 @@ export async function getSettings(): Promise<SoftwareSettingView> {
 
 export async function saveSettings(values: Record<string, string>): Promise<SoftwareSettingView> {
   return unwrap<SoftwareSettingView>(await http().put("/ms/software/settings").data(body(values)));
+}
+
+/* ==================== 动态库 ==================== */
+
+export async function libraryConfig(): Promise<LibraryConfigView> {
+  return unwrap<LibraryConfigView>(await http().get("/ms/software/libraries"));
+}
+
+/** 保存动态库目录：空串 = 自动指向当前操作系统 lib */
+export async function saveLibraryDir(dir: string): Promise<LibraryConfigView> {
+  return unwrap<LibraryConfigView>(await http().put("/ms/software/libraries").data(body({ dir })));
+}
+
+/** 扫描本机动态库（生效的库目录下的 .dll/.so/.dylib，可关键字过滤） */
+export async function scanLibraries(keyword?: string): Promise<LocalLibrary[]> {
+  return unwrap<LocalLibrary[]>(await http().get("/ms/software/libraries/local").query({ keyword }));
+}
+
+/** 列出可下载的在线动态库（category=library 的已启用提供商） */
+export async function onlineLibraries(keyword?: string): Promise<SwProvider[]> {
+  return unwrap<SwProvider[]>(await http().get("/ms/software/libraries/online").query({ keyword }));
+}
+
+/** 下载动态库版本到配置的库目录（默认当前操作系统 lib） */
+export async function downloadLibraries(versionIds: number[]): Promise<SwJob> {
+  return unwrap<SwJob>(await http().post("/ms/software/libraries/download").data(body({ versionIds })));
 }

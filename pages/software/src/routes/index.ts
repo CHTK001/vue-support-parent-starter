@@ -1,7 +1,7 @@
 /**
  * 软件资源维护路由（@pages/software）。
  *
- * <p>一个菜单分组 + 4 个叶子页：软件管理 / 提供商管理 / 配置管理 / 软件任务。
+ * <p>一个菜单分组 + 5 个叶子页：软件管理 / 提供商管理 / 配置管理 / 软件任务 / 动态库管理。
  * 目录配置并入「配置管理」，版本清单并入「软件管理」的软件详情，
  * 不再单独占菜单（用户 2026-12-10 定版）。视图与 API 同源，宿主只需把本数组
  * 展开进路由表；后端出口由 monitor 宿主装配（`spring-api-support-common-software-starter`，
@@ -39,6 +39,12 @@ export const softwareRoutes: RouteConfigsTable[] = [
         name: "SoftwareJobs",
         component: () => import("../views/SoftwareJobsView.vue"),
         meta: { title: "软件任务", icon: "Odometer", showLink: true, keepAlive: true, rank: 4, isVisible: "1" },
+      },
+      {
+        path: "/software/libraries",
+        name: "SoftwareLibraries",
+        component: () => import("../views/SoftwareLibrariesView.vue"),
+        meta: { title: "动态库管理", icon: "Box", showLink: true, keepAlive: true, rank: 5, isVisible: "1" },
       },
     ],
   },

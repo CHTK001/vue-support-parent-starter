@@ -576,6 +576,15 @@ export default createVite({
     "@pages/control": "pages/control",
     // IoT 组态（@pages/meta2d）：Meta2D 自由布局组态设计器，接口 /v2/meta2d/**。
     "@pages/meta2d": "pages/meta2d",
+    // @meta2d/core 的 utility Worker 里 `import UPNG from '@lvcabral/upng'`，而它是 IIFE +
+    // module.exports 的 CJS（无 exports 字段），直接解析会在浏览器报
+    // "does not provide an export named 'default'"。指到实体文件让 esbuild 生成 default 封装。
+    // 用绝对路径：alias 值的相对路径基准不可靠（可能是 app root，也可能是 cwd）。
+    // 实体在 pnpm 内容寻址目录下（upng 是 @meta2d/core 的依赖，不提升到 app 或页包 node_modules）。
+    "@lvcabral/upng": join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../node_modules/.pnpm/@lvcabral+upng@2.4.0/node_modules/@lvcabral/upng/UPNG.js",
+    ),
     // 渠道管理页：直接复用 @pages/channel 的完整页面（品牌表 / 绑定 SSE / 模型开关 /
     // ChatClient / 文生图），宿主不再自建 api/channel.ts 与绑定逻辑。
     // createVite 的 REPO_ALIAS 把 @pages/channel 指到 pages/channel/src，与这里的
@@ -1062,8 +1071,14 @@ export default createVite({
       // @techui/scifi 内含 wasm-bindgen 胶水（index.js → core/core.js → core_bg.wasm，
       // 经 new URL(..., import.meta.url) 按模块地址取 wasm）：一旦被预打包，wasm 地址
       // 会落到 .vite-cache/deps/ 之下而 404。排除后按真实 node_modules 路径按需加载。
-      exclude: ["@repo/assets", "@repo/languages", "@techui/scifi"],
+      exclude: ["@repo/assets", "@repo/languages", "@techui/scifi", "@meta2d/core"],
+      // @meta2d/core 必须排除预构建：它用 new Worker(new URL('./workers/*/index.js', import.meta.url))
+      // 拉 4 个 module Worker，预打包会把 URL 基准改成 deps/ 下的产物，Worker 解析不到。
+      // 它内部 `import UPNG from '@lvcabral/upng'` 而该包是 IIFE + module.exports 的 CJS
+      // （package.json 无 exports），必须显式纳入预构建生成 default 导出，否则 utility Worker
+      // 直接报 "does not provide an export named 'default'"（2026-12-21 实测）。
       include: [
+      "@pages/meta2d > @lvcabral/upng",
       "element-plus",
       "@repo/theme",
       "@repo/ui",

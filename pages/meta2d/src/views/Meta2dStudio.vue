@@ -401,7 +401,7 @@ function openCanvas(data: Meta2dData): void {
     return;
   }
   meta2d.open(data);
-  penCount.value = (data.pens ?? []).length;
+  penCount.value = data.pens?.length ?? 0;
 }
 
 /** 重新加载：从后端取图纸并 open */
@@ -433,7 +433,9 @@ async function reloadCanvas(): Promise<void> {
 
 /** 序列化当前画布 */
 function currentData(): Meta2dData | null {
-  return meta2d ? meta2d.data : null;
+  // 必须用 getData()：内核 open 后 1 秒会清空 data.pens（penMap 才是实时数据），
+  // 直接 JSON.stringify(meta2d.data) 会存出一张没有图元的空图纸。
+  return meta2d ? meta2d.getData() : null;
 }
 
 /** 保存工程 */
@@ -457,7 +459,7 @@ async function onSave(): Promise<void> {
     });
     project.value = { ...project.value, ...saved };
     dirty.value = false;
-    penCount.value = (data?.pens ?? []).length;
+    penCount.value = data?.pens?.length ?? penCount.value;
     msgSuccess("已保存");
   } catch (e) {
     msgError(e instanceof Error ? e.message : "保存失败");
@@ -780,7 +782,8 @@ async function mountCanvas(): Promise<void> {
     });
     emitter?.on?.("patch", () => {
       dirty.value = true;
-      penCount.value = instance.data?.pens?.length ?? penCount.value;
+      // penMap 是实时数据源（data.pens 在 open 后会被内核清空）。
+      penCount.value = instance.penMap?.size ?? penCount.value;
     });
     await reloadCanvas();
   } catch (e) {

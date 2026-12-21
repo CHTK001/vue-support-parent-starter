@@ -188,6 +188,7 @@ const GROUP_LABELS: Record<string, string> = {
   http: "HTTP 与代理",
   scan: "扫描策略",
   check: "检查策略",
+  library: "动态库",
 };
 
 const groups = computed(() => {

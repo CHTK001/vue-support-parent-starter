@@ -169,3 +169,23 @@ export interface DirectoryProbe {
   message?: string;
   [key: string]: unknown;
 }
+
+/** 动态库配置视图（库目录默认指向当前操作系统 lib） */
+export interface LibraryConfigView {
+  /** 系统名（如 Windows） */
+  os?: string;
+  /** 已配置的库目录（空串 = 自动指向当前操作系统 lib） */
+  dir: string;
+  /** 生效的库目录（= dir 或缺省时的 OS lib） */
+  resolvedDir: string;
+  /** 当前操作系统的候选动态库目录 */
+  osLibPaths: string[];
+}
+
+/** 本机扫描到的动态库文件 */
+export interface LocalLibrary {
+  name: string;
+  path: string;
+  sizeBytes?: number;
+  modifiedAt?: string;
+}
