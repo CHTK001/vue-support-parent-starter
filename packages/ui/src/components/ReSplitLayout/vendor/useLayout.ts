@@ -12,6 +12,7 @@
  * 可像 VS Code 一样随意调换区域顺序的能力。</p>
  */
 import { ref, watch } from 'vue';
+import { userLocalStorage } from "../../shared/userScopedStorage";
 
 export interface PanelTab {
   id: string;
@@ -166,7 +167,7 @@ export function useLayout(options: UseLayoutOptions) {
   function loadLayout(): SplitNode {
     if (typeof window === 'undefined' || !storageKey) return defaultLayout;
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = userLocalStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.type === 'split') return parsed;
@@ -184,7 +185,7 @@ export function useLayout(options: UseLayoutOptions) {
     if (typeof window === 'undefined' || !storageKey) return;
     if (saveTimeout) clearTimeout(saveTimeout);
     saveTimeout = setTimeout(() => {
-      localStorage.setItem(storageKey, JSON.stringify(layout.value));
+      userLocalStorage.setItem(storageKey, JSON.stringify(layout.value));
     }, 500);
   }
 
@@ -363,7 +364,7 @@ export function useLayout(options: UseLayoutOptions) {
   function resetLayout() {
     layout.value = JSON.parse(JSON.stringify(defaultLayout)) as SplitNode;
     if (typeof window !== 'undefined' && storageKey) {
-      localStorage.removeItem(storageKey);
+      userLocalStorage.removeItem(storageKey);
     }
   }
 

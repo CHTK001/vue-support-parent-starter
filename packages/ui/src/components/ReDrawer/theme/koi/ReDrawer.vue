@@ -19,6 +19,7 @@ import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import "../../../shared/modern-vars.css";
 import "../../../shared/overlay-shell.css";
+import { userLocalStorage } from "../../../shared/userScopedStorage";
 
 defineOptions({ name: "ReDrawer", inheritAttrs: false });
 
@@ -143,7 +144,7 @@ const {
 } = useKoiWindowShell(visible, undefined, () => props.maximize, () => {
   if (!windowStoreKey.value) return null;
   try {
-    const raw = localStorage.getItem(windowStoreKey.value);
+    const raw = userLocalStorage.getItem(windowStoreKey.value);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { maximized?: unknown };
     return typeof parsed?.maximized === "boolean" ? parsed.maximized : null;
@@ -166,7 +167,7 @@ const storedDrawerMaximized = ref(false);
 function readStoredDrawerSize(): void {
   if (!windowStoreKey.value) return;
   try {
-    const raw = localStorage.getItem(windowStoreKey.value);
+    const raw = userLocalStorage.getItem(windowStoreKey.value);
     if (!raw) return;
     const parsed = JSON.parse(raw) as { size?: unknown; maximized?: unknown };
     if (typeof parsed?.size === "number" && parsed.size > 0) storedDrawerSize.value = parsed.size;
@@ -179,7 +180,7 @@ function readStoredDrawerSize(): void {
 function saveStoredDrawerSize(): void {
   if (!windowStoreKey.value) return;
   try {
-    localStorage.setItem(
+    userLocalStorage.setItem(
       windowStoreKey.value,
       JSON.stringify({
         size: storedDrawerSize.value ?? parseFloat(String(props.size)),
@@ -206,7 +207,7 @@ function persistDrawerSizeOnClose(): void {
   const current = resizedDrawerSize.value ?? storedDrawerSize.value ?? parseFloat(String(props.size));
   if (Number.isFinite(current) && current > 0) storedDrawerSize.value = current;
   try {
-    localStorage.setItem(
+    userLocalStorage.setItem(
       windowStoreKey.value,
       JSON.stringify({ size: storedDrawerSize.value, maximized: storedDrawerMaximized.value }),
     );

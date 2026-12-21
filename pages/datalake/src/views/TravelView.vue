@@ -141,7 +141,6 @@ const deleteRatio = computed(() => {
 });
 
 /** 热点表的最高变更量（排行条基准） */
-const peakHour = computed(() => insights.value?.peakHour ?? -1);
 const maxTableCount = computed(() => Math.max(1, ...(insights.value?.tables ?? []).map((item) => item.count)));
 const maxHotRowChanges = computed(() => Math.max(1, ...(insights.value?.hotRows ?? []).map((item) => item.changes)));
 
@@ -258,20 +257,6 @@ const distributionOption = computed<Record<string, unknown>>(() => ({
     ].filter((item) => item.value > 0),
   }],
 }));
-
-/**
- * 毫秒转日期键。
- *
- * @param ms 毫秒
- */
-function dateKey(ms?: number): string {
-  if (!ms || ms <= 0) {
-    return "";
-  }
-  const date = new Date(ms);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 /**
  * 毫秒时间格式化。

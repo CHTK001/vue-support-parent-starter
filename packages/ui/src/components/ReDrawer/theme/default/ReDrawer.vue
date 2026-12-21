@@ -12,6 +12,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { getStorageKey } from "@repo/config";
 import "../../../shared/modern-vars.css";
 import "../../../shared/overlay-shell.css";
+import { userLocalStorage } from "../../../shared/userScopedStorage";
 
 defineOptions({ name: "ReDrawer", inheritAttrs: true });
 
@@ -86,7 +87,7 @@ function restore(): void {
   const key = storageKey();
   if (!key) return;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = userLocalStorage.getItem(key);
     if (!raw) return;
     const state = JSON.parse(raw) as { size?: string | number; visible?: boolean };
     if (state.size != null) innerSize.value = state.size;
@@ -101,7 +102,7 @@ function save(): void {
   const key = storageKey();
   if (!key) return;
   try {
-    localStorage.setItem(
+    userLocalStorage.setItem(
       key,
       JSON.stringify({ size: innerSize.value, visible: visible.value }),
     );
@@ -123,7 +124,7 @@ watch(
     // 仅在无持久化数据时使用 prop 值
     const key = storageKey();
     if (key) {
-      const raw = localStorage.getItem(key);
+      const raw = userLocalStorage.getItem(key);
       if (raw) {
         try {
           const state = JSON.parse(raw) as { size?: string | number };

@@ -118,6 +118,7 @@ import type { CSSProperties } from "vue";
 import { getStorageKey } from "@repo/config";
 import { useMediaQuery } from "@vueuse/core";
 import ReDialogCloseFab from "../CloseFab.vue";
+import { userLocalStorage } from "../../shared/userScopedStorage";
 
 defineOptions({ name: "WindowsLayout", inheritAttrs: true });
 
@@ -222,7 +223,7 @@ function saveState() {
   const key = storageKey();
   if (!key) return;
   try {
-    localStorage.setItem(key, JSON.stringify({
+    userLocalStorage.setItem(key, JSON.stringify({
       x: winX.value, y: winY.value, w: winW.value, h: winH.value,
       minimized: isMinimized.value, maximized: isMaximized.value,
       halfSnap: halfSnap.value, visible: isVisible.value,
@@ -234,7 +235,7 @@ function restoreState() {
   const key = storageKey();
   if (!key) return;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = userLocalStorage.getItem(key);
     if (!raw) return;
     const s = JSON.parse(raw);
     if (typeof s.x === "number") winX.value = s.x;

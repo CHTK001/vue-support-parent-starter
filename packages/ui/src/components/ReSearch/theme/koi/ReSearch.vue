@@ -24,6 +24,7 @@ import ReSelect from "../../../ReSelect/ReSelect.vue";
 import type { ReSelectLoader } from "../../../ReSelect/types";
 import ReSearchToolbar from "../../ReSearchToolbar.vue";
 import "../../shared/research-vars.css";
+import { userLocalStorage } from "../../../shared/userScopedStorage";
 
 const ModernLayout = defineAsyncComponent(() => import("../../layouts/Modern.vue"));
 
@@ -209,7 +210,7 @@ const rememberKey = computed<string>(() => (rememberId.value ? getStorageKey(`re
 function readRemembered(): Record<string, unknown> | undefined {
   if (!rememberEnabled.value || typeof localStorage === "undefined") return undefined;
   try {
-    const raw = localStorage.getItem(rememberKey.value);
+    const raw = userLocalStorage.getItem(rememberKey.value);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as unknown;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
@@ -227,8 +228,8 @@ function persistRemembered(): void {
       if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
       active[k] = v;
     }
-    if (!Object.keys(active).length) localStorage.removeItem(rememberKey.value);
-    else localStorage.setItem(rememberKey.value, JSON.stringify(active));
+    if (!Object.keys(active).length) userLocalStorage.removeItem(rememberKey.value);
+    else userLocalStorage.setItem(rememberKey.value, JSON.stringify(active));
   } catch {
     /* 容量已满或被禁用，忽略 */
   }
@@ -237,7 +238,7 @@ function persistRemembered(): void {
 /** 清存档（重置时调用；不影响当前值，只删存档条目） */
 function clearRemembered(): void {
   if (!rememberKey.value || typeof localStorage === "undefined") return;
-  try { localStorage.removeItem(rememberKey.value); } catch { /* ignore */ }
+  try { userLocalStorage.removeItem(rememberKey.value); } catch { /* ignore */ }
 }
 
 /**

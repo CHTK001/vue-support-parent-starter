@@ -1104,6 +1104,7 @@ const internalPage = ref(paginationCfg.value.page ?? 1);
 const internalPageSize = ref(clampPageSize(paginationCfg.value.pageSize ?? DEFAULT_PAGE_SIZE, "paginationCfg.value.page-size"));
 // 强制响应式：用 shallowRef 或 triggerRef
 import { triggerRef } from "vue";
+import { userLocalStorage } from "../shared/userScopedStorage";
 watch(() => paginationCfg.value.page, (v) => { if (typeof v === "number") internalPage.value = v; });
 watch(
   () => paginationCfg.value.pageSize,
@@ -2978,7 +2979,7 @@ function loadColumnFilters(): Record<string, Array<string | number>> {
   const id = props.tableId || routePath || "";
   if (!id || typeof localStorage === "undefined") return {};
   try {
-    const raw = localStorage.getItem(getStorageKey(`re-table-filters:${id}`));
+    const raw = userLocalStorage.getItem(getStorageKey(`re-table-filters:${id}`));
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -2999,8 +3000,8 @@ function saveColumnFilters(): void {
   try {
     const store = getStorageKey(key);
     const active = Object.entries(columnFilters.value).filter(([, v]) => v && v.length);
-    if (!active.length) localStorage.removeItem(store);
-    else localStorage.setItem(store, JSON.stringify(Object.fromEntries(active)));
+    if (!active.length) userLocalStorage.removeItem(store);
+    else userLocalStorage.setItem(store, JSON.stringify(Object.fromEntries(active)));
   } catch { /* 容量满/禁用，忽略 */ }
 }
 
@@ -6460,7 +6461,7 @@ function readStoredLayout(): ReTableSwitchLayout | null {
     }
     // 旧版独立 key（仅当调用方显式传了 tableId 时才可能命中）
     if (props.tableId) {
-      const raw = window.localStorage.getItem(`re-table-layout:${props.tableId}`);
+      const raw = userLocalStorage.getItem(`re-table-layout:${props.tableId}`);
       if (raw === "table" || raw === "view" || raw === "card") return raw;
     }
   } catch {
@@ -6479,7 +6480,7 @@ function persistLayout(value: ReTableSwitchLayout): void {
   saveColumnState();
   // 旧 key 清掉：否则下次 readStoredLayout 仍会命中它，新选择写不进去
   try {
-    if (props.tableId) window.localStorage.removeItem(`re-table-layout:${props.tableId}`);
+    if (props.tableId) userLocalStorage.removeItem(`re-table-layout:${props.tableId}`);
   } catch {
     // 忽略写入失败
   }

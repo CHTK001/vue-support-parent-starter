@@ -22,6 +22,7 @@ import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import ReContextMenu from "../ReContextMenu/ReContextMenu.vue";
 import type { ReContextMenuItem } from "../ReContextMenu/types";
 import type { ReTabsContextMenu, ReTabsExpose, ReTabsItem, ReTabsLayout } from "./types";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 defineOptions({ name: "ReTabs", inheritAttrs: false });
 
@@ -135,7 +136,7 @@ function readStored(): string {
   const key = storageKey();
   if (!key) return "";
   try {
-    return localStorage.getItem(key) || "";
+    return userLocalStorage.getItem(key) || "";
   } catch {
     return "";
   }
@@ -146,8 +147,8 @@ function storeActive(name: string): void {
   const key = storageKey();
   if (!key) return;
   try {
-    if (name) localStorage.setItem(key, name);
-    else localStorage.removeItem(key);
+    if (name) userLocalStorage.setItem(key, name);
+    else userLocalStorage.removeItem(key);
   } catch {
     /* 忽略：localStorage 不可用时页面照常工作 */
   }

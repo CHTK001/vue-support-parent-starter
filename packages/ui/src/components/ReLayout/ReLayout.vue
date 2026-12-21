@@ -39,6 +39,7 @@ import ReIcon from '../ReIcon';
 import ReRailSplit from '../ReRailSplit/ReRailSplit.vue';
 import { readRailWidth } from '../ReRailSplit/readRailWidth';
 import type { ReLayoutMenu, ReLayoutTab } from './types';
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 const props = withDefaults(
   defineProps<{
@@ -176,7 +177,7 @@ const STACKED_MAX = 460;
 function readOrientation(): 'horizontal' | 'vertical' {
   if (!props.storageKey) return props.orientation;
   try {
-    const raw = localStorage.getItem(`${props.storageKey}.orientation`);
+    const raw = userLocalStorage.getItem(`${props.storageKey}.orientation`);
     if (raw === 'horizontal' || raw === 'vertical') return raw;
   } catch {
     /* 隐私模式 / 配额满：只影响记忆，不影响本次排布 */
@@ -291,7 +292,7 @@ const panelStorageKey = computed(() => (props.storageKey ? `${props.storageKey}.
 function readPanelCollapsed(): boolean {
   if (!props.storageKey) return props.panelCollapsed;
   try {
-    const raw = localStorage.getItem(`${props.storageKey}.panel.collapsed`);
+    const raw = userLocalStorage.getItem(`${props.storageKey}.panel.collapsed`);
     if (raw === '1') return true;
     if (raw === '0') return false;
   } catch {
@@ -319,7 +320,7 @@ watch(
 watch(panelCollapsedState, (next) => {
   if (props.storageKey) {
     try {
-      localStorage.setItem(`${props.storageKey}.panel.collapsed`, next ? '1' : '0');
+      userLocalStorage.setItem(`${props.storageKey}.panel.collapsed`, next ? '1' : '0');
     } catch {
       /* 记忆失败不影响当前折叠 */
     }
@@ -359,7 +360,7 @@ watch(
 watch(orientation, (next) => {
   if (props.storageKey) {
     try {
-      localStorage.setItem(`${props.storageKey}.orientation`, next);
+      userLocalStorage.setItem(`${props.storageKey}.orientation`, next);
     } catch {
       /* 记忆失败不影响当前排布 */
     }

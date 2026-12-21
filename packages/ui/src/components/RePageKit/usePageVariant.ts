@@ -6,6 +6,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
+import { userLocalStorage } from "../shared/userScopedStorage";
 import {
   normalizeVariant,
   readVariant,
@@ -45,7 +46,7 @@ export interface UsePageVariantResult {
  */
 export function usePageVariant(options: UsePageVariantOptions): UsePageVariantResult {
   const { pageKey, allowed, hotkeys = true } = options
-  const storage = typeof window !== 'undefined' ? window.localStorage : null
+  const storage = typeof window !== 'undefined' ? userLocalStorage : null
 
   const variant = ref<PageVariantId>(readVariant(pageKey, allowed, storage))
   const items = computed(() => variantItems(allowed))

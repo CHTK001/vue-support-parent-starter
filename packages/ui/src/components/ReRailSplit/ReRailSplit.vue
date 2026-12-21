@@ -35,6 +35,7 @@
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { readRailWidth } from './readRailWidth'
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 const props = withDefaults(
   defineProps<{
@@ -130,7 +131,7 @@ function onPointerEnd(e: PointerEvent): void {
 function persist(value: number): void {
   if (!props.storageKey) return
   try {
-    localStorage.setItem(props.storageKey, String(Math.round(value)))
+    userLocalStorage.setItem(props.storageKey, String(Math.round(value)))
   } catch {
     /* 隐私模式 / 配额满：宽度只在本次会话生效 */
   }

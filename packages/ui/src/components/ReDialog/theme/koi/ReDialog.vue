@@ -27,6 +27,7 @@ import { koiWindowCascadeNext, koiCascadeOffset } from "../../../shared/koiWindo
 import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import ReDialogCloseFab from "../../CloseFab.vue";
+import { userLocalStorage } from "../../../shared/userScopedStorage";
 
 defineOptions({ name: "ReDialog", inheritAttrs: false });
 
@@ -690,7 +691,7 @@ function saveWindowRect(): void {
   if (!windowStoreKey.value) return;
   try {
     const rect = freeRect.value;
-    localStorage.setItem(
+    userLocalStorage.setItem(
       windowStoreKey.value,
       JSON.stringify({
         left: rect?.left ?? null,
@@ -709,7 +710,7 @@ function saveWindowRect(): void {
 function readWindowState(): { rect: { left: number; top: number; width: number; height: number } | null; maximized: boolean | null } {
   if (!windowStoreKey.value) return { rect: null, maximized: null };
   try {
-    const raw = localStorage.getItem(windowStoreKey.value);
+    const raw = userLocalStorage.getItem(windowStoreKey.value);
     if (!raw) return { rect: null, maximized: null };
     const parsed = JSON.parse(raw) as {
       left?: unknown; top?: unknown; width?: unknown; height?: unknown; maximized?: unknown;
@@ -770,7 +771,7 @@ function syncFreeRectFromDom(): void {
 function saveSize(size: { width: number; height: number }): void {
   if (!resizeStoreKey.value) return;
   try {
-    localStorage.setItem(resizeStoreKey.value, JSON.stringify(size));
+    userLocalStorage.setItem(resizeStoreKey.value, JSON.stringify(size));
   } catch {
     /* 隐私模式 / 配额满：留不下就按默认尺寸打开 */
   }
@@ -779,7 +780,7 @@ function saveSize(size: { width: number; height: number }): void {
 function readSize(): { width: number; height: number } | null {
   if (!resizeStoreKey.value) return null;
   try {
-    const raw = localStorage.getItem(resizeStoreKey.value);
+    const raw = userLocalStorage.getItem(resizeStoreKey.value);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { width?: unknown; height?: unknown };
     if (typeof parsed?.width === "number" && typeof parsed?.height === "number") {

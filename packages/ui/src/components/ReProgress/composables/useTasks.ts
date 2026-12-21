@@ -8,6 +8,7 @@
  */
 import { reactive, watch, computed, ref } from "vue";
 import { getStorageKey } from "@repo/config";
+import { userLocalStorage } from "../../shared/userScopedStorage";
 import type {
   ReProgressApi,
   ReProgressSettings,
@@ -38,7 +39,7 @@ const genId = (): string => `task-${Date.now().toString(36)}-${(_uid++).toString
 
 const loadHistory = (): ReProgressTask[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = userLocalStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const list = JSON.parse(raw) as ReProgressTask[];
     return Array.isArray(list) ? list : [];
@@ -49,7 +50,7 @@ const loadHistory = (): ReProgressTask[] => {
 
 const loadSettings = (): ReProgressSettings => {
   try {
-    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    const raw = userLocalStorage.getItem(STORAGE_SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -62,7 +63,7 @@ const saveHistory = (tasks: ReProgressTask[]): void => {
     const finished = tasks
       .filter((t) => t.status === "success" || t.status === "failed" || t.status === "cancelled")
       .slice(0, HISTORY_LIMIT);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(finished));
+    userLocalStorage.setItem(STORAGE_KEY, JSON.stringify(finished));
   } catch {
     // localStorage 可能超过配额，忽略
   }
@@ -70,7 +71,7 @@ const saveHistory = (tasks: ReProgressTask[]): void => {
 
 const saveSettings = (settings: ReProgressSettings): void => {
   try {
-    localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+    userLocalStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // ignore
   }

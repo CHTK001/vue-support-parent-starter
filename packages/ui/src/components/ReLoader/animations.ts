@@ -1,5 +1,6 @@
 import { computed, ref, type ComputedRef, type Ref } from "vue";
 import { resolveLoaderDeployPolicy, type LoaderDeployPolicy } from "@repo/config";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 /**
  * 统一加载动画（唯一定义处）
@@ -189,12 +190,12 @@ export function readLoaderAnimation(
   appCode = resolveAppCode(),
 ): LoaderAnimationChoice {
   try {
-    const scoped = localStorage.getItem(loaderAnimationStorageKey(appCode));
+    const scoped = userLocalStorage.getItem(loaderAnimationStorageKey(appCode));
     const scopedKey = normalizeLoaderAnimation(scoped);
     if (scopedKey) return scopedKey;
 
     // 兼容只写过全局键的旧版本（doc-v2.js 里 LoadingPageStyle 走的就是这个键）
-    const globalKey = normalizeLoaderAnimation(localStorage.getItem(STORAGE_KEY));
+    const globalKey = normalizeLoaderAnimation(userLocalStorage.getItem(STORAGE_KEY));
     if (globalKey) return globalKey;
   } catch {
     // localStorage 被禁用（隐私模式 / iframe 三方 Cookie）：用兜底值，不影响加载
@@ -210,8 +211,8 @@ export function readLoaderAnimation(
  */
 export function writeLoaderAnimation(choice: LoaderAnimationChoice, appCode = resolveAppCode()): void {
   try {
-    localStorage.setItem(loaderAnimationStorageKey(appCode), choice);
-    localStorage.setItem(STORAGE_KEY, choice);
+    userLocalStorage.setItem(loaderAnimationStorageKey(appCode), choice);
+    userLocalStorage.setItem(STORAGE_KEY, choice);
   } catch {
     // 写不进去不抛：设置项在本次会话内仍然生效（组件走内存态）
   }

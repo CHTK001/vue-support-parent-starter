@@ -17,6 +17,7 @@
  */
 import { computed, ref, type ComputedRef, type Ref } from "vue";
 import { resolveLoaderDeployPolicy, type LoaderDeployPolicy } from "@repo/config";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 /** 用户偏好键（与 public/loader.js 的 LOADER_PREFS_KEY 一致） */
 export const LOADER_PREFS_KEY = "sys-loader-prefs";
@@ -134,8 +135,8 @@ function resolveAppCode(): string {
 /** 读取用户偏好（带 appCode 的键优先，全局键兜底；都没有就用默认） */
 export function readLoaderPrefs(appCode = resolveAppCode()): LoaderPrefs {
   try {
-    const scoped = appCode ? localStorage.getItem(`${LOADER_PREFS_KEY}:${appCode}`) : null;
-    const raw = scoped ?? localStorage.getItem(LOADER_PREFS_KEY);
+    const scoped = appCode ? userLocalStorage.getItem(`${LOADER_PREFS_KEY}:${appCode}`) : null;
+    const raw = scoped ?? userLocalStorage.getItem(LOADER_PREFS_KEY);
     if (!raw) return normalizeLoaderPrefs(null);
     return normalizeLoaderPrefs(JSON.parse(raw));
   } catch {
@@ -148,8 +149,8 @@ export function readLoaderPrefs(appCode = resolveAppCode()): LoaderPrefs {
 export function writeLoaderPrefs(prefs: LoaderPrefs, appCode = resolveAppCode()): void {
   try {
     const payload = JSON.stringify(normalizeLoaderPrefs(prefs));
-    localStorage.setItem(LOADER_PREFS_KEY, payload);
-    if (appCode) localStorage.setItem(`${LOADER_PREFS_KEY}:${appCode}`, payload);
+    userLocalStorage.setItem(LOADER_PREFS_KEY, payload);
+    if (appCode) userLocalStorage.setItem(`${LOADER_PREFS_KEY}:${appCode}`, payload);
   } catch {
     // 写不进去不抛：本次会话内仍然生效（组件走响应式内存态）
   }

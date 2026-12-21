@@ -1,3 +1,4 @@
+import { userLocalStorage } from "../shared/userScopedStorage";
 /**
  * 读取记在 localStorage 里的左栏宽度偏好。
  *
@@ -11,7 +12,7 @@
  */
 export function readRailWidth(key: string, fallback: number, min = 200, max = 560): number {
   try {
-    const raw = Number(localStorage.getItem(key))
+    const raw = Number(userLocalStorage.getItem(key))
     if (!Number.isFinite(raw) || raw <= 0) return fallback
     return Math.min(max, Math.max(min, raw))
   } catch {

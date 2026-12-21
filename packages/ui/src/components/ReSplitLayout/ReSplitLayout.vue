@@ -41,6 +41,7 @@ import {
   type PropType,
 } from 'vue';
 import { SplitLayout, ResizeHandle, useLayout, type PanelNode, type PanelTab, type SplitNode } from './vendor';
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 defineOptions({ name: 'ReSplitLayout', inheritAttrs: true });
 
@@ -210,7 +211,7 @@ function clampExplorer(value: number): number {
 function readExplorerWidth(): number {
   if (typeof window !== 'undefined' && props.explorerStorageKey) {
     try {
-      const raw = Number(window.localStorage.getItem(props.explorerStorageKey));
+      const raw = Number(userLocalStorage.getItem(props.explorerStorageKey));
       if (Number.isFinite(raw) && raw > 0) return clampExplorer(raw);
     } catch {
       // 隐私模式 / 存储被禁用：回落默认宽度
@@ -228,7 +229,7 @@ function onExplorerResize(delta: number) {
 function persistExplorerSize() {
   if (typeof window === 'undefined' || !props.explorerStorageKey) return;
   try {
-    window.localStorage.setItem(props.explorerStorageKey, String(explorerSize.value));
+    userLocalStorage.setItem(props.explorerStorageKey, String(explorerSize.value));
   } catch {
     // 忽略存储失败
   }

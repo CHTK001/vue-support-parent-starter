@@ -8,6 +8,7 @@
  */
 import type { ReTableColumnState } from "./types";
 import { getStorageKey } from "@repo/config";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 /** 存储适配器接口 */
 export interface ReTableColumnStorage {
@@ -29,7 +30,7 @@ export const localColumnStorage: ReTableColumnStorage = {
   get(key) {
     if (typeof localStorage === "undefined") return undefined;
     try {
-      const raw = localStorage.getItem(tableKey(key));
+      const raw = userLocalStorage.getItem(tableKey(key));
       if (!raw) return undefined;
       const parsed = JSON.parse(raw) as ReTableColumnState;
       // 简单校验
@@ -42,7 +43,7 @@ export const localColumnStorage: ReTableColumnStorage = {
   set(key, state) {
     if (typeof localStorage === "undefined") return;
     try {
-      localStorage.setItem(tableKey(key), JSON.stringify(state));
+      userLocalStorage.setItem(tableKey(key), JSON.stringify(state));
     } catch {
       /* 容量已满或被禁用，忽略 */
     }
@@ -50,7 +51,7 @@ export const localColumnStorage: ReTableColumnStorage = {
   remove(key) {
     if (typeof localStorage === "undefined") return;
     try {
-      localStorage.removeItem(tableKey(key));
+      userLocalStorage.removeItem(tableKey(key));
     } catch {
       /* ignore */
     }

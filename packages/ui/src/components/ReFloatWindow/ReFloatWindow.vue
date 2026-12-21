@@ -190,6 +190,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { CSSProperties } from "vue";
 import { ElMessageBox } from "element-plus";
+import { userLocalStorage } from "../shared/userScopedStorage";
 import {
   ArrowDown,
   ArrowLeft,
@@ -497,7 +498,7 @@ interface PersistState {
 function readPersisted(): PersistState | null {
   if (!props.persist || !persistKey.value) return null;
   try {
-    const raw = localStorage.getItem(persistKey.value);
+    const raw = userLocalStorage.getItem(persistKey.value);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PersistState;
     const r = parsed?.rect;
@@ -523,7 +524,7 @@ function savePersist(immediate = false): void {
         minimized: mode.value === "minimized",
         dock: dockPos.value,
       };
-      localStorage.setItem(persistKey.value, JSON.stringify(state));
+      userLocalStorage.setItem(persistKey.value, JSON.stringify(state));
     } catch {
       // 隐私模式 / 配额满：忽略，不影响交互
     }

@@ -19,6 +19,7 @@ import {
   watch } from "vue";
 import { getApiHttp, isCapabilityPathEnabled, IP_LOOKUP_PATH, type ApiResult } from "@repo/core";
 import ReDialog from "../ReDialog";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 const props = withDefaults(
   defineProps<{
@@ -85,7 +86,7 @@ const addressIcon = computed(() => {
 
 function readCache(ip: string): string | null {
   try {
-    const raw = localStorage.getItem(CACHE_PREFIX + ip);
+    const raw = userLocalStorage.getItem(CACHE_PREFIX + ip);
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (Date.now() - data.timestamp > CACHE_TTL) return null;
@@ -97,7 +98,7 @@ function readCache(ip: string): string | null {
 
 function writeCache(ip: string, address: string) {
   try {
-    localStorage.setItem(CACHE_PREFIX + ip, JSON.stringify({ address, timestamp: Date.now() }));
+    userLocalStorage.setItem(CACHE_PREFIX + ip, JSON.stringify({ address, timestamp: Date.now() }));
   } catch {
     /* ignore */
   }

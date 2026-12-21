@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { userLocalStorage } from "../shared/userScopedStorage";
 
 /** 变量（@ 提及）条目：name 即插入到正文里的变量名 */
 export interface ReTextareaVariable {
@@ -264,9 +265,9 @@ export function useDraft(options: {
     }
     try {
       if (options.value.value) {
-        localStorage.setItem(storageKey, options.value.value);
+        userLocalStorage.setItem(storageKey, options.value.value);
       } else {
-        localStorage.removeItem(storageKey);
+        userLocalStorage.removeItem(storageKey);
       }
     } catch {
       // 隐私模式 / 配额满：静默跳过，不影响输入
@@ -289,7 +290,7 @@ export function useDraft(options: {
       return;
     }
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = userLocalStorage.getItem(storageKey);
       // 有草稿即回填（包括正在编辑已有模板的场景：本地未保存的修改比库里内容新）
       if (saved) {
         options.value.value = saved;
@@ -311,7 +312,7 @@ export function useDraft(options: {
       return;
     }
     try {
-      localStorage.removeItem(storageKey);
+      userLocalStorage.removeItem(storageKey);
     } catch {
       // 忽略
     }
@@ -323,7 +324,7 @@ export function useDraft(options: {
       return false;
     }
     try {
-      return !!localStorage.getItem(storageKey);
+      return !!userLocalStorage.getItem(storageKey);
     } catch {
       return false;
     }

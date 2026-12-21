@@ -19,6 +19,7 @@
  */
 import type { App } from "vue";
 import { nextTick } from "vue";
+import { userLocalStorage } from "./userScopedStorage";
 
 /** 全局开关的 localStorage 键（值为 "1" 开 / "0" 关） */
 export const SWITCH_ANIMATION_STORAGE_KEY = "koi:ui:switch-animation";
@@ -41,7 +42,7 @@ export function canAnimateSwitch(): boolean {
 export function isSwitchAnimationEnabled(): boolean {
   if (typeof window === "undefined") return true;
   try {
-    const value = window.localStorage.getItem(SWITCH_ANIMATION_STORAGE_KEY);
+    const value = userLocalStorage.getItem(SWITCH_ANIMATION_STORAGE_KEY);
     if (value === null) return true;
     return value === "1";
   } catch {
@@ -60,7 +61,7 @@ export function resolveSwitchAnimationEnabled(override?: boolean): boolean {
 export function setSwitchAnimationEnabled(enabled: boolean): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(SWITCH_ANIMATION_STORAGE_KEY, enabled ? "1" : "0");
+    userLocalStorage.setItem(SWITCH_ANIMATION_STORAGE_KEY, enabled ? "1" : "0");
   } catch {
     // 写不进去就只在本次广播生效
   }
