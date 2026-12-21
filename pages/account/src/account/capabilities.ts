@@ -58,6 +58,45 @@ const DEFAULT_KEYS_BY_KIND: Record<string, string[]> = {
 };
 
 /**
+ * 账号种类 → 可选能力（编辑表单按此收敛展示）。
+ *
+ * <p>只放该种类「真的可能被标记」的能力，避免给邮箱账号展示「支付 / 地图 / 出图」这类
+ * 无关选项。API_KEY 是通用密钥（AI / 存储 / 支付都可能接入）保留全量；邮件 / 短信 /
+ * 手机号 / 银行卡各自收敛到自己的能力域。</p>
+ */
+export const ALLOWED_KEYS_BY_KIND: Record<string, string[]> = {
+  EMAIL: ['mail.send', 'mail.inbox', 'api', 'verify', 'webhook'],
+  SMS: ['sms', 'api', 'verify', 'webhook'],
+  API_KEY: [
+    'llm',
+    'agent',
+    'api',
+    'verify',
+    'storage',
+    'payment',
+    'device',
+    'web',
+    'oauth',
+    'webhook',
+    'search',
+    'map',
+    'translate',
+    'image',
+    'audio',
+    'video',
+    'data',
+  ],
+  TEMP_PHONE: ['sms', 'verify'],
+  PHONE: ['sms', 'verify'],
+  CREDIT_CARD: ['payment', 'verify'],
+};
+
+/** 某账号种类的可选能力键集合；未知种类回退 API_KEY（通用） */
+export function allowedCapabilityKeys(kind?: string | null): Set<string> {
+  return new Set(ALLOWED_KEYS_BY_KIND[kind || ''] ?? ALLOWED_KEYS_BY_KIND.API_KEY);
+}
+
+/**
  * 读出一条账号标记的能力标识。
  *
  * <p>兼容三种历史写法：数组、逗号分隔字符串、单个字符串；不在目录里的键直接丢弃，

@@ -400,7 +400,7 @@
     <div class="form-section" data-section="capability">用途能力</div>
     <ReFormItem label="能力标记">
       <el-checkbox-group v-model="form.capabilities" class="cap-group">
-        <el-checkbox-button v-for="tag in ACCOUNT_CAPABILITY_TAGS" :key="tag.key" :value="tag.key">
+        <el-checkbox-button v-for="tag in capabilityOptions" :key="tag.key" :value="tag.key">
           <ReIcon :name="tag.icon" :size="12" />
           <span>{{ tag.label }}</span>
         </el-checkbox-button>
@@ -452,7 +452,7 @@ import MessageTemplateSelect from '../../template/components/MessageTemplateSele
 import { confirmThen } from '../../shared/confirmThen';
 import { providerLabel } from '../secretProviders';
 import { providerSetupOf } from '../utils/mailProviderSetup';
-import { ACCOUNT_CAPABILITY_TAGS, readCapabilityKeys } from '../capabilities';
+import { ACCOUNT_CAPABILITY_TAGS, allowedCapabilityKeys, readCapabilityKeys } from '../capabilities';
 import ProviderLogo from '../views/components/ProviderLogo.vue';
 import { ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit';
 import {
@@ -699,6 +699,17 @@ const submitting = ref(false);
 
 /** 是否编辑 */
 const isEdit = computed(() => Boolean(props.account?.accountId));
+
+/**
+ * 可标记的能力（按账号种类收敛）。
+ *
+ * <p>只展示该种类「真的可能被标记」的能力；已标记但不在允许集里的键仍保留显示，
+ * 避免隐藏存量标记导致用户误以为被清掉。</p>
+ */
+const capabilityOptions = computed(() => {
+  const allowed = allowedCapabilityKeys(form.kind);
+  return ACCOUNT_CAPABILITY_TAGS.filter(tag => allowed.has(tag.key) || form.capabilities.includes(tag.key));
+});
 
 /* ---------- 草稿自动保存：未保存内容落 localStorage，刷新 / 误关可恢复 ---------- */
 
