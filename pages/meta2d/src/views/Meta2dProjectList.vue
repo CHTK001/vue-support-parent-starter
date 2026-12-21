@@ -105,7 +105,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { RePageResult, ReTableLoadParams } from "@repo/ui/re-table";
+import type { RePageResult, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import {
   datasourceOptions,
@@ -208,7 +208,7 @@ function datasourceName(id?: string | null): string {
     return "未绑定";
   }
   const hit = datasources.value.find((item) => item.meta2dDatasourceId === id);
-  return hit ? hit.meta2dDatasourceName : id;
+  return hit ? hit.meta2dDatasourceName : "数据源信息不可用";
 }
 
 /**
@@ -219,7 +219,7 @@ function datasourceName(id?: string | null): string {
  * @param params 分页参数
  * @returns 分页结果
  */
-async function loadProjects({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<Meta2dProject>> {
+const loadProjects: ReTableLoader<Meta2dProject> = async ({ page, pageSize }: ReTableLoadParams) => {
   try {
     const result = await pageProjects({
       pageNo: page,
@@ -227,17 +227,13 @@ async function loadProjects({ page, pageSize }: ReTableLoadParams): Promise<RePa
       keyword: filters.keyword || undefined,
       status: filters.status,
     });
-    const list = (result.data ?? []) as unknown as Meta2dProject[];
-    const records: Array<Record<string, unknown>> = list as unknown as Array<Record<string, unknown>>;
-    return {
-      total: result.total ?? records.length,
-      records,
-    };
+    const records = result.data ?? [];
+    return { total: result.total ?? records.length, records };
   } catch (e) {
     msgError(e instanceof Error ? e.message : "加载工程列表失败");
     return { total: 0, records: [] };
   }
-}
+};
 
 /** 重新拉列表 */
 function reload(): void {

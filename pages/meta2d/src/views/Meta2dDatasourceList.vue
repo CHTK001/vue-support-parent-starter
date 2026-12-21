@@ -120,7 +120,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { RePageResult, ReTableLoadParams } from "@repo/ui/re-table";
+import type { RePageResult, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import { datasourceTypes, pageDatasources, removeDatasource, saveDatasource } from "../api/meta2dApi";
 import type { Meta2dDatasource, Meta2dDatasourceType } from "../api/types";
@@ -207,14 +207,13 @@ function targetText(row: Meta2dDatasource): string {
   }
   return row.meta2dDatasourceDeviceId || "未选择设备";
 }
-
 /**
  * ReTable 远程 loader。
  *
  * @param params 分页参数
  * @returns 分页结果
  */
-async function loadDatasources({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<Meta2dDatasource>> {
+const loadDatasources: ReTableLoader<Meta2dDatasource> = async ({ page, pageSize }: ReTableLoadParams) => {
   try {
     const result = await pageDatasources({
       pageNo: page,
@@ -222,17 +221,13 @@ async function loadDatasources({ page, pageSize }: ReTableLoadParams): Promise<R
       keyword: filters.keyword || undefined,
       type: filters.type,
     });
-    const list = (result.data ?? []) as unknown as Meta2dDatasource[];
-    const records: Array<Record<string, unknown>> = list as unknown as Array<Record<string, unknown>>;
-    return {
-      total: result.total ?? records.length,
-      records,
-    };
+    const records = result.data ?? [];
+    return { total: result.total ?? records.length, records };
   } catch (e) {
     msgError(e instanceof Error ? e.message : "加载数据源失败");
     return { total: 0, records: [] };
   }
-}
+};
 
 /** 重新拉列表 */
 function reload(): void {
