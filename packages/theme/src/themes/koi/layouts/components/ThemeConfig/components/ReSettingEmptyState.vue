@@ -2,8 +2,8 @@
 /**
  * 空状态样式设置（仅管理员可见）
  *
- * 背景：ReEmpty 有三种样式 —— "el"（el-empty）/ "modern"（扁平空状态）/
- * "plot"（hairline 动画图）。业务里各自写死 layout 会导致全站空状态风格不一，
+ * 背景：ReEmpty 有两种样式 —— "el"（el-empty）/ "plot"（hairline 动画图）。
+ * 业务里各自写死 layout 会导致全站空状态风格不一，
  * 所以把「默认样式」收成部署配置 app.yaml `other.emptyState`，在这里给 admin
  * 一个即时切换入口。
  *
@@ -33,10 +33,9 @@ const emptyState = computed(() => appConfig.other.emptyState as EmptyStateConfig
 /** 仅管理员可改（含超级管理员） */
 const canEdit = isAdmin();
 
-/** 三种可选样式 */
+/** 两种可选样式 */
 const LAYOUTS = [
   { value: "el", labelKey: "emptyState.layout.el" },
-  { value: "modern", labelKey: "emptyState.layout.modern" },
   { value: "plot", labelKey: "emptyState.layout.plot" },
 ] as const;
 
@@ -46,9 +45,9 @@ const LAYOUTS = [
  */
 const FIGURES = HAIRLINE_FIGURE_KEYS;
 
-/** 当前选中的样式（关闭开关时预览也回落 el，所见即所得） */
+/** 当前选中的样式（关闭开关或配置值不是 plot 时预览回落 el，所见即所得） */
 const previewLayout = computed(() =>
-  emptyState.value.enable ? emptyState.value.layout : "el",
+  emptyState.value.enable && emptyState.value.layout === "plot" ? "plot" : "el",
 );
 
 /** 当前选中的图形（非法值/空值一律按 plot 展示） */

@@ -18,7 +18,7 @@
         <ReCard layout="simple" :radius="14" :padding="14" shadow="never" header="Top 会话流" class="flow-card">
           <template #header><span class="panel-title">Top 会话流</span></template>
           <div v-if="topFlows.length === 0" class="flow-empty">
-            <ReEmpty description="当前会话还没有可统计的会话流" layout="modern" />
+            <ReEmpty description="当前会话还没有可统计的会话流" />
           </div>
           <div v-else ref="barRef" class="chart-box"></div>
         </ReCard>
@@ -26,7 +26,7 @@
         <ReCard layout="simple" :radius="14" :padding="14" shadow="never" header="流明细" class="flow-card">
           <template #header><span class="panel-title">流明细</span></template>
           <div v-if="topFlows.length === 0" class="flow-empty">
-            <ReEmpty description="暂无数据" layout="modern" />
+            <ReEmpty description="暂无数据" />
           </div>
           <ul v-else class="flow-list">
             <li

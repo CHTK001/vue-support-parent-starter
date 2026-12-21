@@ -53,6 +53,10 @@
 /* popper/tooltip 弹层背景跟随主题亮暗 */
 :root {
   --el-bg-color-overlay: #ffffff;
+  /* el-card 背景变量提升到根级：Element Plus 只在 .el-card 元素上声明 --el-card-bg-color（= --el-fill-color-blank），
+     这里让非 .el-card 元素（控制台画布 / ReSplitLayout / 工作台顶栏等）也能复用同一「卡片底色」语义，
+     壁纸模式由 wallpaper.scss 在根级同步覆盖为半透明卡片色。 */
+  --el-card-bg-color: var(--el-fill-color-blank, var(--bg-container));
 }
 
 /* 体系默认字体（等宽 mono 优先，2026-12-18 定版）：Element Plus 有大量组件显式写 font-family:
@@ -66,6 +70,7 @@ html:root {
 }
 html.dark {
   --el-bg-color-overlay: #141414;
+  --el-card-bg-color: var(--el-bg-color-overlay);
 }
 
 /* 当前页面最大化CSS */

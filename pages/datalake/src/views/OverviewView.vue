@@ -523,13 +523,13 @@ onUnmounted(() => { active = false; if (trendTimer) { clearInterval(trendTimer);
 .dl-ov-warn { color: var(--status-warning) !important; font-weight: 650; }
 
 /* 指标轨：单卡发丝九宫格 */
-.dl-ov-rail { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--border-subtle); box-shadow: var(--shadow-sm); overflow: hidden; }
-.dl-ov-cell { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 13px 14px 12px; border: none; background: var(--bg-container); text-align: left; font: inherit; color: inherit; transition: background var(--duration-fast) var(--ease-out); }
+.dl-ov-rail { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--dl-space-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--border-subtle); box-shadow: var(--shadow-sm); overflow: hidden; }
+.dl-ov-cell { position: relative; display: flex; flex-direction: column; gap: var(--dl-space-1); min-width: 0; padding: var(--dl-space-3) var(--dl-space-3) var(--dl-space-2); border: none; background: var(--bg-container); text-align: left; font: inherit; color: inherit; transition: background var(--duration-fast) var(--ease-out); }
 .dl-ov-cell.is-clickable { cursor: pointer; }
 .dl-ov-cell.is-clickable:hover { background: var(--brand-50); }
 .dl-ov-cell.is-clickable:focus-visible { outline: none; box-shadow: var(--focus-ring); z-index: 1; }
 .dl-ov-cell.is-active { background: var(--brand-50); box-shadow: inset 0 -2px 0 var(--brand-500); }
-.dl-ov-cell__top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dl-ov-cell__top { display: flex; align-items: center; justify-content: space-between; gap: var(--dl-space-1); }
 .dl-ov-cell__label { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl-ov-cell__dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: var(--border-default); }
 .dl-ov-cell.is-brand .dl-ov-cell__dot { background: var(--brand-500); }
@@ -585,9 +585,9 @@ onUnmounted(() => { active = false; if (trendTimer) { clearInterval(trendTimer);
 .dl-ov-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; }
 
 /* 每服务一条脉搏的卡片 */
-.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: 16px; }
+.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: var(--dl-space-3); }
 .dl-ov-card { display: flex; flex-direction: column; overflow: hidden; }
-.dl-ov-card__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); }
+.dl-ov-card__head { display: flex; align-items: center; gap: var(--dl-space-2); padding: var(--dl-space-3) var(--dl-space-4); border-bottom: 1px solid var(--border-subtle); }
 .dl-ov-card__index { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 760; letter-spacing: 0.02em; color: var(--brand-600); background: var(--brand-50); border: 1px solid var(--brand-300); font-variant-numeric: tabular-nums; }
 .dl-ov-card__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dl-ov-card__title strong { font-size: 14px; font-weight: 680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -38,6 +38,8 @@
 - ~~阅读回执后端接入（发信注入 + 匿名像素 + 回执查询 + 开关）~~（2026-12-17，证据：`receipt-api.mjs` 真实 SMTP 发信 `tracked=true` + trackingUrl，查询 `openCount=0`，像素 `200 image/gif`，再查 `openCount=1` 并记录 ip/UA；已部署 194）
 - ~~账号资产页生产级逐控件验收（58 控件 + 业务断言 + 写路径还原）~~（2026-12-18/19，证据：全控件盘点 58 项（`inventory.json`）；逐控件 10 片跑完 0–57，52 PASS / 6 SKIP / 0 FAIL；业务断言最终 17/17（`results.json` + `results-filters.json`，两条筛选/排序断言在干净窗口复跑通过）；写路径真实写入并回读还原——能力条 8 个用途「已标记→已移除」、`设为默认`/`停用`/`收录密钥` 均经 `sys_account`/`sys_account_secret` 回读恢复（`status=1/default=0/capabilities=["verify"]/secret deleted=1`），删除仅到确认框并取消、账号仍在。报告 `D:\ch\验收报告\04-系统\账号资产生产级验收\账号资产生产级验收.md`，截图 `biz-*`/`drive-*`/`filters-*`。口径：`listAccounts` 无 `segment` 参数；索引按种类分组、排序只在组内；`关联渠道` KPI 是「重置到全量」；能力条点击是写接口。复跑前修正三处探针问题：常规 Chrome UA 绕过 `HeadlessChrome` 的 BotSniff 403、过期 storageState 重新铸造、排序按组内升序且临时邮箱行不取 `.idx-sub/.idx-tag`。）
 
+- ~~邮箱列表空态去除已删除的 ReEmpty modern 布局用法~~（2026-12-21，证据：`MailboxWorkspace.vue` `<ReEmpty :description="emptyText" />` 走默认 el；源码扫描 ReEmpty modern = 0；BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
 - 新邮件 Socket 推送改账号级开关（2026-12-18/21 完成）：后端 `MailNewMessagePoller` 总开关缺省开启、Socket 推送读账号 `config.notifySocket`（默认关），提交 `3142dc1ca`；前端账号表单「高级配置」新增「Socket 推送」开关（依附新邮件通知），提交 `02c882de4`。**已部署 194 并浏览器验收 PASS**：common-message jar 换到 `D:\monitor\upgrade-20261202\lib`（新 PID 确认晚于替换），登录账号资产编辑 163 账号→高级配置→两个开关默认关→点击后 `aria-checked=true`→保存 ACC_SAVE 200→回读 `config.notifySocket=true` 持久化→验后还原关闭。截图 `120-账号-Socket推送开关.png`（`D:\ch\验收报告\07-平台能力\邮箱工作台验收\`），证据 `socket3.log`。线上行为：轮询总开关缺省开启，Socket 推送仅该账号开启时经 `SocketSessionTemplate.broadcast("message",…)` 推新邮件，SSE 不受影响。

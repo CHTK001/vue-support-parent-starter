@@ -264,7 +264,6 @@ function showHelp(): void {
         <template #empty>
           <ReEmpty
             v-if="!loading"
-            layout="modern"
             :image-size="72"
             :description="String(searchModel.keyword ?? '').trim() ? '没有匹配的函数，换个关键字试试' : '还没有自定义函数，点击工具栏的「新建函数」开始'"
           />

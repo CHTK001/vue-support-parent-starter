@@ -936,7 +936,7 @@ defineExpose({ reload: load, reloadAcme: loadAcme });
   min-height: 100%;
   padding: 14px 16px 22px;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 顶部统计条 ---------- */

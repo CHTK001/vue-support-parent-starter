@@ -379,7 +379,7 @@ function onMenuCommand(command: string): void {
   height: 40px;
   padding: 0 8px;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-fill));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 0;
 }
 

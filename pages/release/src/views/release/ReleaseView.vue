@@ -373,7 +373,7 @@ import { useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { Files, Box, ArrowRight, EditPen, Delete, InfoFilled, Top, Monitor } from '@element-plus/icons-vue';
 import { http, unwrapResult } from '@repo/utils';
-import { fetchLocalAddress, saveHost } from '../../api';
+import { fetchLocalAddress, saveHost } from '@pages/server/api';
 import { osIconSvg, osLabel } from '../../utils/osIcon';
 import { trackTask } from '../../utils/processTasks';
 import { toastError } from '../../utils/errors';
@@ -383,7 +383,7 @@ import HostFilePicker from '../../components/HostFilePicker.vue';
 import { upgradeFromHostFile, uploadReleaseHostFile } from '../../api/releaseHostFile';
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
-import ReleaseEmptyState from '../../components/release/ReleaseEmptyState.vue';
+import ReleaseEmptyState from '../../components/ReleaseEmptyState.vue';
 
 const BASE = '/ms/server/release';
 

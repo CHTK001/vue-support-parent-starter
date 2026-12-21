@@ -983,13 +983,13 @@ onMounted(() => { void load(); });
 
 <style src="../styles/console.css"></style>
 <style scoped>
-.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; color: var(--text-primary); padding-right: 2px; }
+.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--dl-space-3); overflow: hidden; color: var(--text-primary); padding-right: var(--dl-space-1); }
 .dl-cfg-hero { flex: 0 0 auto; }
 .dl-cfg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 2px 8px 0; }
-.dl-cfg-grid { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dl-cfg-grid { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--dl-space-4); align-items: start; }
 .dl-cfg-card { min-width: 0; border-radius: var(--radius-xl); border-color: var(--border-subtle); background: var(--bg-container); box-shadow: var(--shadow-sm); overflow: hidden; }
-.dl-cfg-card :deep(.el-card__header) { padding: 13px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-container); }
-.dl-cfg-card :deep(.el-card__body) { padding: 16px; }
+.dl-cfg-card :deep(.el-card__header) { padding: var(--dl-space-3) var(--dl-space-4); border-bottom: 1px solid var(--border-subtle); background: var(--bg-container); }
+.dl-cfg-card :deep(.el-card__body) { padding: var(--dl-space-4); }
 .dl-cfg-card--info { grid-column: 1; grid-row: 1; }
 .dl-cfg-card--collectors { grid-column: 2; grid-row: 1; }
 .dl-cfg-wide { min-width: 0; }

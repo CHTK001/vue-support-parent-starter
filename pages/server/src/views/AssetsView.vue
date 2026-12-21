@@ -36,6 +36,8 @@ const HostHistoryView = defineAsyncComponent(() => import("./HostHistoryView.vue
 const ArgusFirewall = defineAsyncComponent(() => import("../components/profile/ArgusFirewall.vue"));
 // 设备（Argus 风格组件）：同样只作为主机资产右侧工作区页签渲染（不是独立页面）；只读、手动刷新、不接实时推送
 const ArgusDevices = defineAsyncComponent(() => import("../components/profile/ArgusDevices.vue"));
+// 任务计划（主机自己的计划任务：Windows 任务计划程序 / Linux systemd timers + cron / macOS launchd）；只读、手动刷新
+const ArgusSchedule = defineAsyncComponent(() => import("../components/profile/ArgusSchedule.vue"));
 const ScHostWorkbench = defineAsyncComponent(() => import("./ScHostWorkbench.vue"));
 const TerminalView = defineAsyncComponent(() => import("./TerminalView.vue"));
 // 虚拟桌面：SSH 模拟桌面壳（终端 / 文件 / 监控 / 命令），嵌在工作区页签里
@@ -709,6 +711,7 @@ type TabKind =
   | "env"
   | "firewall"
   | "devices"
+  | "scheduled-tasks"
   | "sysconfig"
   | "deleted"
   | "remote"
@@ -749,6 +752,8 @@ const TAB_KINDS: Record<TabKind, TabKindMeta> = {
   firewall: { label: "防火墙", icon: "Lock", section: "firewall" },
   // 设备不是 HostProfileView 的画像分区（不设 section），由工作区里的 ArgusDevices 分支直接渲染
   devices: { label: "设备", icon: "Monitor" },
+  // 任务计划（主机自己的计划任务，不是平台侧「调度信息」）：由工作区里的 ArgusSchedule 分支直接渲染
+  "scheduled-tasks": { label: "任务计划", icon: "Timer" },
   sysconfig: { label: "主机配置", icon: "Setting", section: "sysconfig" },
   deleted: { label: "已删除文件", icon: "Delete", section: "deleted" },
   remote: { label: "远控", icon: "Position" },
@@ -1181,6 +1186,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "环境变量", icon: "Document", command: "tab-env" },
       { label: "防火墙", icon: "Lock", command: "tab-firewall" },
       { label: "设备", icon: "Monitor", command: "tab-devices" },
+      { label: "任务计划", icon: "Timer", command: "tab-scheduled-tasks" },
       { separator: true },
       { label: "已删除文件", icon: "Delete", command: "tab-deleted" },
       { separator: true },
@@ -1355,7 +1361,7 @@ function ctxCommand(cmd: string): void {
     case "open-all-profile": {
       // 一次把画像分区全开出来：巡检某台机器时的批量动作
       ([
-        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall", "devices",
+        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks",
         "sysconfig", "deleted",
       ] as TabKind[])
         .forEach(k => openTab(h, k));
@@ -1769,6 +1775,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
   "tab-env": "env",
   "tab-firewall": "firewall",
   "tab-devices": "devices",
+  "tab-scheduled-tasks": "scheduled-tasks",
   "tab-sysconfig": "sysconfig",
   "tab-deleted": "deleted",
 };
@@ -1781,7 +1788,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
  */
 const HOST_REACH_TABS = new Set<TabKind>([
   "remote", "desktop", "files", "workbench", "ports", "processes", "services", "startup",
-  "disks", "mounts", "network", "env", "firewall", "devices", "sysconfig", "deleted",
+  "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks", "sysconfig", "deleted",
   "sys-log", "user-log", "software", "software-instance",
 ]);
 
@@ -3001,9 +3008,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 :host-name="hostNameOf(tabHostIdOf(tab.name))"
                 :platform="hostOsTypeOf(tabHostIdOf(tab.name))"
               />
-              <!-- 设备：主机资产右侧工作区页签（Argus 风格组件，只读、手动刷新、不接实时推送） -->
+              <!-- 设备：主机资产右侧工作区页签（Argus 风格组件，树形设备清单，只读、手动刷新、不接实时推送） -->
               <ArgusDevices
                 v-else-if="tabKindOf(tab.name) === 'devices'"
+                :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
+                :host-id="tabHostIdOf(tab.name)"
+                :host-name="hostNameOf(tabHostIdOf(tab.name))"
+                :platform="hostOsTypeOf(tabHostIdOf(tab.name))"
+              />
+              <!-- 任务计划：主机自己的计划任务（Windows 任务计划程序 / Linux systemd timers + cron / macOS launchd），只读、手动刷新 -->
+              <ArgusSchedule
+                v-else-if="tabKindOf(tab.name) === 'scheduled-tasks'"
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
                 :host-id="tabHostIdOf(tab.name)"
                 :host-name="hostNameOf(tabHostIdOf(tab.name))"
@@ -3633,7 +3648,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
 .rail-tool:hover:not(:disabled) {
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 .rail-tool:disabled {
@@ -3643,7 +3658,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
 .rail-tool.is-on {
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 .rail-tool.is-primary {
@@ -3712,7 +3727,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   flex-direction: column;
   gap: 6px;
   padding: 7px 8px;
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
   border-radius: var(--el-radius-md, 8px);
 }
 
@@ -3846,12 +3861,12 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 .rail-host.is-active {
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
+  background: var(--brand-50);
+  border-color: var(--brand-100);
 }
 
 .rail-host.is-checked {
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 .rail-host.is-off .rail-host__name {
@@ -3869,7 +3884,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
 .rail-host.is-drop-target {
   border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 /* 拖拽手柄：常态透明占位（避免 hover 时整行跳动），悬停浮出 */
@@ -4054,7 +4069,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
 .rail-host__ops button:hover {
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 /* 主机禁用 / 远控入口停用：行内按钮灰掉。仍可点，点了由 openTab 给出具体原因 */
@@ -4286,8 +4301,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
 .dock-quick__item:hover {
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
+  background: var(--brand-50);
+  border-color: var(--brand-100);
 }
 
 .dock-quick__item kbd {

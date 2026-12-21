@@ -19,6 +19,8 @@
       :loading="loading"
       refresh-tip="刷新"
       refresh-test-id="dsm-btn-refresh"
+      :feature-panel="wincF"
+      :show-sidebar="wincF.isOn('panel-sidebar')"
       :language="useSql ? 'SQL / InfluxQL' : 'Flux'"
       :workspace="connectionName"
       :breadcrumb="['数据源中心', connectionName, activeBucket || '总览']"
@@ -27,7 +29,7 @@
     >
       <template #toolbar>
         <!-- 查询方言：与「服务端是不是 v3」无关，可按实例实际支持情况就地切换 -->
-        <div class="dsm-dialect" data-testid="dsm-dialect-switch">
+        <div v-if="wincF.isOn('btn-dialect')" class="dsm-dialect" data-testid="dsm-dialect-switch">
           <button
             type="button"
             class="dsm-dialect-btn"
@@ -50,11 +52,11 @@
             SQL
           </button>
         </div>
-        <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" @click="testConnection" />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" :steps="autoRefreshSteps" />
-        <ReButton layout="square" type="primary" :tip="useSql ? 'SQL 查询' : 'Flux 查询'" icon="Search" data-testid="dsm-btn-query" @click="openQuery" />
-        <ReButton layout="square" type="primary" :tip="databaseModel ? '新建数据库' : '新建 Bucket'" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" :loading="bucketSaving" @click="openCreateBucket" />
-        <ReButton layout="square" tip="写入数据" icon="EditPen" data-testid="dsm-btn-write" :disabled="!source" :loading="writeSaving" @click="openWritePoint" />
+        <ReButton v-if="wincF.isOn('btn-test')" layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" @click="testConnection" />
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" :steps="autoRefreshSteps" />
+        <ReButton v-if="wincF.isOn('btn-query')" layout="square" type="primary" :tip="useSql ? 'SQL 查询' : 'Flux 查询'" icon="Search" data-testid="dsm-btn-query" @click="openQuery" />
+        <ReButton v-if="wincF.isOn('btn-create')" layout="square" type="primary" :tip="databaseModel ? '新建数据库' : '新建 Bucket'" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" :loading="bucketSaving" @click="openCreateBucket" />
+        <ReButton v-if="wincF.isOn('btn-write')" layout="square" tip="写入数据" icon="EditPen" data-testid="dsm-btn-write" :disabled="!source" :loading="writeSaving" @click="openWritePoint" />
       </template>
 
       <template #sidebar>
@@ -564,6 +566,7 @@ import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
@@ -596,6 +599,19 @@ import { useInfluxdbQuery, type Column } from "../../composables/useInfluxdbQuer
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 /** 弹出新页面（/influxdb/full standalone 路由，纯组件沉浸式） */
 const { isFullscreen } = useConsoleFullscreen();
+
+/**
+ * InfluxDB 控制台「功能面板」：面板 / 按钮逐项开关，按「当前用户 + influxdb」持久化。
+ */
+const wincF = useWincFeatures("influxdb", [
+  { id: "panel-sidebar", label: "资源管理器", hint: "连接树 / Bucket / 测量列表", group: "panel" },
+  { id: "btn-dialect", label: "查询方言切换", hint: "Flux / SQL · InfluxQL", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "btn-query", label: "查询入口", hint: "打开查询工作区", group: "button" },
+  { id: "btn-create", label: "新建 Bucket / 数据库", group: "button" },
+  { id: "btn-write", label: "写入数据", group: "button" },
+]);
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "InfluxDB 时序数据库"));
@@ -1805,7 +1821,7 @@ watch(source, applyConnectionInfo);
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .dsm-toolbar {
@@ -1990,7 +2006,7 @@ watch(source, applyConnectionInfo);
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border: 0;
   border-radius: 0;
   box-shadow: none;

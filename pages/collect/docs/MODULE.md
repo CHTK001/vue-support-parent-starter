@@ -66,6 +66,8 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~运行记录耗时列口径说明与浏览器复验~~（2026-12-16，证据：真实链路 2 条运行记录，`collectTaskCost` 19322/3371762 在界面显示 `19s` / `56m 12s`（无裸大毫秒）、列头 `title` 存在共 6 个、`task/page` 200 且 `total=2`；探针 `temp/monitor-run-direct.mjs` 3/3，结果 `截图-20261215/results-run-direct.json` 与 `24-run-records-direct.png`。**探针口径**：`ReCostText` 是 `defineThemeComponent` 异步 chunk，行渲染瞬间单元格为空，必须等 `.re-cost-text` 出现后再断言）
 
+- ~~函数/变量页空态去除已删除的 ReEmpty modern 布局用法~~（2026-12-21，证据：`FunctionView.vue` / `VariableView.vue` ReEmpty 走默认 el；源码扫描 ReEmpty modern = 0；BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
 ## 6. 任务：未完成

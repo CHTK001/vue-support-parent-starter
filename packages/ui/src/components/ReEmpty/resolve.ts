@@ -9,8 +9,8 @@
  * 这个纯函数里，并配单测锁住。</p>
  */
 
-/** 空状态可用的三种样式 */
-export type EmptyLayout = "el" | "modern" | "plot";
+/** 空状态可用的两种样式 */
+export type EmptyLayout = "el" | "plot";
 
 /** 全局配置里这一个对象的最小形状（不直接依赖 @repo/config 的完整类型，便于单测） */
 export interface EmptyStateLike {
@@ -20,11 +20,11 @@ export interface EmptyStateLike {
 }
 
 /** 全部可选布局（主题配置里按这个顺序出选项卡） */
-export const EMPTY_LAYOUTS: readonly EmptyLayout[] = ["el", "modern", "plot"];
+export const EMPTY_LAYOUTS: readonly EmptyLayout[] = ["el", "plot"];
 
 /** 把任意值收窄成合法布局；非法值一律当 "el" */
 export function normalizeEmptyLayout(value: unknown): EmptyLayout {
-  return value === "modern" || value === "plot" || value === "el" ? value : "el";
+  return value === "plot" || value === "el" ? value : "el";
 }
 
 /**
@@ -38,7 +38,7 @@ export function resolveEmptyLayout(
   config?: EmptyStateLike | null,
 ): EmptyLayout {
   // 1. 显式 prop 永远优先（业务里写死的 layout 不能被部署配置改掉）
-  if (propLayout === "el" || propLayout === "modern" || propLayout === "plot") {
+  if (propLayout === "el" || propLayout === "plot") {
     return propLayout;
   }
   // 2. 配置关闭 → 回落默认，与接入配置前逐字一致

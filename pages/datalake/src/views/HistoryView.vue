@@ -729,9 +729,9 @@ onMounted(() => {
 .dl-hist-stream__head {
   display: flex;
   align-items: center;
-  gap: 10px 12px;
+  gap: var(--dl-space-2) var(--dl-space-3);
   flex-wrap: wrap;
-  padding: 13px 16px;
+  padding: var(--dl-space-3) var(--dl-space-4);
   border-bottom: 1px solid var(--border-subtle);
 }
 .dl-hist-builder__title { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -750,7 +750,7 @@ onMounted(() => {
 .dl-hist-builder__title h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); display: flex; align-items: baseline; gap: 7px; }
 .dl-hist-builder__title h3 small { font-size: 11px; font-weight: 600; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .dl-hist-builder__title p { margin: 2px 0 0; font-size: 11.5px; color: var(--text-tertiary); line-height: 1.4; }
-.dl-hist-builder__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 14px; padding: 14px 16px 10px; }
+.dl-hist-builder__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--dl-space-3); padding: var(--dl-space-3) var(--dl-space-4) var(--dl-space-2); }
 .dl-hist-field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); min-width: 0; }
 .dl-hist-field :deep(.el-date-editor) { width: 210px; }
 .dl-hist-field.is-grow :deep(.el-date-editor) { width: 280px; }
@@ -805,7 +805,7 @@ onMounted(() => {
 .dl-hist-pager { display: inline-flex; align-items: center; gap: 8px; }
 .dl-hist-pager__now { min-width: 48px; text-align: center; font-size: 11.5px; font-weight: 650; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .dl-hist-inline-empty { border: none; margin: 16px; }
-.dl-hist-skeleton { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dl-hist-skeleton { padding: var(--dl-space-4); display: flex; flex-direction: column; gap: var(--dl-space-2); }
 .dl-hist-skel-row { height: 56px; border-radius: var(--radius-md); }
 .dl-hist-skel-row--head { height: 30px; opacity: 0.75; }
 

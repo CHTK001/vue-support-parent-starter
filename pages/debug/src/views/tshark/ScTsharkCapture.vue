@@ -119,7 +119,7 @@
           @clear-time-range="clearPacketTimeRange"
         />
         <div v-else class="tshark-panel__empty">
-          <ReEmpty description="选择一个抓包会话后查看报文" layout="modern" />
+          <ReEmpty description="选择一个抓包会话后查看报文" />
         </div>
       </template>
 
@@ -136,7 +136,7 @@
           @timeline-bucket="loadTimeline"
         />
         <div v-else class="tshark-panel__empty">
-          <ReEmpty description="选择一个抓包会话后查看统计" layout="modern" />
+          <ReEmpty description="选择一个抓包会话后查看统计" />
         </div>
       </template>
 
@@ -149,7 +149,7 @@
           @pick-flow="onPickFlow"
         />
         <div v-else class="tshark-panel__empty">
-          <ReEmpty description="选择一个抓包会话后查看会话流" layout="modern" />
+          <ReEmpty description="选择一个抓包会话后查看会话流" />
         </div>
       </template>
 
@@ -162,7 +162,7 @@
           @pick-anomaly="onPickAnomaly"
         />
         <div v-else class="tshark-panel__empty">
-          <ReEmpty description="选择一个抓包会话后查看诊断" layout="modern" />
+          <ReEmpty description="选择一个抓包会话后查看诊断" />
         </div>
       </template>
     </ScTsharkSessionDetailDialog>

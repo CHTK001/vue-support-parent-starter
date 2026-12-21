@@ -1,5 +1,5 @@
 <template>
-  <span class="re-trend" :class="[`re-trend--${layout}`, colorClass, { 're-trend--up': isUp, 're-trend--down': isDown }]">
+  <span class="re-trend" :class="[`re-trend--${resolvedLayout}`, colorClass, { 're-trend--up': isUp, 're-trend--down': isDown }]">
     <span class="re-trend__badge">
       <svg width="12" height="12" viewBox="0 0 12 12" class="re-trend__arrow" aria-hidden="true">
         <polygon v-if="isUp" points="6,1 11,10 1,10" />
@@ -29,6 +29,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const isUp = computed(() => props.value >= 0);
 const isDown = computed(() => props.value < 0);
+/** 归一化布局：不存在/非法的 layout 一律回落 el（纯文字兜底），不渲染未知修饰类 */
+const resolvedLayout = computed<"el" | "modern">(() => (props.layout === "modern" ? "modern" : "el"));
 
 const formatted = computed(() => {
   const abs = Math.abs(props.value);

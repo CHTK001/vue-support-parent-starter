@@ -441,7 +441,7 @@
                   </div>
                 </div>
                 <div v-else-if="!messages.length" class="mb-rows__empty">
-                  <ReEmpty layout="modern" :description="emptyText" />
+                  <ReEmpty :description="emptyText" />
                   <div class="mb-rows__empty-actions">
                     <ReButton v-if="emptyAction === 'sync'" size="small" type="primary" icon="Refresh" :loading="syncing" @click="syncAll()">同步拉取</ReButton>
                     <ReButton v-else-if="emptyAction === 'clear-search'" size="small" plain icon="Close" @click="clearKeyword">清空搜索</ReButton>

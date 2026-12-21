@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
       <ReButton v-for="id in correlatedIds" :key="id" text size="small" :title="id" @click="pickTraceId(id)">{{ id }}</ReButton>
     </div>
     <ReErrorState v-if="providersError" size="compact" :description="providersError" retry-text="重试" @retry="loadProviders" />
-    <ReEmpty v-else-if="!providersLoading && !providers.length" description="未安装支持链路查询的 SPI；日志事件仍可使用，安装实现后刷新即可" :image-size="56" />
+    <ReEmpty v-else-if="!providersLoading && !providers.length" layout="el" description="未安装支持链路查询的 SPI；日志事件仍可使用，安装实现后刷新即可" :image-size="56" />
     <ReErrorState v-if="error" size="compact" :description="error" retry-text="重试" @retry="loadSpans" />
     <p v-if="message" class="span-note" role="status">{{ message }}</p>
     <p v-if="loading" class="span-note" role="status" aria-live="polite">正在查询后端 Span…</p>

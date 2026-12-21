@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
-import { ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { ElAlert, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from "element-plus";
 import { ArrowRight, Coin, CopyDocument, Delete, Download, Edit, MoreFilled, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
@@ -276,26 +276,6 @@ async function unbindCollector(protocol: string, source: string): Promise<void> 
   finally { binding.value = false; }
 }
 
-/** 新建 webhook 订阅器 */
-const subscriberForm = ref({ id: "", url: "", secret: "", topics: "" });
-const subscriberVisible = ref(false);
-async function createSubscriber(): Promise<void> {
-  const id = subscriberForm.value.id.trim();
-  const url = subscriberForm.value.url.trim();
-  if (!id || !url) { msgError("请填写订阅器标识与推送地址"); return; }
-  if (!(url.startsWith("http://") || url.startsWith("https://"))) { msgError("推送地址必须是 http:// 或 https://"); return; }
-  const topics = subscriberForm.value.topics.split(/[,，\s]+/).map(topic => topic.trim()).filter(Boolean);
-  creating.value = true;
-  try {
-    await api.createSubscriber({ id, url, topics, secret: subscriberForm.value.secret.trim() || undefined });
-    msgSuccess(`订阅器「${id}」已创建`);
-    subscriberForm.value = { id: "", url: "", secret: "", topics: "" };
-    subscriberVisible.value = false;
-    await loadAll();
-  } catch (error) { msgError(errorText(error)); }
-  finally { creating.value = false; }
-}
-
 /** 删除订阅器（先确认） */
 async function removeSubscriber(row: DatalakeSubscriber): Promise<void> {
   try { await message.confirm(`删除订阅器「${row.subscriberId}」？删除后不再推送数据。`, "删除订阅器", "删除"); } catch { return; }
@@ -308,7 +288,6 @@ async function removeSubscriber(row: DatalakeSubscriber): Promise<void> {
   finally { deletingSubscriber.value = false; }
 }
 
-const creating = ref(false);
 const deletingSubscriber = ref(false);
 
 /** 触发采集器重新发现 */
@@ -447,7 +426,7 @@ async function refreshCollectors(): Promise<void> {
         <div class="dl-registry-toolbar"><div><strong>已登记订阅器</strong><span>管线投递到 realtime 目标时会推送给订阅器；未指定主题表示接收全部主题</span></div>
           <div class="dl-subscriber-actions">
             <ElInput v-model="registryKeyword" :prefix-icon="Search" clearable placeholder="搜索订阅器或主题" aria-label="搜索订阅器" />
-            <ElButton type="primary" :icon="Plus" :disabled="notEnabled" @click="subscriberVisible = true">新建订阅</ElButton>
+            <span class="dl-subscriber-readonly">订阅器由服务端 SPI 注册，页面不可新增</span>
           </div>
         </div>
         <ElTable :data="filteredSubscribers" height="100%" class="dl-registry-table">
@@ -456,7 +435,7 @@ async function refreshCollectors(): Promise<void> {
           <ElTableColumn label="操作" width="120"><template #default="{ row }"><ElButton link type="danger" :icon="Delete" :loading="deletingSubscriber" :aria-label="`删除订阅器 ${row.subscriberId}`" @click="removeSubscriber(row as DatalakeSubscriber)">删除</ElButton></template></ElTableColumn>
           <template #empty><ElEmpty :description="loading ? '正在读取订阅器…' : '还没有订阅器'" :image-size="64" /></template>
         </ElTable>
-        <div class="dl-registry-footer">共 {{ filteredSubscribers.length }} 个订阅器 · 新建后按 webhook 推送 JSON</div>
+        <div class="dl-registry-footer">共 {{ filteredSubscribers.length }} 个订阅器 · 由服务端 SPI 注册后按 webhook 推送 JSON</div>
       </section>
 
       <section v-else class="dl-registry-pane" aria-label="已注册投递目标">
@@ -466,36 +445,30 @@ async function refreshCollectors(): Promise<void> {
       </section>
     </template>
 
-    <ElDialog v-model="subscriberVisible" title="新建 webhook 订阅器" width="520px" :close-on-click-modal="false">
-      <div class="pe-field">
-        <label for="subscriber-id">订阅器标识</label>
-        <ElInput id="subscriber-id" v-model="subscriberForm.id" maxlength="128" placeholder="如 warehouse-events" :disabled="creating" />
-      </div>
-      <div class="pe-field">
-        <label for="subscriber-url">推送地址</label>
-        <ElInput id="subscriber-url" v-model="subscriberForm.url" placeholder="https://example.com/hook" :disabled="creating" />
-      </div>
-      <div class="pe-field">
-        <label for="subscriber-topics">主题（可选）</label>
-        <ElInput id="subscriber-topics" v-model="subscriberForm.topics" placeholder="留空接收全部主题，多个用逗号分隔" :disabled="creating" />
-      </div>
-      <div class="pe-field">
-        <label for="subscriber-secret">验签密钥（可选）</label>
-        <ElInput id="subscriber-secret" v-model="subscriberForm.secret" placeholder="填写后请求带 X-Datalake-Signature" :disabled="creating" />
-      </div>
-      <template #footer>
-        <ElButton :disabled="creating" @click="subscriberVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="creating" :disabled="!subscriberForm.id.trim() || !subscriberForm.url.trim()" @click="createSubscriber">创建订阅器</ElButton>
-      </template>
-    </ElDialog>
-
     <PipelineEditor ref="editor" :sinks="sinks" :stages="stages" :pipelines="pipelines" :saving="saving" @save="savePipeline" />
   </div>
 </template>
 
 <style scoped>
-.datalake-workspace { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); color: var(--text-primary); overflow: hidden; }
-.dl-toolbar, .dl-toolbar-actions, .dl-tabs, .dl-summary, .dl-filters, .dl-batch, .dl-detail-heading, .dl-detail-tabs, .dl-json-tools, .dl-registry-toolbar, .dl-sink-name, .dl-topic-list { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.datalake-workspace {
+  --dl-space-1: var(--space-1, 4px);
+  --dl-space-2: var(--space-2, 8px);
+  --dl-space-3: var(--space-3, 12px);
+  --dl-space-4: var(--space-4, 16px);
+  --dl-space-5: var(--space-5, 20px);
+  --dl-space-6: var(--space-6, 24px);
+  --dl-space-7: var(--space-7, 32px);
+  --dl-space-8: var(--space-8, 48px);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dl-space-3);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+.dl-toolbar, .dl-toolbar-actions, .dl-tabs, .dl-summary, .dl-filters, .dl-batch, .dl-detail-heading, .dl-detail-tabs, .dl-json-tools, .dl-registry-toolbar, .dl-sink-name, .dl-topic-list { display: flex; align-items: center; gap: var(--dl-space-2); min-width: 0; }
 .dl-toolbar { justify-content: space-between; flex: 0 0 auto; flex-wrap: wrap; }
 .dl-toolbar-actions { margin-left: auto; flex-wrap: wrap; }
 .dl-toolbar-actions :deep(.el-button + .el-button), .dl-batch :deep(.el-button + .el-button) { margin-left: 0; }
@@ -569,8 +542,8 @@ async function refreshCollectors(): Promise<void> {
 .dl-unavailable { background: var(--bg-container); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
 .dl-unavailable p { color: var(--text-tertiary); font-size: var(--font-size-body); margin: 0 0 var(--space-4); }
 .dl-registry-pane { flex: 1; }
-.dl-registry-toolbar { justify-content: space-between; gap: var(--space-4); padding: var(--space-4); }
-.dl-registry-toolbar > div:first-child { display: flex; flex-direction: column; gap: var(--space-2); }
+.dl-registry-toolbar { justify-content: space-between; gap: var(--dl-space-4); padding: var(--dl-space-4); }
+.dl-registry-toolbar > div:first-child { display: flex; flex-direction: column; gap: var(--dl-space-2); }
 .dl-registry-toolbar strong { font-size: var(--font-size-body); }
 .dl-registry-toolbar span { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-registry-toolbar > .el-input { width: 260px; }

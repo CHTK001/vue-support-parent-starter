@@ -13344,10 +13344,10 @@ onBeforeUnmount(() => {
   gap: 0;
   padding: 0;
   /* 与 Winc 画布同底（--ws-card），避免底部/网格区域仍是纯白 --bg-container 的色差 */
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   color: var(--text-primary);
   /* vxe 只读 --vxe-ui-* 变量；在 .dbm 上声明后，表格按最近祖先解析到 koi 值 */
-  --vxe-ui-layout-background-color: var(--ws-card, var(--bg-elevated));
+  --vxe-ui-layout-background-color: var(--el-card-bg-color, var(--ws-card));
   --vxe-ui-font-color: var(--text-primary);
   --vxe-ui-font-primary-color: var(--text-primary);
   --vxe-ui-font-lighten-color: var(--text-secondary);
@@ -13356,7 +13356,7 @@ onBeforeUnmount(() => {
   --vxe-ui-input-border-color: var(--border-default);
   --vxe-ui-base-popup-border-color: var(--border-default);
   --vxe-ui-table-border-color: var(--border-default);
-  --vxe-ui-table-header-background-color: var(--ws-card, var(--bg-elevated));
+  --vxe-ui-table-header-background-color: var(--el-card-bg-color, var(--ws-card));
   --vxe-ui-table-header-font-color: var(--text-primary);
   --vxe-ui-table-row-hover-background-color: var(--bg-hover);
   --vxe-ui-table-row-striped-background-color: color-mix(in srgb, var(--text-primary) 3%, var(--bg-elevated));
@@ -13713,7 +13713,7 @@ onBeforeUnmount(() => {
   min-height: 40px;
   margin: 0;
   padding: 4px 10px;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border: 0;
   border-bottom: 1px solid var(--ws-border, var(--border-default));
   border-radius: 0;
@@ -13723,7 +13723,19 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
+}
+/* ReTable / vxe 画布与 Winc 同底：ReTable 默认 --rt-bg = --el-bg-color（纯白），
+   在 JDBC 控制台里覆盖为 --ws-card（#fbfbfc），与侧栏 / 工具条 / 状态栏上方的画布一致，
+   消除打开表后「网格纯白 vs 其它区域 off-white」的底部色差。 */
+.dbm-main :deep(.re-table) {
+  --rt-bg: var(--el-card-bg-color, var(--ws-card));
+  --vxe-ui-layout-background-color: var(--el-card-bg-color, var(--ws-card));
+  --vxe-ui-table-header-background-color: var(--el-card-bg-color, var(--ws-card));
+}
+.dbm-main :deep(.re-table--separated > .re-table__main),
+.dbm-main .dbm-table-view {
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 底部状态栏 ---------- */

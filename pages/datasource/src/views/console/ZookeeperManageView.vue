@@ -20,13 +20,15 @@
       :loading="loading"
       refresh-tip="刷新"
       refresh-test-id="dsm-btn-refresh"
+      :feature-panel="wincF"
+      :show-sidebar="wincF.isOn('panel-sidebar')"
       language="ZooKeeper"
       :workspace="source ? source.name : '未选择数据源'"
       :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '节点树']"
       @refresh="refresh"
     >
       <template #toolbar>
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-layout')"
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
           :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
@@ -35,10 +37,10 @@
           @click="toggleLayoutOrientation"
         />
 
-        <ReButton layout="square" tip="集群信息" icon="Monitor" data-testid="dsm-btn-cluster" :disabled="!source" :loading="clusterLoading" @click="openCluster" />
-        <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-                <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-        <ReButton layout="square" type="primary" tip="新建节点" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
+        <ReButton v-if="wincF.isOn('btn-cluster')" layout="square" tip="集群信息" icon="Monitor" data-testid="dsm-btn-cluster" :disabled="!source" :loading="clusterLoading" @click="openCluster" />
+        <ReButton v-if="wincF.isOn('btn-test')" layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
+                <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ReButton v-if="wincF.isOn('btn-create')" layout="square" type="primary" tip="新建节点" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
       </template>
 
       <template #sidebar>
@@ -345,6 +347,7 @@ import ReRelationGraph from "@repo/ui/re-relation-graph";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
 import "@repo/ui/surface";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
@@ -385,6 +388,18 @@ interface FlatNode {
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 /** 弹出新页面（standalone /full 路由，纯组件沉浸式） */
 const { isFullscreen } = useConsoleFullscreen();
+
+/**
+ * ZooKeeper 控制台「功能面板」：面板 / 按钮逐项开关，按「当前用户 + zookeeper」持久化。
+ */
+const wincF = useWincFeatures("zookeeper", [
+  { id: "panel-sidebar", label: "资源管理器", hint: "znode 树 / 路径筛选", group: "panel" },
+  { id: "btn-layout", label: "分屏方向切换", hint: "左右分栏 / 上下分屏", group: "button" },
+  { id: "btn-cluster", label: "集群信息", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "btn-create", label: "新建节点", group: "button" },
+]);
 
 const rootExpanded = ref(false);
 const treeNodes = ref<FlatNode[]>([]);

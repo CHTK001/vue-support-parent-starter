@@ -151,8 +151,8 @@ onActivated(() => {
       </div>
     </div>
 
-     <div class="blocked-note">
-       最多显示 500 条当前被拦截的身份记录。解除后，已经本地暂停的 SDK 仍需等待暂停期结束或刷新页面。
+      <div class="blocked-note">
+       最多显示 500 条当前被拦截的身份记录。解除后，已经本地暂停的日志上报客户端仍需等待暂停期结束或刷新页面。
        <ReInput v-model="keyword" class="blocked-input blocked-input--search" placeholder="过滤应用 / 用户 / 类别" aria-label="过滤拦截记录" />
      </div>
      <div v-if="loadError" class="blocked-error" role="alert">

@@ -6487,6 +6487,14 @@ function persistLayout(value: ReTableSwitchLayout): void {
 }
 
 /**
+ * 归一化表格布局：只有 view / card 是独立渲染分支，其余（含不存在/历史拼错的布局值）
+ * 一律回落 table，避免主体分支全部不匹配导致表体空白。
+ */
+function normalizeTableLayout(value: unknown): ReTableLayout {
+  return value === "view" || value === "card" ? value : "table";
+}
+
+/**
  * 当前生效布局。
  *
  * <p>两种情况下完全听 props.layout：{@code layoutSwitch=false}（不提供切换器）、
@@ -6495,9 +6503,11 @@ function persistLayout(value: ReTableSwitchLayout): void {
  * 用户切换只改这里，主体分支统一读 activeLayout。</p>
  */
 const activeLayout = ref<ReTableLayout>(
-  props.layoutSwitch === false || props.layoutPersist === false
-    ? props.layout
-    : (readStoredLayout() ?? props.layout),
+  normalizeTableLayout(
+    props.layoutSwitch === false || props.layoutPersist === false
+      ? props.layout
+      : (readStoredLayout() ?? props.layout),
+  ),
 );
 // 本组件的切换动画由下方 FLIP 自己实现，告知全局 mixin 不要对根再起一份
 const selfVm = getCurrentInstance();
@@ -6507,7 +6517,7 @@ markSwitchAnimationHandled(selfVm);
 watch(
   () => props.layout,
   (val) => {
-    activeLayout.value = val;
+    activeLayout.value = normalizeTableLayout(val);
   },
 );
 
@@ -6616,8 +6626,9 @@ watch(activeLayout, (to, from) => {
 
 /** 切换布局 */
 function switchLayout(key: ReTableSwitchLayout): void {
-  if (key === activeLayout.value) return;
-  activeLayout.value = key;
+  const next = normalizeTableLayout(key);
+  if (next === activeLayout.value) return;
+  activeLayout.value = next;
 }
 
 /* ========== 布局切换动画（2026-12-16，FLIP） ==========

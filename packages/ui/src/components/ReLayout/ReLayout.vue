@@ -664,12 +664,12 @@ function closeTab(tab: ReLayoutTab): void {
   color: var(--ws-text, var(--text-primary));
   /* 2026-12-19 扁平化（对齐截图）：整块工作台是一张连续的 --ws-card 画布（#fbfbfc），
      区域之间只用 1px 分隔线划界，不再用岛式灰框 + 两张圆角白卡 */
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-layout__toolbar {
   flex: none;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 1px solid var(--ws-border, var(--border-default));
 }
 .re-layout__toolbar:empty {
@@ -716,7 +716,7 @@ function closeTab(tab: ReLayoutTab): void {
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border: 0;
   border-radius: 0;
 }
@@ -810,7 +810,7 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   flex-direction: column;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-top: 1px solid var(--ws-separator, var(--border-default));
 }
 
@@ -920,7 +920,7 @@ function closeTab(tab: ReLayoutTab): void {
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-radius: 0;
 }
 
@@ -932,7 +932,7 @@ function closeTab(tab: ReLayoutTab): void {
   padding: 0 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
   scrollbar-width: none;
 }
@@ -1206,7 +1206,7 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   flex-direction: column;
   min-height: 0;
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-top: 1px solid var(--ws-separator, var(--border-default));
 }
 .re-layout__bottom-head {

@@ -78,11 +78,19 @@ const props = withDefaults(
   },
 );
 
-/** 归一化布局：layout 优先；el/default → element；未传 layout 时沿用 variant */
+/** 归一化布局：layout 优先；el/default → element；不存在/未知的值一律回落 element */
 const resolvedVariant = computed(() => {
   const layout = props.layout;
-  if (layout) return layout === "el" || layout === "default" ? "element" : layout;
-  return props.variant === "default" ? "element" : props.variant;
+  if (layout) {
+    if (layout === "el" || layout === "default") return "element";
+    return layout === "element" || layout === "capsule" || layout === "koi" || layout === "icon" || layout === "underline"
+      ? layout
+      : "element";
+  }
+  if (props.variant === "default") return "element";
+  return props.variant === "element" || props.variant === "capsule" || props.variant === "koi" || props.variant === "icon" || props.variant === "underline"
+    ? props.variant
+    : "element";
 });
 
 const emit = defineEmits<{

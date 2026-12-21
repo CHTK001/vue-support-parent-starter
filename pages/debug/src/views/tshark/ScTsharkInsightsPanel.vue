@@ -39,7 +39,6 @@
       <ReEmpty
         v-else-if="anomalies.length === 0"
         :description="filtered ? '当前过滤下没有命中常见异常' : '没有命中常见异常，这条会话看起来很干净'"
-        layout="modern"
       />
 
       <ul v-else class="insight-list">

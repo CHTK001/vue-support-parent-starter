@@ -27,6 +27,7 @@
         :disabled="disabled"
         :aria-haspopup="true"
         :aria-expanded="isOpen"
+        @keydown="onTriggerKeydown"
       >
         <span v-if="$slots.trigger" class="re-select-modern__trigger-leading">
           <slot name="trigger" />
@@ -80,6 +81,7 @@
       <div v-if="filterable" class="re-select-modern__search">
         <ReIcon name="Search" :size="14" class="re-select-modern__search-icon" />
         <input
+          ref="searchInputRef"
           v-model="searchText"
           class="re-select-modern__search-input"
           type="text"
@@ -91,6 +93,12 @@
           :placeholder="placeholder"
           @keydown="onSearchKeydown"
         />
+        <kbd class="re-select-modern__search-kbd" aria-hidden="true">{{ kbdHint }}</kbd>
+      </div>
+
+      <!-- 结果计数/空结果（#429 口径：搜索词非空时以 role=status 播报） -->
+      <div v-if="filterable && searchText.trim()" class="re-select-modern__result-summary" role="status">
+        {{ resultSummary }}
       </div>
 
       <!-- 最近区（#027 口径：搜索词为空时显示；选中即记历史由父层负责，这里只上抛事件） -->
@@ -226,13 +234,14 @@
 
               <div class="re-select-modern__option-body">
                 <div class="re-select-modern__option-main">
-                  <span class="re-select-modern__option-label">{{ opt.label }}</span>
+                  <span class="re-select-modern__option-label" v-html="highlight(opt.label)"></span>
                   <span v-if="opt.tag" class="re-select-modern__option-tag" :style="tagStyle(opt)">
                     {{ opt.tag }}
                   </span>
                   <span v-else-if="opt.premium" class="re-select-modern__option-tag re-select-modern__option-tag--premium">
                     高级
                   </span>
+                  <span v-if="opt.meta" class="re-select-modern__option-meta-right">{{ opt.meta }}</span>
                 </div>
                 <div v-if="opt.description || opt.consumption" class="re-select-modern__option-meta">
                   <span v-if="opt.description" class="re-select-modern__option-desc">{{ opt.description }}</span>
@@ -324,6 +333,8 @@ interface ModernOption {
   premium?: boolean;
   consumption?: string;
   group?: string;
+  /** 行内右侧元数据（如"Designer"、"4.2 MB"），与标签同一强，靠 margin-left:auto 贴右 */
+  meta?: string;
   [key: string]: unknown;
 }
 
@@ -402,8 +413,14 @@ const modelValue = defineModel<string | number | (string | number)[] | null>({ d
 
 const isOpen = ref(false);
 const searchText = ref("");
+const searchInputRef = ref<HTMLInputElement | null>(null);
 /** 触发栏内容切换动画开关（#430 的 is-new swap）：单选关闭后短暂置真 */
 const triggerSwapping = ref(false);
+
+/** 搜索快捷键提示：mac 显示 ⌘K，其余显示 Ctrl K（#429 的 .u429-kb 同口径） */
+const kbdHint = computed<string>(() =>
+  /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || "") ? "⌘K" : "Ctrl K",
+);
 
 /* ===== 宽度自适应：popover 与触发栏同宽 ===== */
 const triggerRef = ref<HTMLElement | null>(null);
@@ -714,6 +731,43 @@ onBeforeUnmount(() => {
   if (closeTimer) clearTimeout(closeTimer);
   closeTimer = null;
 });
+
+/**
+ * 关键词高亮（#429 的 hl 同口径）：把选项 label 里命中当前搜索词的部分包成 <mark>，
+ * 其余部分 HTML 转义后原样输出。搜索词为空时原样输出（也转义，label 来自数据源）。
+ */
+function highlight(label: string): string {
+  const esc = (s: string) =>
+    s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[c]);
+  const kw = searchText.value.trim().toLowerCase();
+  if (!kw) return esc(label);
+  const idx = label.toLowerCase().indexOf(kw);
+  if (idx < 0) return esc(label);
+  return (
+    esc(label.slice(0, idx)) + "<mark>" + esc(label.slice(idx, idx + kw.length)) + "</mark>" + esc(label.slice(idx + kw.length))
+  );
+}
+
+/** 结果计数/空结果播报（#429 的 T.count / T.none 同口径）：搜索词非空时显示 */
+const resultSummary = computed<string>(() => {
+  const n = navigableOptions.value.length;
+  return n ? `${n} 条结果` : props.emptyText || "暂无匹配选项";
+});
+
+/**
+ * 触发栏 Ctrl / ⌘ + K：打开面板并把焦点放进搜索框（#429 的 Ctrl K 快捷入口）。
+ * 重复按下时聚焦回搜索框；未开启 filterable 时不接管（搜索框不存在）。
+ */
+function onTriggerKeydown(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K"))) return;
+  if (!props.filterable || props.disabled) return;
+  e.preventDefault();
+  isOpen.value = true;
+  void nextTick(() => {
+    searchInputRef.value?.focus();
+  });
+}
 </script>
 
 <style scoped>
@@ -1012,6 +1066,32 @@ onBeforeUnmount(() => {
 .re-select-modern__search-input::placeholder {
   color: var(--text-tertiary);
 }
+/* 搜索快捷键 hint（#429 的 .u429-kb 同口径） */
+.re-select-modern__search-kbd {
+  flex: none;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-container);
+  display: inline-grid;
+  place-items: center;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+/* 结果计数行（#429 的 T.count / T.none 同口径） */
+.re-select-modern__result-summary {
+  flex-shrink: 0;
+  padding: 0 4px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
 
 /* Loading */
 .re-select-modern__loading {
@@ -1142,9 +1222,30 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 关键词高亮（#429 的 mark 同口径：不加底色，只加粗 + 品牌色） */
+.re-select-modern__option-label mark {
+  background: none;
+  color: var(--brand-600);
+  font-weight: 700;
+}
 .re-select-modern__option.is-selected .re-select-modern__option-label {
   color: var(--brand-600);
   font-weight: 650;
+}
+.re-select-modern__option.is-selected .re-select-modern__option-label mark {
+  color: var(--brand-700, var(--brand-600));
+}
+
+/* 行内右侧元数据（与标签同一行，贴右；#429 的 .u429-m 同口径） */
+.re-select-modern__option-meta-right {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--font-size-small);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
 }
 
 /* 标签 chip：默认品牌浅底，显式 tagColor 时由内联 style 覆盖 */

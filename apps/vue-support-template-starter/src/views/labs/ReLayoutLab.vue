@@ -1214,7 +1214,20 @@ interface LabSettingRow {
   resettable?: boolean
 }
 
-const settingsSections = computed(() => [
+interface LabSettingGroup {
+  title: string
+  description?: string
+  rows: LabSettingRow[]
+}
+
+interface LabSettingSection {
+  id: string
+  label: string
+  icon: string
+  groups: LabSettingGroup[]
+}
+
+const settingsSections = computed<LabSettingSection[]>(() => [
   {
     id: 'general',
     label: '通用',
@@ -1963,8 +1976,7 @@ function onBranchAction(action: { id: string }): void {
       :tabs="tabViews"
       :tab-max-width="tabMaxWidth"
       :tab-min-width="tabMinWidth"
-      :sidebar-width="300"
-      :right-min="360"
+       :right-min="360"
       :show-tabs="layoutPrefs.tabs"
       :show-statusbar="layoutPrefs.statusbar"
       :bottom-tabs="terminalTabs"
@@ -2344,7 +2356,7 @@ function onBranchAction(action: { id: string }): void {
                   :step="row.step"
                   size="small"
                   :aria-label="row.label"
-                  @update:model-value="(value: number | undefined) => onSettingsRow({ sectionId: settingsActive, rowId: row.id, value: Number(value ?? 0) })"
+                   @update:model-value="(value: number | null | undefined) => onSettingsRow({ sectionId: settingsActive, rowId: row.id, value: Number(value ?? 0) })"
                 />
               </div>
             </div>

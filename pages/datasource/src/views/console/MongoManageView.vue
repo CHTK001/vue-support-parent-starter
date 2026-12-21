@@ -20,13 +20,15 @@
       :loading="loading"
       refresh-tip="刷新"
       refresh-test-id="dsm-btn-refresh"
+      :feature-panel="wincF"
+      :show-sidebar="wincF.isOn('panel-sidebar')"
       language="MongoDB"
       :workspace="source ? source.name : '未选择数据源'"
       :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '集合数据']"
       @refresh="refresh"
     >
       <template #toolbar>
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-layout')"
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
           :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
@@ -35,7 +37,7 @@
           @click="toggleLayoutOrientation"
         />
 
-        <div class="dsm-db-select" data-testid="dsm-db-select">
+        <div v-if="wincF.isOn('btn-db')" class="dsm-db-select" data-testid="dsm-db-select">
           <ReSelect
             v-model="activeDatabase"
             :options="dbOptions"
@@ -45,9 +47,9 @@
             @change="onDbChange"
           />
         </div>
-        <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
-        <ReButton size="small" icon="EditPen" tip="写入操作" show-text data-testid="dsm-btn-write" :disabled="!source" @click="openWrite">写入操作</ReButton>
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ReButton v-if="wincF.isOn('btn-test')" size="small" icon="Connection" tip="测试连接" show-text data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
+        <ReButton v-if="wincF.isOn('btn-write')" size="small" icon="EditPen" tip="写入操作" show-text data-testid="dsm-btn-write" :disabled="!source" @click="openWrite">写入操作</ReButton>
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
       </template>
 
       <template #sidebar>
@@ -224,6 +226,7 @@ import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
@@ -252,6 +255,18 @@ type Column = { prop: string; label: string; width?: number | string; minWidth?:
 const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
 /** MongoManageView: standalone /full route -> pure-component immersive mode */
 const { isFullscreen } = useConsoleFullscreen();
+
+/**
+ * MongoDB 控制台「功能面板」：面板 / 按钮逐项开关，按「当前用户 + mongodb」持久化。
+ */
+const wincF = useWincFeatures("mongodb", [
+  { id: "panel-sidebar", label: "资源管理器", hint: "数据库 / 集合 / 文档树", group: "panel" },
+  { id: "btn-layout", label: "分屏方向切换", hint: "左右分栏 / 上下分屏", group: "button" },
+  { id: "btn-db", label: "数据库选择", hint: "切换当前逻辑库", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-write", label: "写入操作", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+]);
 
 /** 逻辑库列表 */
 const databases = ref<MongoDatabase[]>([]);

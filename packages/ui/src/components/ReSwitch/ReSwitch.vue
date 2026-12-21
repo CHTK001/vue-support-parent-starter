@@ -83,13 +83,17 @@ const ariaLabel = computed(() => {
 });
 
 const layoutComp = shallowRef<Component | null>(null);
-/** 归一化布局：el/default → 默认布局 */
-const resolvedLayout = computed(() => (props.layout === "el" || props.layout === "default" ? "default" : props.layout));
+/** 归一化布局：el/default 与不存在/未知的值统一回落默认布局（ReSwitch 的 el 基座） */
+const normalizeSwitchLayout = (value: unknown): string => {
+  if (value === "card" || value === "modern" || value === "square" || value === "popover" || value === "radio") return value;
+  return "default";
+};
+const resolvedLayout = computed(() => normalizeSwitchLayout(props.layout));
 
 watch(
   () => props.layout,
-  async (layout) => {
-    layout = layout === "el" || layout === "default" ? "default" : layout;
+  async (rawLayout) => {
+    const layout = normalizeSwitchLayout(rawLayout);
     try {
       if (layout === "card") {
         const mod = await import("./layouts/CardReSwitch.vue");

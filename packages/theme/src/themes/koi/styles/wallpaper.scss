@@ -80,6 +80,7 @@ html.koi-wallpaper-on .el-menu--popup {
  * 只覆盖 --el-card-bg-color，不碰 --el-bg-color：
  * 后者是全局底色，表格、下拉、弹窗都在用，动它会一起变透。
  */
+html.koi-wallpaper-on,
 html.koi-wallpaper-on .el-card {
   --el-card-bg-color: color-mix(in srgb, var(--el-bg-color-overlay) 72%, transparent);
 }

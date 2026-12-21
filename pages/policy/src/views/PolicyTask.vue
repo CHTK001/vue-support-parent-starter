@@ -9,7 +9,7 @@
  *
  * 页面采用“主导航 + 当前工作区 + 单一操作区”的控制台结构，避免卡片嵌套。
  */
-import { computed, nextTick, onMounted, provide, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, provide, ref, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 
@@ -47,6 +47,7 @@ import PolicyLogTab from "./policy/logs/PolicyLogTab.vue";
 import { usePolicyHit } from "./policy/composables/usePolicyHit";
 import { POLICY_HIT_KEY } from "./policy/composables/policyHitContext";
 import { TABLE_TOOLBAR, rowKeyOf } from "./policy/shared/policyTable";
+import { getPolicySections } from "../sections";
 
 /**
  * 页面文案全部走 i18n，key 命名空间 policy.*
@@ -95,6 +96,8 @@ type MainTabName =
 
 interface TableReloadRef {
   reload: () => Promise<void> | void;
+  /** 策略中心页签额外暴露的深链入口（其它页签不实现，可选） */
+  selectModule?: (name: string) => void;
 }
 
 /**
@@ -129,7 +132,7 @@ async function refreshSection(fn: () => Promise<void> | void): Promise<void> {
 
 
 
-const activeMainTab = ref<MainTabName>("overview");
+const activeMainTab = ref<string>("overview");
 const loadedMainTabs = ref<Record<MainTabName, boolean>>({
   overview: true,
   hotreload: false,
@@ -141,7 +144,21 @@ const loadedMainTabs = ref<Record<MainTabName, boolean>>({
   center: false,
 });
 
-const mainTabs = computed(() => [
+/**
+ * 主导航页签定义：内置九个分区 + 其它模块经 {@link registerPolicySection}
+ * 注册的外部分区（额外分区追加在日志管理之后，作为可集成的安装「插槽」）。
+ */
+interface MainTabDef {
+  name: string;
+  label: string;
+  caption: string;
+  icon: string;
+}
+
+/** 外部分区（空数组 = 没有外部分区，行为与原先完全一致） */
+const externalSections = computed(() => getPolicySections());
+
+const mainTabs = computed<MainTabDef[]>(() => [
   { name: "overview", label: t("policy.nav.overview.label"), caption: t("policy.nav.overview.caption"), icon: "DataBoard" },
   { name: "hotreload", label: t("policy.nav.hotreload.label"), caption: t("policy.nav.hotreload.caption"), icon: "Setting" },
   { name: "ratelimit", label: t("policy.nav.ratelimit.label"), caption: t("policy.nav.ratelimit.caption"), icon: "Stopwatch" },
@@ -151,8 +168,28 @@ const mainTabs = computed(() => [
   { name: "route", label: t("policy.nav.route.label"), caption: t("policy.nav.route.caption"), icon: "Link" },
   { name: "center", label: t("policy.nav.center.label"), caption: t("policy.nav.center.caption"), icon: "Lock" },
   { name: "logs", label: t("policy.nav.logs.label"), caption: t("policy.nav.logs.caption"), icon: "Document" },
+  ...externalSections.value.map((s) => ({
+    name: s.name,
+    label: s.label,
+    caption: s.caption,
+    icon: s.icon ?? "Grid",
+  })),
 ]);
 const activeMainMeta = computed(() => mainTabs.value.find((item) => item.name === activeMainTab.value) ?? mainTabs.value[0]);
+
+/** 当前活动的外部分区定义（命中外部注册名才非空） */
+const activeSection = computed(
+  () => externalSections.value.find((s) => s.name === activeMainTab.value) ?? null,
+);
+
+/** 解析为可渲染的组件：懒加载 loader 经 defineAsyncComponent 包一层 */
+const activeSectionView = computed(() => {
+  const def = activeSection.value;
+  if (!def) return null;
+  return typeof def.component === "function"
+    ? defineAsyncComponent(def.component as () => Promise<Component>)
+    : def.component;
+});
 
 const currentSectionLoading = computed(() => {
   if (activeMainTab.value === "overview") return overviewLoading.value;
@@ -398,6 +435,9 @@ onMounted(() => {
 
         <!-- 日志管理：各实现经 policyEvents 推事件，这里只订阅展示 -->
         <PolicyLogTab v-else-if="activeMainTab === 'logs'" />
+
+        <!-- 外部分区：其它模块注册进策略控制台的页面（see ../sections.ts） -->
+        <component :is="activeSectionView" v-else-if="activeSectionView" :key="activeMainTab" />
       </main>
     </div>
 
@@ -440,7 +480,8 @@ onMounted(() => {
   gap: 10px;
   height: 100%;
   min-height: 0;
-  padding: 8px 14px 12px;
+  /* 外边距归零：koi 全局 .main-content 已带 8px 内边距，这里不再自加（2026-12-21 定版） */
+  padding: 0;
   overflow: auto;
   box-sizing: border-box;
 }
@@ -455,7 +496,8 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   flex: none;
-  padding: 2px 0 10px;
+  /* hero 不再自己加内边距：外间距由布局层 gap 表达，外边距由 koi 壳承载（2026-12-21 定版） */
+  padding: 0;
   border-bottom: 1px solid var(--policy-line);
 }
 
@@ -688,7 +730,7 @@ onMounted(() => {
 }
 
 @media screen and (max-width: 768px) {
-  .policy-console { overflow: auto; padding: 6px 10px 10px; }
+  .policy-console { overflow: auto; }
   .policy-hero { flex-direction: column; align-items: stretch; }
   .policy-hero__actions { width: 100%; justify-content: space-between; }
   .policy-metrics { grid-template-columns: 1fr; }

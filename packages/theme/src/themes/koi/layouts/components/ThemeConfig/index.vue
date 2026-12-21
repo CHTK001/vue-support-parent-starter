@@ -1451,7 +1451,7 @@ function sanitizeOtherPreference(value: unknown): PlainRecord {
   if (emptyState) {
     const output: PlainRecord = {};
     if (typeof emptyState.enable === "boolean") output.enable = emptyState.enable;
-    if (["el", "modern", "plot"].includes(String(emptyState.layout))) output.layout = emptyState.layout;
+    if (["el", "plot"].includes(String(emptyState.layout))) output.layout = emptyState.layout;
     if (typeof emptyState.hairline === "string") output.hairline = emptyState.hairline;
     if (Object.keys(output).length) other.emptyState = output;
   }

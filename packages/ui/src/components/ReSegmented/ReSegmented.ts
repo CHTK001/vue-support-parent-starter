@@ -57,12 +57,14 @@ export default defineComponent({
 
     return () => {
       const { layout, iconSize, tooltipProps, ...nativeProps } = props;
+      /** 归一化布局：只有 icon 走图标形态，其余（含不存在/非法的 layout 值）一律回落 el */
+      const resolvedLayout = layout === "icon" ? "icon" : "el";
       return h(ElSegmented, mergeProps(attrs, nativeProps, {
         ref: segmentedRef,
-        class: ["re-segmented", `re-segmented--${layout}`],
+        class: ["re-segmented", `re-segmented--${resolvedLayout}`],
         "onUpdate:modelValue": (value: string | number | boolean) => emit("update:modelValue", value),
         onChange: (value: string | number | boolean) => emit("change", value),
-      }), layout === "icon" ? { ...slots, default: renderIconOption } : slots);
+      }), resolvedLayout === "icon" ? { ...slots, default: renderIconOption } : slots);
     };
   },
 });

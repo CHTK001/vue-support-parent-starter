@@ -868,7 +868,7 @@ export interface TabsMemoryTipConfig {
  *
  * <ul>
  *   <li>{@code enable: false}：一律回落 el-empty，与没有这段配置时逐字一致；</li>
- *   <li>{@code layout}："el"（el-empty）/ "modern"（扁平空状态）/ "plot"（hairline 动画图）。</li>
+ *   <li>{@code layout}："el"（el-empty）/ "plot"（hairline 动画图）。</li>
  * </ul>
  *
  * <p>主题配置抽屉里的「空状态样式」仅 admin 可见可改，改动写回 appConfig，
@@ -878,7 +878,7 @@ export interface EmptyStateConfig {
   /** 是否启用配置（false 时全部回落 el-empty） */
   enable: boolean;
   /** 未显式传 layout 时使用的样式 */
-  layout: "el" | "modern" | "plot";
+  layout: "el" | "plot";
   /**
    * 「plot（动画图）」用哪个 hairline 图形（默认 "plot"）。
    *

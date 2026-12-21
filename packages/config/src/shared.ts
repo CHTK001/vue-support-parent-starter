@@ -590,7 +590,7 @@ export const defaultAppConfig: AppConfig = {
       adaptColor: false,
     },
     // 空状态默认样式：默认 true + "el" —— 与没有这段配置时完全一致（el-empty）。
-    // 主题配置抽屉里 admin 可改成 modern / plot，作用于所有未显式传 layout 的 ReEmpty。
+    // 主题配置抽屉里 admin 可改成 plot（动画图），作用于所有未显式传 layout 的 ReEmpty。
     emptyState: {
       enable: true,
       layout: "el",

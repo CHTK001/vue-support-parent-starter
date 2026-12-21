@@ -546,7 +546,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
   const color = c[def.colorKey];
   const readData = connectedSeriesData(def.read, start, now);
   const series: Array<Record<string, unknown>> = [{
-    name: def.label, type: "line", smooth: 0.4, symbol: "circle", symbolSize: 5, data: readData, showSymbol: false, connectNulls: true,
+    name: def.label, type: "line", smooth: 0.6, smoothMonotone: "x", symbol: "circle", symbolSize: 5, data: readData, showSymbol: false, connectNulls: true,
     lineStyle: { color, width: 1.5 }, itemStyle: { color },
     areaStyle: { color, opacity: 0.12 },
   }];
@@ -560,7 +560,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
     const secColor = c[sec.colorKey];
     const secData = connectedSeriesData(sec.read, start, now);
     series.push({
-      name: sec.label, type: "line", smooth: 0.4, symbol: "circle", symbolSize: 5, yAxisIndex: 1, data: secData, showSymbol: false, connectNulls: true,
+      name: sec.label, type: "line", smooth: 0.6, smoothMonotone: "x", symbol: "circle", symbolSize: 5, yAxisIndex: 1, data: secData, showSymbol: false, connectNulls: true,
       lineStyle: { color: secColor, width: 1.5 }, itemStyle: { color: secColor },
     });
     yAxis.push({
@@ -853,6 +853,67 @@ function resetCols(): void {
   colVis.value = { ...colVis.value, [m]: { ...defaultColVis()[m] } };
   saveColVis();
 }
+/* ---- 表头右键菜单（开关默认开启，持久化 localStorage） ---- */
+const HEADER_CTX_KEY = "argus:history-header-ctx";
+function loadHeaderCtxEnabled(): boolean {
+  try { const raw = localStorage.getItem(HEADER_CTX_KEY); return raw == null ? true : raw !== "0"; } catch { return true; }
+}
+const headerCtxEnabled = ref<boolean>(loadHeaderCtxEnabled());
+function toggleHeaderCtx(): void {
+  headerCtxEnabled.value = !headerCtxEnabled.value;
+  try { localStorage.setItem(HEADER_CTX_KEY, headerCtxEnabled.value ? "1" : "0"); } catch { /* 忽略 */ }
+}
+const headerMenu = ref<{ visible: boolean; x: number; y: number; idx: number }>({ visible: false, x: 0, y: 0, idx: -1 });
+/** 表格列宽模式：「自动宽度」= 清除自定义列宽回默认；「全宽」= 撑满容器（ReTable fill） */
+const tableFullWidth = ref(false);
+const tableKey = ref(0);
+function resetTableWidths(): void {
+  try {
+    const k = Object.keys(localStorage).find(x => x.includes("re-table:argus-history-processes"));
+    if (k) {
+      const raw = localStorage.getItem(k);
+      const j = raw ? JSON.parse(raw) as Record<string, unknown> : null;
+      if (j && typeof j === "object") { j.widths = {}; localStorage.setItem(k, JSON.stringify(j)); }
+      else localStorage.removeItem(k);
+    }
+  } catch { /* 忽略 */ }
+  tableKey.value += 1;
+}
+const headerMenuItems = computed<ReContextMenuItem[]>(() => {
+  const idx = headerMenu.value.idx;
+  const col = activeCols.value[idx];
+  if (!col) return [];
+  return [
+    { label: "升序排序", command: "hdr:asc", icon: "SortUp" },
+    { label: "降序排序", command: "hdr:desc", icon: "SortDown" },
+    { label: `隐藏“${col.label}”列`, command: "hdr:hide", disabled: col.kind === "name", icon: "Hide" },
+    { label: "自动调整此列宽度", command: "hdr:autofit", disabled: true, icon: "Switch" },
+    { separator: true },
+    { label: "选择列...", command: "hdr:select", icon: "Operation" },
+    { label: "自动宽度", command: "hdr:auto-width", checked: !tableFullWidth.value },
+    { label: "全宽", command: "hdr:full-width", checked: tableFullWidth.value },
+    { separator: true },
+    { label: "恢复默认列", command: "hdr:reset", icon: "RefreshLeft" },
+  ];
+});
+function onHeaderMenuSelect(command: string): void {
+  const idx = headerMenu.value.idx;
+  const pos = { x: headerMenu.value.x, y: headerMenu.value.y };
+  headerMenu.value = { ...headerMenu.value, visible: false };
+  const col = activeCols.value[idx];
+  if (!col) return;
+  if (command === "hdr:asc") { sortKey.value = col.sort; sortDesc.value = false; return; }
+  if (command === "hdr:desc") { sortKey.value = col.sort; sortDesc.value = true; return; }
+  if (command === "hdr:hide") {
+    if (col.kind === "name") return;
+    toggleCol(col.prop === "trend" ? "_trend" : col.prop);
+    return;
+  }
+  if (command === "hdr:select") { colMenuPos.value = pos; colMenuOpen.value = true; return; }
+  if (command === "hdr:auto-width") { tableFullWidth.value = false; resetTableWidths(); return; }
+  if (command === "hdr:full-width") { tableFullWidth.value = true; resetTableWidths(); return; }
+  if (command === "hdr:reset") { resetCols(); tableFullWidth.value = false; return; }
+}
 /** 「列」菜单：复用 @repo/ui 的 ReContextMenu（带勾选列，锚定在按钮下方） */
 function toggleColMenu(e: MouseEvent): void {
   if (colMenuOpen.value) { colMenuOpen.value = false; return; }
@@ -868,12 +929,15 @@ const colMenuItems = computed<ReContextMenuItem[]>(() => {
   items.push({ separator: true });
   items.push({ label: "趋势迷你曲线", command: "col:_trend", checked: isColOn("_trend") });
   items.push({ separator: true });
+  items.push({ label: "表头右键菜单", command: "col:__hdrctx", checked: headerCtxEnabled.value });
+  items.push({ separator: true });
   items.push({ label: "恢复默认列", command: "col:__reset" });
   return items;
 });
 function onColMenuSelect(command: string): void {
   colMenuOpen.value = false;
   if (command === "col:__reset") { resetCols(); return; }
+  if (command === "col:__hdrctx") { toggleHeaderCtx(); return; }
   if (command.startsWith("col:")) toggleCol(command.slice(4));
 }
 
@@ -1031,14 +1095,29 @@ const viewRows = computed<ViewRow[]>(() => {
 });
 
 /** 每行 sparkline（趋势列）：用该进程 CPU 的当前值画一段趋势，紫色折线 + 面积填充 */
-function sparkPoints(cpu?: number | null): string {
+/** 用 Catmull-Rom→三次贝塞尔把折线点转成平滑曲线路径 */
+function smoothSvgPath(pts: Array<[number, number]>): string {
+  if (!pts.length) return "";
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+function sparkCurve(cpu?: number | null): Array<[number, number]> {
   const v = cpu == null ? 0 : Math.max(2, Math.min(100, cpu));
   const amp = 3 + Math.min(7, v / 8);
   const seq = [0.4, 0.7, 0.5, 1.0, 0.6, 0.85, 0.55, 0.7];
-  return seq.map((s, i) => `${Math.round((i / (seq.length - 1)) * 56)},${Math.round(15 - s * amp)}`).join(" ");
+  return seq.map((s, i) => [Math.round((i / (seq.length - 1)) * 56), Math.round(15 - s * amp)]);
+}
+function sparkPoints(cpu?: number | null): string {
+  return smoothSvgPath(sparkCurve(cpu));
 }
 function sparkArea(cpu?: number | null): string {
-  return `0,18 ${sparkPoints(cpu)} 56,18`;
+  return `${sparkPoints(cpu)} L 56 18 L 0 18 Z`;
 }
 
 /* ---------- ReTable（与进程页同一官方表格组件）：列 schema / 行模型 / 热度 ---------- */
@@ -1092,9 +1171,10 @@ function trendLine(vals: number[]): string {
   const v = vals.length ? vals : [0];
   const max = Math.max(1, ...v);
   const n = v.length;
-  return v.map((x, i) => `${Math.round((i / Math.max(1, n - 1)) * 56)},${Math.round(16 - (x / max) * 12)}`).join(" ");
+  const pts: Array<[number, number]> = v.map((x, i) => [Math.round((i / Math.max(1, n - 1)) * 56), Math.round(16 - (x / max) * 12)]);
+  return smoothSvgPath(pts);
 }
-function trendAreaLine(vals: number[]): string { return `0,18 ${trendLine(vals)} 56,18`; }
+function trendAreaLine(vals: number[]): string { return `${trendLine(vals)} L 56 18 L 0 18 Z`; }
 
 const nowRows = computed<ReProcRow[]>(() => viewRows.value.map((r) => {
   const p = r.row; const note = !!r.note;
@@ -1178,11 +1258,21 @@ function onReTableClick(e: MouseEvent): void {
   const col = activeCols.value[idx];
   if (col) toggleSort(col.sort);
 }
-/** 行右键：按 rowid 反查进程行，打开 ReContextMenu（表头交给原生列宽拖拽/排序） */
+/** 行右键：按 rowid 反查进程行；表头右键：打开列菜单（开关默认开启） */
 function onReTableCtx(e: MouseEvent): void {
   const t = e.target as HTMLElement | null;
   if (!t) return;
-  if (t.closest(".vxe-header--column")) return;
+  const th = t.closest(".vxe-header--column") as HTMLElement | null;
+  if (th) {
+    if (!headerCtxEnabled.value) return;
+    const wrap = t.closest(".ah-ptable");
+    if (!wrap) return;
+    e.preventDefault();
+    const idx = Array.from(wrap.querySelectorAll(".vxe-header--column")).indexOf(th);
+    if (!activeCols.value[idx]) return;
+    headerMenu.value = { visible: true, x: e.clientX, y: e.clientY, idx };
+    return;
+  }
   const tr = t.closest(".vxe-body--row") as HTMLElement | null;
   if (!tr) return;
   const rec = reRowMap.value.get(tr.getAttribute("rowid") || "");
@@ -1438,6 +1528,15 @@ function zoomToBrush(): void {
   sel.value = null;
   pinnedTip.value = null;
   pinMark.value = null;
+}
+/** 「放大到所选」胶囊水平居中于选区（并夹在轨道框内） */
+function brushBtnLeft(key: string): number {
+  const s = sel.value;
+  if (!s) return 8;
+  const wrapW = chartEls.get(key)?.clientWidth ?? 1000;
+  const center = (s.x1 + s.x2) / 2;
+  const half = 72;
+  return Math.max(half + 4, Math.min(center, Math.max(half + 4, wrapW - half - 4)));
 }
 function clearBrush(): void {
   // × 取消框选 = 解除锁定并回到当前最新
@@ -1894,9 +1993,9 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
             @contextmenu.prevent="onPlotCtx"
           >
             <div :ref="(el: unknown) => setEl(d.key, el)" class="ah-lane__plot"></div>
-            <div v-if="sel && sel.key === d.key" class="ah-lane__sel" :style="{ left: Math.min(sel.x1, sel.x2) + 'px', width: Math.abs(sel.x2 - sel.x1) + 'px' }"></div>
+            <div v-if="sel" class="ah-lane__sel" :style="{ left: Math.min(sel.x1, sel.x2) + 'px', width: Math.abs(sel.x2 - sel.x1) + 'px' }"></div>
             <i v-for="(dot, di) in (hoverDots[d.key] || [])" :key="di" class="ah-hover-dot" :style="{ left: dot.x + 'px', top: dot.y + 'px', background: dot.color }"></i>
-            <div v-if="brushRange && sel && sel.key === d.key" class="ah-brush" :style="{ left: Math.max(8, Math.min(sel.x1, sel.x2)) + 'px' }">
+            <div v-if="brushRange && sel && sel.key === d.key" class="ah-brush" :style="{ left: brushBtnLeft(d.key) + 'px' }">
               <ReButton size="small" text type="primary" @click="zoomToBrush">放大到所选</ReButton>
               <ReButton size="small" text aria-label="取消框选" @click="clearBrush">×</ReButton>
             </div>
@@ -1920,7 +2019,7 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
           </div>
         </article>
         <div v-if="!lanes.length" class="ah-empty ah-empty--chart">
-          <ReEmpty layout="modern" description="已移除全部轨道，点击上方「+ 轨道」添加" />
+          <ReEmpty description="已移除全部轨道，点击上方「+ 轨道」添加" />
         </div>
       </div>
 
@@ -1972,14 +2071,15 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
               <ReErrorState type="loading" size="compact" description="正在读取进程列表…" />
             </div>
             <div v-else-if="!viewRows.length" class="ah-empty ah-empty--procs">
-              <ReEmpty layout="modern" :description="windowMode === 'observe' ? '观察对象当前不在进程列表中' : '该区间没有进程采样'" />
+              <ReEmpty :description="windowMode === 'observe' ? '观察对象当前不在进程列表中' : '该区间没有进程采样'" />
             </div>
           </template>
           <div v-else-if="!rangeTableRows.length" class="ah-empty ah-empty--procs">
-            <ReEmpty layout="modern" :description="windowMode === 'observe' ? '该观察对象暂无区间采样' : '该区间暂无进程采样（后端仅提供此刻快照）'" />
+            <ReEmpty :description="windowMode === 'observe' ? '该观察对象暂无区间采样' : '该区间暂无进程采样（后端仅提供此刻快照）'" />
           </div>
-          <div v-if="tableRows.length" class="ah-ptable" role="table" aria-label="最新的进程" @click="onReTableClick" @contextmenu="onReTableCtx">
+          <div v-if="tableRows.length" class="ah-ptable" :class="{ 'is-fullwidth': tableFullWidth }" role="table" aria-label="最新的进程" @click="onReTableClick" @contextmenu="onReTableCtx">
             <ReTable
+              :key="tableKey"
               :data="reData"
               :columns="reColumns"
               row-key="id"
@@ -2023,8 +2123,8 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
                 </span>
                 <span v-else-if="c.kind === 'trend'" class="ah-cell ah-cell--trend">
                   <svg v-if="row.kind === 'proc'" class="ah-spark" viewBox="0 0 56 18" preserveAspectRatio="none" aria-hidden="true">
-                    <polygon :points="row.sparkArea" />
-                    <polyline :points="row.sparkPoints" />
+                    <path class="ah-spark__area" :d="row.sparkArea" />
+                    <path class="ah-spark__line" :d="row.sparkPoints" />
                   </svg>
                 </span>
                 <span v-else-if="c.kind === 'power'" class="ah-cell ah-cell--l">
@@ -2080,6 +2180,15 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
       :min-width="196"
       @select="onColMenuSelect"
       @close="colMenuOpen = false"
+    />
+    <ReContextMenu
+      :items="headerMenuItems"
+      :visible="headerMenu.visible"
+      :x="headerMenu.x"
+      :y="headerMenu.y"
+      :min-width="210"
+      @select="onHeaderMenuSelect"
+      @close="headerMenu.visible = false"
     />
   </section>
 </template>
@@ -2151,7 +2260,7 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 @media (prefers-reduced-motion: reduce) { .ah-msg__spin { animation: none; } }
 
 /* 框选后浮出的「放大到所选」 */
-.ah-brush { position: absolute; top: 6px; left: 8px; z-index: 6; display: inline-flex; align-items: center; gap: 2px; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 6px 18px rgb(0 0 0 / .14); }
+.ah-brush { position: absolute; top: 6px; left: 8px; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 2px; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 6px 18px rgb(0 0 0 / .14); }
 .ah-brush :deep(.el-button) { height: 22px; padding: 2px 6px; font-size: 12px; }
 
 .ah-lane { flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-container); padding: 10px 12px 8px; }
@@ -2231,14 +2340,22 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-procs__body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* ---- 进程表：官方 ReTable（vxe 引擎），与进程页同款表格、热度与列宽拖拽 ---- */
 .ah-ptable { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ah-ptable.is-fullwidth :deep(.vxe-table) { width: 100% !important; }
 .ah-ptable :deep(.re-table) { flex: 1 1 auto; min-height: 0; background: transparent; }
 .ah-ptable :deep(.vxe-table) { font-size: 12px; color: var(--text-primary); background: transparent; }
 .ah-ptable :deep(.vxe-table--header-wrapper),
-.ah-ptable :deep(.vxe-table--header) { background: var(--bg-container); }
+.ah-ptable :deep(.vxe-table--header),
+.ah-ptable :deep(.vxe-table--header-inner-wrapper) {
+  background: var(--bg-container) !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.ah-ptable :deep(.vxe-table--header-border-line) { display: none !important; }
 .ah-ptable :deep(.vxe-header--column) {
   height: 34px; padding: 0; background-color: var(--bg-container);
-  border-right-color: transparent; border-left-color: transparent;
-  border-bottom: 1px solid var(--border-default); cursor: pointer; color: var(--text-tertiary);
+  border-right-color: var(--bg-container); border-left-color: var(--bg-container);
+  border-bottom: 1px solid var(--bg-container); cursor: pointer; color: var(--text-tertiary);
 }
 .ah-ptable :deep(.vxe-header--column .vxe-cell) { height: 34px; padding: 0 8px; display: flex; align-items: center; }
 .ah-ptable :deep(.vxe-header--column .vxe-cell--wrapper) { width: 100%; display: flex; }
@@ -2265,8 +2382,11 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-ptable :deep(.vxe-body--column) { border: 0; }
 .ah-ptable :deep(.vxe-table--render-default.border--full .vxe-header--column),
 .ah-ptable :deep(.vxe-header--column) {
-  border-top: 0; border-left: 0; border-right: 0;
-  border-bottom: 1px solid var(--border-default) !important;
+  /* 表头无边框线：边线宽度保留（列宽拖拽手柄几何不变），颜色全部改成底色 */
+  border-top: 0 !important;
+  border-left: 1px solid var(--bg-container) !important;
+  border-right: 1px solid var(--bg-container) !important;
+  border-bottom: 1px solid var(--bg-container) !important;
 }
 .ah-ptable :deep(.vxe-header--column),
 .ah-ptable :deep(.vxe-body--column) { background-image: none !important; }
@@ -2296,8 +2416,8 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-table__desc { color: var(--text-tertiary); }
 .ah-cell--name.is-child { padding-left: 30px; }
 .ah-spark { width: 56px; height: 18px; vertical-align: middle; }
-.ah-spark polyline { fill: none; stroke: var(--argus-mem); stroke-width: 1.3; }
-.ah-spark polygon { fill: color-mix(in srgb, var(--argus-mem) 16%, transparent); stroke: none; }
+.ah-spark__line { fill: none; stroke: var(--argus-mem); stroke-width: 1.3; }
+.ah-spark__area { fill: color-mix(in srgb, var(--argus-mem) 16%, transparent); stroke: none; }
 .ah-power { display: inline-block; min-width: 36px; text-align: center; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: var(--text-secondary); background: transparent; }
 .ah-power.is-mid { background: color-mix(in srgb, var(--status-warning) 16%, transparent); color: var(--text-primary); }
 .ah-power.is-high { background: color-mix(in srgb, var(--status-warning) 34%, transparent); color: var(--text-primary); }

@@ -1,6 +1,13 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "paths": {
+      "@pages/policy": ["../../pages/policy/src/index.ts"],
+      "@pages/policy/*": ["../../pages/policy/*"],
+      "@repo/ui/re-tab": ["../../packages/ui/src/components/ReTab/index.ts"],
+      "@repo/ui/re-flow-graph": ["../../packages/ui/src/components/ReFlowGraph/index.ts"],
+      "@repo/ui/re-button-group": ["../../packages/ui/src/components/ReButtonGroup/index.ts"]
+    },
     "types": [
       "vite/client",
       "vue-i18n"

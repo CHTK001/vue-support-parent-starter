@@ -85,7 +85,7 @@
     </div>
 
     <div v-else class="tshark-panel__empty">
-      <ReEmpty description="选择一个数据包查看详情" layout="modern" />
+      <ReEmpty description="选择一个数据包查看详情" />
     </div>
   </ReDrawer>
 </template>

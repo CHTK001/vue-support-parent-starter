@@ -337,7 +337,7 @@ onMounted(() => { void load(); });
                   <small>{{ usage.detail }}</small>
                 </span>
               </div>
-              <span v-else class="dl-sink__none">还没有管线引用它{{ card.registered ? "，可在服务配置的编排里新增" : "" }}</span>
+              <span v-else class="dl-sink__none">还没有管线引用它，可在服务配置的编排里新增</span>
             </div>
 
             <div v-if="!card.passive && card.type.toLowerCase() === 'realtime'" class="dl-sink__row">
@@ -397,19 +397,19 @@ onMounted(() => { void load(); });
 .dl-sinks { height: 100%; min-height: 0; overflow: auto; }
 
 /* 筛选条 */
-.dl-sinks-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
+.dl-sinks-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex-wrap: wrap; padding: var(--dl-space-3) var(--dl-space-4); }
 .dl-sinks-bar__count { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 
 /* Sink 卡片 */
-.dl-sinks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-items: stretch; }
-.dl-sink { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--duration-fast) var(--ease-out); }
+.dl-sinks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--dl-space-3); align-items: stretch; }
+.dl-sink { display: flex; flex-direction: column; gap: var(--dl-space-3); padding: var(--dl-space-4); min-width: 0; overflow: hidden; position: relative; transition: border-color var(--duration-fast) var(--ease-out); }
 .dl-sink::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand-400); }
 .dl-sink.is-passive::before { background: var(--brand-500); }
 .dl-sink.is-active::before { background: var(--status-warning); }
 .dl-sink:hover { border-color: var(--brand-300); }
 .dl-sink.is-unregistered { background: var(--bg-fill); }
 .dl-sink.is-unregistered::before { background: var(--text-tertiary); }
-.dl-sink__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dl-sink__head { display: flex; align-items: center; gap: var(--dl-space-2); flex-wrap: wrap; min-width: 0; }
 .dl-sink__kind { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); }
 .dl-sink__kind.is-active { border-color: var(--status-warning); background: var(--bg-container); color: var(--status-warning); }
 .dl-sink__type { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
@@ -418,14 +418,14 @@ onMounted(() => { void load(); });
 .dl-sink__tag.is-off { border-style: dashed; color: var(--text-tertiary); }
 .dl-sink__source { font-family: var(--font-family-mono); font-size: 10.5px; color: var(--text-tertiary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-sink__desc { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--text-secondary); }
-.dl-sink__meta { display: flex; flex-direction: column; gap: 10px; padding: 11px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-fill); }
-.dl-sink__row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dl-sink__meta { display: flex; flex-direction: column; gap: var(--dl-space-2); padding: var(--dl-space-2) var(--dl-space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-fill); }
+.dl-sink__row { display: flex; flex-direction: column; gap: var(--dl-space-1); min-width: 0; }
 .dl-sink__label { font-size: 10.5px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); }
-.dl-sink__chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.dl-sink__usage { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); font-size: 11px; }
+.dl-sink__chips { display: flex; flex-wrap: wrap; gap: var(--dl-space-1); min-width: 0; }
+.dl-sink__usage { display: inline-flex; align-items: center; gap: var(--dl-space-sm); max-width: 100%; min-width: 0; height: 26px; padding: 0 var(--dl-space-2); border-radius: 8px; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); font-size: 11px; }
 .dl-sink__usage b { font-weight: 700; white-space: nowrap; }
 .dl-sink__usage small { font-size: 10.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.dl-sink__sub { display: inline-flex; align-items: center; gap: 6px; height: 24px; max-width: 100%; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-family: var(--font-family-mono); font-size: 11px; font-weight: 600; }
+.dl-sink__sub { display: inline-flex; align-items: center; gap: var(--dl-space-sm); height: 24px; max-width: 100%; padding: 0 var(--dl-space-2); border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-family: var(--font-family-mono); font-size: 11px; font-weight: 600; }
 .dl-sink__sub i { width: 6px; height: 6px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
 .dl-sink__sub.is-off { border-style: dashed; color: var(--text-tertiary); }
 .dl-sink__sub.is-off i { background: var(--text-tertiary); }
@@ -433,11 +433,11 @@ onMounted(() => { void load(); });
 .dl-sink__flag { display: inline-flex; align-items: center; align-self: flex-start; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px dashed var(--border-default); background: var(--bg-container); color: var(--text-tertiary); font-family: var(--font-family-mono); font-size: 10.5px; }
 .dl-sink__flag.is-on { border-style: solid; border-color: var(--pulse-online); color: var(--pulse-online); }
 .dl-sink__none { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.5; }
-.dl-sink__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.dl-sink__foot { display: flex; align-items: center; gap: var(--dl-space-2); flex-wrap: wrap; margin-top: auto; padding-top: var(--dl-space-1); }
 .dl-sink__foot-hint { font-size: 11px; color: var(--text-tertiary); }
 
 /* 骨架与空态 */
-.dl-sink--skeleton { gap: 10px; }
+.dl-sink--skeleton { gap: var(--dl-space-2); }
 .dl-sink-skel-line { height: 14px; border-radius: 6px; }
 .dl-sink-skel-line.is-title { height: 22px; width: 55%; }
 .dl-sink-skel-line.is-short { width: 72%; }
@@ -446,13 +446,13 @@ onMounted(() => { void load(); });
 
 /* 主动 Sink 下游 */
 .dl-sinks-subs { display: flex; flex-direction: column; overflow: hidden; }
-.dl-sinks-subs__head { padding: 13px 16px; border-bottom: 1px solid var(--border-subtle); }
+.dl-sinks-subs__head { padding: var(--dl-space-3) var(--dl-space-4); border-bottom: 1px solid var(--border-subtle); }
 .dl-sinks-subs__title { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
 .dl-sinks-subs__title small { font-size: 11px; font-weight: 600; color: var(--text-tertiary); margin-left: 4px; }
 .dl-sinks-subs__head .dl-sink__none { flex: 1 1 220px; text-align: right; }
-.dl-sinks-subs__empty { padding: 16px; }
+.dl-sinks-subs__empty { padding: var(--dl-space-4); }
 .dl-sinks-subs__list { display: flex; flex-direction: column; }
-.dl-sinks-subs__item { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 10px 16px; font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); }
+.dl-sinks-subs__item { display: flex; align-items: center; gap: var(--dl-space-2); flex-wrap: wrap; padding: var(--dl-space-2) var(--dl-space-4); font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); }
 .dl-sinks-subs__item:first-child { border-top: none; }
 .dl-sinks-subs__item > i { width: 7px; height: 7px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
 .dl-sinks-subs__item > i.is-off { background: var(--text-tertiary); }

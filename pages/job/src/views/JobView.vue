@@ -1675,7 +1675,13 @@ function onFormClosed(): void {
           class="collect-hint collect-hint--muted"
           :title="row.handlerRegistered === false ? '处理器未注册，调度器不会为它计算下一拍' : '调度器尚未计算下一拍（首次扫描后出现）'"
         >未计算</span>
-        <FireCountdown v-else :at="row.nextFireTime" />
+        <FireCountdown
+          v-else
+          :at="row.nextFireTime"
+          :enabled="row.enabled === true"
+          :schedule-type="row.scheduleType"
+          :schedule-time="row.scheduleTime"
+        />
       </template>
       <!--
         触发轨迹：只对 cron 任务算（固定间隔的下一次取决于上一拍的实际完成时刻，事先推不出来）。
@@ -1687,6 +1693,11 @@ function onFormClosed(): void {
           :cron="String(row.scheduleTime ?? '')"
           :last-fire-time="row.lastFireTime"
         />
+        <span
+          v-else-if="row.enabled === true && String(row.scheduleType).toUpperCase() !== 'NONE'"
+          class="collect-hint collect-hint--muted"
+          title="固定间隔任务的下一次时间由上一轮实际完成时刻确定，当前仅显示下次触发列"
+        >固定间隔 · 由运行时计算</span>
         <span
           v-else
           class="collect-hint collect-hint--muted"

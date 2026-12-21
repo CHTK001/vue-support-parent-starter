@@ -557,6 +557,7 @@ export default createVite({
     "@pages/device": "pages/device",
     "@pages/docker": "pages/docker",
     "@pages/acme": "pages/acme",
+    "@pages/release": "pages/release",
     // pages/tunnel 已交付：内网穿透路由（单页面 TunnelPage，提供方在页内选）
     "@pages/tunnel": "pages/tunnel",
     // 可视化大屏（@pages/bigscreen）：three-screen-lab 七屏整体迁入 pages/screen

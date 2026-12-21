@@ -33,7 +33,7 @@
             <span class="panel-title">协议明细<em class="panel-title__hint">点击任意协议筛到报文</em></span>
           </template>
           <div v-if="protoStats.length === 0" class="proto-empty">
-            <ReEmpty description="当前会话还没有解析出协议" layout="modern" />
+            <ReEmpty description="当前会话还没有解析出协议" />
           </div>
           <ul v-else class="proto-list">
             <li
@@ -78,7 +78,7 @@
           </span>
         </div>
         <div v-if="timeline.length === 0" class="timeline-empty">
-          <ReEmpty description="当前会话还没有时间轴数据" layout="modern" />
+          <ReEmpty description="当前会话还没有时间轴数据" />
         </div>
         <div v-else ref="timelineRef" class="timeline-box" />
       </ReCard>

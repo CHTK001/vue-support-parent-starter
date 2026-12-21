@@ -495,10 +495,11 @@ function labelFor(value: unknown): string {
   return values.includes(value as string | number) ? String(value) : "";
 }
 
-/** 归一化布局：default 为 el 的历史别名 */
-const resolvedLayout = computed<Exclude<ReSelectLayout, "default">>(() =>
-  props.layout === "default" ? "el" : props.layout,
-);
+/** 归一化布局：default 为 el 的历史别名；不存在/未实现的布局值一律回落 el（保证选项区照常渲染） */
+const resolvedLayout = computed<Exclude<ReSelectLayout, "default">>(() => {
+  const layout = props.layout === "default" ? "el" : props.layout;
+  return layout === "modern" || layout === "table" || layout === "square" ? layout : "el";
+});
 
 /** 是否为富文本布局（table） */
 const isRichLayout = computed<boolean>(() => resolvedLayout.value === "table");
@@ -1148,6 +1149,7 @@ defineExpose({
  * 与 Element Plus 自带的尺寸规则；三档与输入和日期共用 --rm-height* 令牌。
  * modern / square 布局的触发栏由各自布局文件按 controlSize 处理，不受这里影响。 */
 .re-select.re-select--default :deep(.el-select__wrapper) {
+  min-width: 150px;
   min-height: var(--control-height-md);
   padding: 4px 12px;
 }

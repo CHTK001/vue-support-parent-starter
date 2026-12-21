@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
     <p class="diagnostic-note">仅管理员可执行。此操作是面向明确项目的实时方法采样，不是历史链路回放；不自动挂载 Arthas。远端需 Python 3、有效 app.pid，且诊断端口所属 PID 必须与项目一致。</p>
     <ReErrorState v-if="catalogError" size="compact" :description="catalogError" retry-text="重试" @retry="loadProviders" />
     <p v-else-if="catalogLoading" role="status">正在加载可用诊断实现…</p>
-    <ReEmpty v-else-if="!providers.length" description="未安装诊断 SPI，或当前身份不是有效管理员；日志与 Span 查询不受影响" :image-size="56" />
+    <ReEmpty v-else-if="!providers.length" layout="el" description="未安装诊断 SPI，或当前身份不是有效管理员；日志与 Span 查询不受影响" :image-size="56" />
     <template v-else>
       <div class="diagnostic-form">
         <label>诊断 SPI<ReSelect v-model="provider" :disabled="running" placeholder="选择已安装实现" aria-label="诊断 SPI"><ReOption v-for="name in providers" :key="name" :label="name" :value="name" /></ReSelect></label>

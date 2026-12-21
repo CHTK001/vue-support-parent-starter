@@ -32,6 +32,7 @@
 
 ## 5. 任务：进行中
 
+- 模板宿主全量类型检查收口（开始 2026-12-21）：修复 ReDocsPage、ReLayoutLab、Overview 与 `@repo/assets/file-icons` 的真实类型/路径错误；下一步重跑 `vue-tsc`，再区分剩余产品错误与工具/环境阻断。
 - ReLayoutMapCode 大文件窗口化验收配合（开始 2026-12-14，跟随 @repo/ui 的窗口化改造复跑 `accept6-virtual.mjs`）
 - ReLayout 实验室按 Winc 直译版式复验（开始 2026-12-14）：图标列位、面板折叠标题行随 @repo/ui 改造后真点验收）
 - Obscura 五项聚焦复跑（开始 2026-12-14；已改单页复用 + 每项重置 + 原生失焦 + 代码带回读 + 就绪轮询 120s + 独立端口 19223；五轮均未完整，最新 partial 六项已备份，主报告已按 partial 定版；待 Obscura 分片稳定性改善后再复跑完整 11 项）

@@ -462,10 +462,10 @@ onActivated(() => { void load(); });
 
 <style src="../styles/console.css"></style>
 <style scoped>
-.dl-pipe { height: 100%; min-height: 0; overflow: auto; }
+ .dl-pipe { height: 100%; min-height: 0; overflow: hidden; }
 
 /* 工具条 */
-.dl-pipe-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.dl-pipe-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex: 0 0 auto; flex-wrap: wrap; padding: var(--dl-space-2) 0; }
 .dl-pipe-search { flex: 1 1 220px; max-width: 330px; height: 34px; }
 .dl-pipe-select select { min-width: 150px; height: 34px; }
 .dl-pipe-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -473,12 +473,12 @@ onActivated(() => { void load(); });
 .dl-pipe-sort select { height: 34px; }
 
 /* 列表 */
-.dl-pipe-body { display: flex; flex-direction: column; }
+.dl-pipe-body { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .dl-pipe-inline-empty { border-style: dashed; }
-.dl-pipe-skeleton { display: flex; flex-direction: column; gap: 10px; }
+.dl-pipe-skeleton { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: var(--dl-space-2); overflow: auto; }
 .dl-pipe-skel-row { height: 92px; border-radius: var(--radius-lg); }
 .dl-pipe-skel-row--head { height: 34px; opacity: 0.75; }
-.dl-pipe-list { display: flex; flex-direction: column; gap: 12px; transition: opacity 150ms var(--ease-out); }
+.dl-pipe-list { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: var(--dl-space-2); overflow-y: auto; padding-right: var(--dl-space-1); transition: opacity 150ms var(--ease-out); }
 .dl-pipe-list.is-loading { opacity: 0.55; pointer-events: none; }
 
 .dl-pipe-item {
@@ -497,8 +497,8 @@ onActivated(() => { void load(); });
   display: grid;
   grid-template-columns: 40px minmax(170px, 220px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px 16px;
-  padding: 14px 16px;
+  gap: var(--dl-space-2) var(--dl-space-4);
+  padding: var(--dl-space-3) var(--dl-space-4);
 }
 .dl-pipe-item__index {
   width: 36px;
@@ -515,7 +515,7 @@ onActivated(() => { void load(); });
   font-variant-numeric: tabular-nums;
 }
 .dl-pipe-item.is-open .dl-pipe-item__index { background: var(--brand-500); border-color: var(--brand-500); color: var(--text-inverse); }
-.dl-pipe-item__id { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dl-pipe-item__id { min-width: 0; display: flex; flex-direction: column; gap: var(--dl-space-1); }
 .dl-pipe-item__name {
   border: none;
   background: none;
@@ -537,7 +537,7 @@ onActivated(() => { void load(); });
 .dl-pipe-item__dot { opacity: 0.6; }
 
 /* 处理链路 */
-.dl-pipe-flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.dl-pipe-flow { display: flex; align-items: center; gap: var(--dl-space-1); flex-wrap: wrap; min-width: 0; }
 .dl-pipe-stage {
   display: inline-flex;
   align-items: center;
@@ -571,17 +571,17 @@ onActivated(() => { void load(); });
 }
 .dl-pipe-sink.is-missing { border-style: dashed; border-color: var(--sev-p2-border); background: var(--sev-p2-bg); color: var(--sev-p2-text); }
 
-.dl-pipe-item__ops { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.dl-pipe-item__ops { display: inline-flex; align-items: center; gap: var(--dl-space-1); justify-content: flex-end; }
 
 /* 展开详情 */
 .dl-pipe-item__detail { border-top: 1px solid var(--border-subtle); background: var(--bg-container); }
-.dl-pipe-graph { padding: 14px; background: var(--bg-fill); overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
+.dl-pipe-graph { padding: var(--dl-space-3); background: var(--bg-fill); overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
 .dl-pipe-detail__bar {
   display: flex;
   align-items: center;
-  gap: 10px 12px;
+  gap: var(--dl-space-2) var(--dl-space-3);
   flex-wrap: wrap;
-  padding: 11px 16px;
+  padding: var(--dl-space-2) var(--dl-space-4);
 }
 .dl-pipe-bound { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
 .dl-pipe-bound__label { font-size: 10.5px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); margin-right: 2px; }

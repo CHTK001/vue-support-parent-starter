@@ -560,7 +560,7 @@ onMounted(async () => {
   min-height: 0;
   height: 100%;
   overflow: auto;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* 各子面板是 .ngm-main 的直接子元素，自身按内容高度收缩。

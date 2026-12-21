@@ -9,6 +9,7 @@ import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import ReLayout from "@repo/ui/re-layout";
 import ReTree from "@repo/ui/re-tree";
+import type { ReTreeItem } from "@repo/ui/re-tree";
 import { demoGroups, demoItemCount } from "../demos";
 import { showcaseLinks } from "../router";
 
@@ -39,8 +40,8 @@ const treeData = computed(() => [
 
 const activeGroup = computed(() => groups.value.find((group) => group.id === selectedKey.value) ?? null);
 
-function onNodeClick(node: { id?: string }): void {
-  if (node?.id) selectedKey.value = node.id;
+function onNodeClick(node: ReTreeItem): void {
+  if (node?.id != null) selectedKey.value = String(node.id);
 }
 </script>
 

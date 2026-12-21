@@ -529,7 +529,7 @@ onBeforeUnmount(() => {
         @retry="startStream"
       />
       <div ref="listBody" class="log-list">
-        <ReEmpty v-if="filteredItems.length === 0" description="暂无日志，等待推送…" :image-size="72" class="log-empty" />
+        <ReEmpty v-if="filteredItems.length === 0" layout="el" description="暂无日志，等待推送…" :image-size="72" class="log-empty" />
         <div
           v-for="item in filteredItems"
           :key="item.seq"

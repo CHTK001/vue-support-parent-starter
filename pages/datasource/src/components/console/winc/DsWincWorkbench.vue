@@ -463,7 +463,7 @@ watch(
   height: auto;
   overflow: hidden;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 功能面板（v-if Teleport 到 body；样式不依赖 .ds-winc 祖先） ---------- */
@@ -483,7 +483,7 @@ watch(
   max-height: min(560px, calc(100vh - 80px));
   overflow: hidden;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border: 1px solid var(--ws-border, var(--border-default));
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -592,7 +592,7 @@ watch(
   padding: 0 8px 0 10px;
   box-sizing: border-box;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 1px solid var(--ws-border, var(--border-default));
 }
 

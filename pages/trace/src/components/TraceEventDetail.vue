@@ -134,7 +134,7 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
       </div>
     </div>
   </div>
-  <ReEmpty v-else description="点击流程图节点查看事件详情" :image-size="60" />
+  <ReEmpty v-else layout="el" description="点击流程图节点查看事件详情" :image-size="60" />
 </template>
 
 <style scoped>

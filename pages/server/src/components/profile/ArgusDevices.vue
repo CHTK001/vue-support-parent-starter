@@ -1,19 +1,23 @@
 <script setup lang="ts">
 /**
- * 主机设备管理页 —— 与最新进程页（ArgusProcesses）/ 防火墙页（ArgusFirewall）同一套版式：
- * 顶栏（主机名 + 元信息 + 平台徽标 + 刷新） / 工具条（搜索 + 状态分段 + 右栏开关） /
- * 静态统计带 / 设备表（ReTable）+ 右侧详情栏 / 底栏 / ReContextMenu 右键。
+ * 主机设备页 —— 对标 System Informer「Devices」页的树形设备清单，与 ArgusFirewall 同一套版式：
+ * 顶栏（主机名 + 元信息 + 平台徽标 + 刷新） / 工具条（搜索 + 状态分段 + 展开/折叠全部 + 右栏开关） /
+ * 静态统计带 / 设备树表（父子层级 + 设备图标 + 六列）+ 右侧详情栏 / 底栏 / ReContextMenu 右键。
  *
- * <p>数据来自跨平台 SPI `SystemInfoProvider.devices(host)`（`GET /ms/system/devices?hostId=`）：
- * Windows 走 Win32_PnPEntity（名称 / 厂商 / 服务 / 类 / 枚举器 / 安装时间 / 状态 / 实例标识），
- * POSIX 走 lspci -nn。通道拿不到的字段显示「—」，不编造。</p>
+ * <p>数据来自跨平台 SPI `SystemInfoProvider.devices(host)`（`GET /ms/system/devices?hostId=`），
+ * 每条带 `parentId`（父设备实例标识），前端组树、无父级/父级不在清单里的作为顶层节点：</p>
+ * <ul>
+ *   <li>Windows：Win32_PnPEntity + DEVPKEY_Device_Parent（名称 / 厂商 / 服务 / 类 / 枚举器 / 安装时间 / 状态）；</li>
+ *   <li>Linux：lspci -Dknn（PCI，内核驱动作服务名）+ /sys/bus/usb/devices（USB）＋ sysfs 拓扑定父子；</li>
+ *   <li>macOS：system_profiler -json（USB / PCI / 显示 / 音频 / 网络 / 蓝牙 / 存储 的嵌套树）。</li>
+ * </ul>
+ * <p>通道拿不到的字段显示「—」，不编造；只手动刷新（顶栏 / 详情 / 右键），不订阅推送、无定时器。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReIcon from '@repo/ui/re-icon';
 import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
-import ReTable, { type ReTableColumn } from '@repo/ui/re-table';
 import ReErrorState from '@repo/ui/re-error-state';
 import { fetchDevices, type DeviceInfo } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
@@ -46,19 +50,25 @@ const COL_LABEL: Record<ColKey, string> = {
   enumerator: '枚举器',
   installed: '安装时间',
 };
+/** 列宽：名称列吃剩余宽度（最小 170px），其余固定列合计 548px —— 759px 容器下仍不需要横向滚动 */
 const COL_W: Record<ColKey, number> = {
   name: 300,
-  manufacturer: 170,
-  service: 110,
-  deviceClass: 130,
-  enumerator: 84,
-  installed: 132,
+  manufacturer: 140,
+  service: 96,
+  deviceClass: 112,
+  enumerator: 72,
+  installed: 128,
 };
 
 type StatusKind = 'ok' | 'bad' | 'unknown';
 
 interface DevRow {
   id: string;
+  /** 后端实例标识（原样，用于详情/复制/父子匹配） */
+  rawId: string;
+  parentId: string;
+  /** 父节点行 id（父级不在清单里为空串 → 顶层） */
+  parentKey: string;
   name: string;
   manufacturer: string;
   service: string;
@@ -68,6 +78,74 @@ interface DevRow {
   statusRaw: string;
   statusKind: StatusKind;
   instanceId: string;
+  iconKind: IconKind;
+  iconTone: IconTone;
+  /** 展示用：树深度（0 = 顶层）、是否有子设备、子树内子设备总数、当前是否展开（仅 visibleRows 上有意义） */
+  depth: number;
+  hasChildren: boolean;
+  childCount: number;
+  expanded: boolean;
+}
+
+interface DevNode extends DevRow {
+  children: DevNode[];
+}
+
+/* ---------------- 设备图标（内联 SVG，16 网格线性图标；按设备类/枚举器/名称归类） ---------------- */
+
+type IconKind = 'display' | 'network' | 'audio' | 'mic' | 'bluetooth' | 'usb' | 'keyboard' | 'mouse' | 'printer' | 'camera' | 'disk' | 'chip' | 'firmware' | 'battery' | 'software' | 'device';
+type IconTone = 'accent' | 'net' | 'mem' | 'io' | 'muted';
+
+const ICON_PATHS: Record<IconKind, string[]> = {
+  display: ['M1.5 2.5h13v8h-13z', 'M8 10.5v3', 'M5.5 13.5h5'],
+  network: ['M2 6.5h12v5h-12z', 'M4.5 6.5V4h1.5v2.5', 'M7.2 6.5V4h1.5v2.5', 'M9.9 6.5V4h1.5v2.5', 'M12.4 6.5V4h1V6.5'],
+  audio: ['M2 6h2.6L8 3v10l-3.4-3H2z', 'M10.8 5.6a3.4 3.4 0 0 1 0 4.8', 'M12.6 4a6 6 0 0 1 0 8'],
+  mic: ['M8 2a2.3 2.3 0 0 1 2.3 2.3v3.2a2.3 2.3 0 0 1-4.6 0V4.3A2.3 2.3 0 0 1 8 2z', 'M3.8 7.6a4.2 4.2 0 0 0 8.4 0', 'M8 12v2.4', 'M5.6 14.4h4.8'],
+  bluetooth: ['M8 1.5v13', 'M8 1.5l3.2 2.8L4.8 10.5', 'M8 14.5l3.2-2.8L4.8 4.5'],
+  usb: ['M8 1.5v13', 'M8 3.2L6.2 2v1.6', 'M8 3.2L9.8 2v1.6', 'M8 9.5L5 7.4V5.6', 'M5 5.6h2.2', 'M8 11.5l3-2.1V7.6', 'M11 7.6h-2.2', 'M6.6 14.5h2.8'],
+  keyboard: ['M1.5 4.5h13v7h-13z', 'M4 7h1', 'M6.6 7h1', 'M9.2 7h1', 'M11.8 7h.8', 'M5 9.4h6'],
+  mouse: ['M8 1.8a4.4 5.2 0 0 1 4.4 5.2v1.2a4.4 5.2 0 0 1-8.8 0V7A4.4 5.2 0 0 1 8 1.8z', 'M8 1.8v4', 'M3.6 6h8.8'],
+  printer: ['M4 6V2.6h8V6', 'M2.2 6h11.6v6h-2.8', 'M4.6 9.8h6.8v3.6H4.6z', 'M4 8.2h.8'],
+  camera: ['M1.6 5.2h2.8l1-2h5.2l1 2h2.8v7.6H1.6z', 'M8 6.6a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z'],
+  disk: ['M2.6 3h10.8v10H2.6z', 'M5 5.6h6', 'M5 8h6', 'M5 10.4h3.4', 'M11.4 10.4h.1'],
+  chip: ['M5 5h6v6H5z', 'M6.6 2.2V5', 'M9.4 2.2V5', 'M6.6 11v2.8', 'M9.4 11v2.8', 'M2.2 6.6H5', 'M2.2 9.4H5', 'M11 6.6h2.8', 'M11 9.4h2.8'],
+  firmware: ['M4.5 4.5h7v7h-7z', 'M8 2v2.5', 'M8 11.5V14', 'M2 8h2.5', 'M11.5 8H14'],
+  battery: ['M2.5 5.5h9.5v5H2.5z', 'M12 7h2v2h-2', 'M5 7.2h3.6v1.6H5z'],
+  software: ['M8 2l5 2.6v6.8L8 14l-5-2.6V4.6z', 'M3 4.6L8 7.2l5-2.6', 'M8 7.2V14'],
+  device: ['M3 4.5h10v7H3z', 'M6 8h4', 'M5.5 13.2h5'],
+};
+
+/** 设备类 / 枚举器 / 名称 → 图标种类（按优先级匹配关键字，认不出用通用设备图标） */
+function iconKindOf(deviceClass: string, enumerator: string, name: string): IconKind {
+  const cls = deviceClass.toLowerCase();
+  const en = enumerator.toLowerCase();
+  const all = `${cls} ${en} ${name.toLowerCase()}`;
+  if (/display|video controller|vga|3d controller|gpu|显卡|显示/.test(all)) return 'display';
+  if (/bluetooth|蓝牙/.test(all)) return 'bluetooth';
+  if (/audio|sound|media|speaker|耳机|扬声器|声卡/.test(cls) || /audio/.test(en) && !/microphone|麦克风/.test(all)) return 'audio';
+  if (/microphone|mic\b|麦克风/.test(all) || /audioendpoint/.test(cls)) return 'mic';
+  if (/camera|imaging|webcam|scanner|摄像头|相机/.test(all)) return 'camera';
+  if (/printer|printqueue|打印/.test(all)) return 'printer';
+  if (/bluetooth/.test(all)) return 'bluetooth';
+  if (/keyboard|键盘|\bhid\b|human interface/.test(all)) return 'keyboard';
+  if (/mouse|pointing|touchpad|鼠标|触控/.test(all)) return 'mouse';
+  if (/firmware|固件/.test(all)) return 'firmware';
+  if (/battery|power|电池|电源/.test(cls) || /battery/.test(all)) return 'battery';
+  if (/storage|disk|volume|nvme|scsi|sata|cdrom|floppy|raid|usb-storage|mass storage|存储|磁盘/.test(all)) return 'disk';
+  // 先判具体设备类（如 SWD 枚举器下的 WAN Miniport 类为 Net，应按网络图标而不是软件图标）
+  if (/net\b|network|ethernet|wireless|wi-?fi|wlan|nic|80211|tunnel|vpn|网络|以太/.test(all)) return 'network';
+  if (/softwaredevice|softwarecomponent|software|swd|软件/.test(cls) || /^swd$/.test(en)) return 'software';
+  if (/usb/.test(en)) return 'usb';
+  if (/^pci$/.test(en) || /system|bridge|processor|cpu|chipset|host bridge|pci bridge|总线|桥/.test(all)) return 'chip';
+  return 'device';
+}
+
+function iconToneOf(kind: IconKind): IconTone {
+  if (kind === 'display') return 'accent';
+  if (kind === 'network' || kind === 'printer' || kind === 'camera') return 'net';
+  if (kind === 'audio' || kind === 'mic' || kind === 'bluetooth' || kind === 'keyboard' || kind === 'mouse') return 'mem';
+  if (kind === 'disk' || kind === 'usb' || kind === 'battery') return 'io';
+  return 'muted';
 }
 
 const rows = ref<DeviceInfo[]>([]);
@@ -85,25 +163,48 @@ function statusKindOf(v: string): StatusKind {
   return 'bad';
 }
 
-const view = computed<DevRow[]>(() => rows.value.map((d, i) => {
-  const s = text(d.status);
-  const rawEnum = text(d.enumerator).toUpperCase();
-  // PNPDeviceID 以 {GUID} 开头的软件设备（SWD\...）在 Win32_PnPEntity 里前缀就是 GUID，统一归 SWD
-  const en = !rawEnum || rawEnum.startsWith('{') ? (rawEnum.startsWith('{') ? 'SWD' : DASH) : rawEnum;
-  return {
-    // 行标识只用序号：vxe 会把 rowid 属性做 URL 编码，实例标识里的反斜杠（ROOT\DISPLAY\0000 等）会回查不到
-    id: `dv-${i}`,
-    name: dash(d.name),
-    manufacturer: dash(d.manufacturer),
-    service: dash(d.service),
-    deviceClass: dash(d.deviceClass),
-    enumerator: en,
-    installed: dash(d.installed),
-    statusRaw: s,
-    statusKind: statusKindOf(s),
-    instanceId: dash(d.instanceId),
-  };
-}));
+const view = computed<DevRow[]>(() => {
+  const list: DevRow[] = rows.value.map((d, i) => {
+    const s = text(d.status);
+    const rawEnum = text(d.enumerator).toUpperCase();
+    // PNPDeviceID 以 {GUID} 开头的软件设备（SWD\...）在 Win32_PnPEntity 里前缀就是 GUID，统一归 SWD
+    const en = !rawEnum || rawEnum.startsWith('{') ? (rawEnum.startsWith('{') ? 'SWD' : DASH) : rawEnum;
+    const clsName = text(d.deviceClass);
+    const kind = iconKindOf(clsName, en, text(d.name));
+    return {
+      // 行标识用序号：实例标识可能含反斜杠 / & / 空格，只作数据保存不拿来当 DOM id
+      id: `dv-${i}`,
+      rawId: text(d.instanceId),
+      parentId: text(d.parentId),
+      parentKey: '',
+      name: dash(d.name),
+      manufacturer: dash(d.manufacturer),
+      service: dash(d.service),
+      deviceClass: dash(clsName),
+      enumerator: en,
+      installed: dash(d.installed),
+      statusRaw: s,
+      statusKind: statusKindOf(s),
+      instanceId: dash(d.instanceId),
+      iconKind: kind,
+      iconTone: iconToneOf(kind),
+      depth: 0,
+      hasChildren: false,
+      childCount: 0,
+      expanded: false,
+    };
+  });
+  // 实例标识 → 行 id（重名取第一条）；parentId 能命中的挂到父设备下，命不中（含 HTREE\ROOT\0 等系统根）即顶层
+  const byInstance = new Map<string, string>();
+  for (const r of list) {
+    if (r.rawId && !byInstance.has(r.rawId)) byInstance.set(r.rawId, r.id);
+  }
+  for (const r of list) {
+    const pk = r.parentId ? byInstance.get(r.parentId) ?? '' : '';
+    r.parentKey = pk && pk !== r.id ? pk : '';
+  }
+  return list;
+});
 
 /* ---------------- 平台 ---------------- */
 
@@ -119,11 +220,11 @@ const platformKind = computed(() => {
 const platformInfo = computed(() => {
   switch (platformKind.value) {
     case 'windows':
-      return { label: 'Windows', source: 'Win32_PnPEntity（CIM/PowerShell）', missing: '安装时间（InstallDate）当前通道多数为空；设备父子树未采集' };
+      return { label: 'Windows', source: 'Win32_PnPEntity + DEVPKEY_Device_Parent（CIM/PowerShell）', missing: '安装时间（InstallDate）当前通道多数为空；设备父子树取自 PnP 父设备属性' };
     case 'linux':
-      return { label: 'Linux', source: 'lspci -nn', missing: '厂商 / 服务 / 安装时间无对应概念' };
+      return { label: 'Linux', source: 'lspci -Dknn（PCI，含内核驱动）+ /sys/bus/usb/devices（USB）+ sysfs 拓扑（父子）', missing: '安装时间与运行状态无对应概念；ACPI / platform / 虚拟总线设备未采集；未知厂商留空' };
     case 'macos':
-      return { label: 'macOS', source: '当前通道未提供设备清单', missing: 'macOS 设备清单通道未提供' };
+      return { label: 'macOS', source: 'system_profiler -json（USB / PCI / 显示 / 音频 / 网络 / 蓝牙 / 存储）', missing: '安装时间与设备状态无对应概念；父子关系取自 system_profiler 嵌套结构' };
     default:
       return { label: '未知平台', source: '按枚举器推断', missing: '平台未知，字段以返回数据为准' };
   }
@@ -146,6 +247,7 @@ async function loadDevices(silent = false): Promise<void> {
     if (mine !== reqSeq) return;
     rows.value = Array.isArray(list) ? list : [];
     updatedAt.value = new Date();
+    pruneTreeState();
   } catch (e) {
     if (mine !== reqSeq) return;
     error.value = errText(e, '设备清单读取失败，请稍后重试');
@@ -190,6 +292,7 @@ function matchKw(r: DevRow): boolean {
   const hay = `${r.name} ${r.manufacturer} ${r.service} ${r.deviceClass} ${r.enumerator} ${r.instanceId} ${r.installed}`.toLowerCase();
   return parts.some(p => hay.includes(p));
 }
+const filterActive = computed(() => kwParts.value.length > 0 || statusFilter.value !== 'all');
 const viewFiltered = computed<DevRow[]>(() => view.value.filter(r => {
   if (statusFilter.value === 'ok' && r.statusKind !== 'ok') return false;
   if (statusFilter.value === 'bad' && r.statusKind !== 'bad') return false;
@@ -215,18 +318,16 @@ function sortVal(r: DevRow, key: ColKey): string | number {
   if (key === 'enumerator') return r.enumerator.toLowerCase();
   return r.installed === DASH ? '' : r.installed;
 }
-const tableRows = computed<DevRow[]>(() => {
-  const list = viewFiltered.value.slice();
+/** 兄弟节点排序：未选排序列按名称升序（对标参考图顶层按名称排），选了列按该列升/降序 */
+function cmpRows(a: DevRow, b: DevRow): number {
   const k = sortKey.value;
-  if (!k) return list.sort((a, b) => a.enumerator.localeCompare(b.enumerator) || a.name.localeCompare(b.name));
+  if (!k) return a.name.localeCompare(b.name, 'zh-CN', { numeric: true });
   const dir = sortDir.value === 'asc' ? 1 : -1;
-  return list.sort((a, b) => {
-    const av = sortVal(a, k);
-    const bv = sortVal(b, k);
-    const c = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), 'zh-CN');
-    return c * dir;
-  });
-});
+  const av = sortVal(a, k);
+  const bv = sortVal(b, k);
+  const c = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), 'zh-CN', { numeric: true });
+  return c * dir;
+}
 
 function toggleSort(key: ColKey): void {
   if (sortKey.value !== key) {
@@ -242,51 +343,125 @@ function toggleSort(key: ColKey): void {
   sortDir.value = 'asc';
 }
 
-const tableData = computed<Record<string, unknown>[]>(() => tableRows.value.map(r => ({
-  ...r,
-  id: r.id,
-  name: r.name,
-  manufacturer: r.manufacturer,
-  service: r.service,
-  deviceClass: r.deviceClass,
-  enumerator: r.enumerator,
-  installed: r.installed,
-})));
+/* ---------------- 设备树（按 parentKey 组树 → 扁平化为可见行） ---------------- */
 
-const cols = computed<ColKey[]>(() => ['name', 'manufacturer', 'service', 'deviceClass', 'enumerator', 'installed']);
-const reColumns = computed<ReTableColumn[]>(() => cols.value.map(k => ({
-  prop: k,
-  label: COL_LABEL[k],
-  width: k === 'name' ? undefined : COL_W[k],
-  minWidth: k === 'name' ? 150 : COL_W[k],
-  align: 'left',
-  slot: `col-${k}`,
-  headerSlot: `hdr-${k}`,
-  showOverflowTooltip: false,
-  resizable: true,
-})) as ReTableColumn[]);
+const cols: ColKey[] = ['name', 'manufacturer', 'service', 'deviceClass', 'enumerator', 'installed'];
+/** 已展开的父设备行 id 集合（默认全部折叠：顶层设备一行，点箭头 / 展开全部才铺开子设备） */
+const expandedKeys = ref<Set<string>>(new Set());
+
+/** 筛选时命中的设备 + 其全部祖先（保证树形路径不被筛断）；无筛选时为空集 */
+const matchedKeys = computed<Set<string>>(() => {
+  const set = new Set<string>();
+  if (!filterActive.value) return set;
+  const byId = new Map(view.value.map(r => [r.id, r] as const));
+  for (const r of viewFiltered.value) {
+    let cur: DevRow | undefined = r;
+    let guard = 0;
+    while (cur && guard++ < 64) {
+      if (set.has(cur.id)) break;
+      set.add(cur.id);
+      cur = cur.parentKey ? byId.get(cur.parentKey) : undefined;
+    }
+  }
+  return set;
+});
+
+const treeRoots = computed<DevNode[]>(() => {
+  const nodes = new Map<string, DevNode>();
+  for (const r of view.value) nodes.set(r.id, { ...r, children: [] });
+  const roots: DevNode[] = [];
+  for (const n of nodes.values()) {
+    const p = n.parentKey ? nodes.get(n.parentKey) : undefined;
+    // 防环：父链绕回自己（异常数据）时按顶层处理，绝不递归死循环
+    let cur: DevNode | undefined = p;
+    let loop = false;
+    let guard = 0;
+    while (cur && guard++ < 64) {
+      if (cur.id === n.id) { loop = true; break; }
+      cur = cur.parentKey ? nodes.get(cur.parentKey) : undefined;
+    }
+    if (p && !loop) p.children.push(n); else roots.push(n);
+  }
+  const sortDeep = (list: DevNode[], depth: number): number => {
+    list.sort(cmpRows);
+    let count = list.length;
+    for (const n of list) {
+      const sub = sortDeep(n.children, depth + 1);
+      n.depth = depth;
+      n.hasChildren = n.children.length > 0;
+      n.childCount = sub;
+      count += sub;
+    }
+    return count;
+  };
+  sortDeep(roots, 0);
+  return roots;
+});
+
+/** 所有有子设备的行 id（展开全部 / 折叠全部用） */
+const expandableIds = computed<string[]>(() => {
+  const ids: string[] = [];
+  const walk = (list: DevNode[]): void => {
+    for (const n of list) {
+      if (n.children.length) { ids.push(n.id); walk(n.children); }
+    }
+  };
+  walk(treeRoots.value);
+  return ids;
+});
+const hasTree = computed(() => expandableIds.value.length > 0);
+/** 有子设备的行 id（右键菜单「展开/折叠子设备」可用性） */
+const parentKeySet = computed<Set<string>>(() => new Set(view.value.map(r => r.parentKey).filter(Boolean)));
+
+/** 可见行：按展开状态深度优先铺平；筛选时自动展开命中路径上的所有节点 */
+const visibleRows = computed<DevRow[]>(() => {
+  const out: DevRow[] = [];
+  const filtering = filterActive.value;
+  const matched = matchedKeys.value;
+  const walk = (list: DevNode[], depth: number): void => {
+    for (const n of list) {
+      if (filtering && !matched.has(n.id)) continue;
+      const hasKids = n.children.length > 0;
+      const open = hasKids && (filtering ? true : expandedKeys.value.has(n.id));
+      out.push({ ...n, depth, hasChildren: hasKids, expanded: open });
+      if (open) walk(n.children, depth + 1);
+    }
+  };
+  walk(treeRoots.value, 0);
+  return out;
+});
+
+function expandAll(): void {
+  expandedKeys.value = new Set(expandableIds.value);
+}
+function collapseAll(): void {
+  expandedKeys.value = new Set();
+}
+function toggleExpand(id: string): void {
+  const next = new Set(expandedKeys.value);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  expandedKeys.value = next;
+}
 
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
-  const th = t.closest('.vxe-header--column') as HTMLElement | null;
-  if (th) {
-    const wrap = ev.currentTarget as HTMLElement | null;
-    const ths = wrap ? Array.from(wrap.querySelectorAll('.vxe-header--column')) : [];
-    const col = cols.value[ths.indexOf(th)];
-    if (col) toggleSort(col);
+  const chev = t.closest('.dv-chev') as HTMLElement | null;
+  if (chev) {
+    const id = chev.getAttribute('data-chev') || '';
+    if (id) toggleExpand(id);
     return;
   }
-  const tr = t.closest('.vxe-body--row') as HTMLElement | null;
+  const th = t.closest('.dv-th') as HTMLElement | null;
+  if (th) {
+    const col = th.getAttribute('data-col') as ColKey | null;
+    if (col && cols.includes(col)) toggleSort(col);
+    return;
+  }
+  const tr = t.closest('.dv-tr') as HTMLElement | null;
   if (!tr) return;
-  const row = rowById.value.get(decodeRowId(tr.getAttribute('rowid')));
+  const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (row) selectRow(row);
-}
-
-/** vxe 把 row-key 写进 rowid 属性时做了 URL 编码（实例标识含 \ 与 {}），取回前先解码 */
-function decodeRowId(raw: string | null): string {
-  if (!raw) return '';
-  try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
 /* ---------------- 统计带 ---------------- */
@@ -332,16 +507,36 @@ function clearSelection(): void {
   if (narrow.value) railVisible.value = false;
 }
 
-function reRowStyle(row: Record<string, unknown>): Record<string, string> {
-  const r = row as unknown as DevRow;
-  if (r && r.id === selectedId.value) return { backgroundColor: 'var(--brand-50)' };
-  return {};
+/** 父设备展示名（详情栏用；父级不在清单里返回空串） */
+function parentNameOf(row: DevRow): string {
+  if (!row.parentKey) return '';
+  const p = rowById.value.get(row.parentKey);
+  return p ? p.name : '';
+}
+/** 直接子设备数量（详情栏用） */
+function childCountOf(id: string): number {
+  return view.value.filter(r => r.parentKey === id).length;
 }
 
 const emptyText = computed(() => {
   if (!rows.value.length) return '当前主机没有返回设备记录';
-  return '没有匹配的设备，可调整关键字或筛选条件';
+  if (filterActive.value) return '没有匹配的设备，可调整关键字或筛选条件';
+  return '当前主机没有返回设备记录';
 });
+
+/** 加载完成后：清掉已不存在的选中行与展开标记（刷新后层级可能变化） */
+function pruneTreeState(): void {
+  const ids = new Set(view.value.map(r => r.id));
+  if (selectedId.value && !ids.has(selectedId.value)) {
+    selectedId.value = null;
+    if (narrow.value) railVisible.value = false;
+  }
+  if (expandedKeys.value.size) {
+    const next = new Set<string>();
+    for (const k of expandedKeys.value) if (ids.has(k)) next.add(k);
+    if (next.size !== expandedKeys.value.size) expandedKeys.value = next;
+  }
+}
 
 /* ---------------- 右键菜单 ---------------- */
 
@@ -350,9 +545,9 @@ const menu = ref<{ visible: boolean; x: number; y: number; row: DevRow | null }>
 function onTableCtx(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
-  const tr = t.closest('.vxe-body--row') as HTMLElement | null;
+  const tr = t.closest('.dv-tr') as HTMLElement | null;
   if (!tr) return;
-  const row = rowById.value.get(decodeRowId(tr.getAttribute('rowid')));
+  const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (!row) return;
   ev.preventDefault();
   selectedId.value = row.id;
@@ -362,6 +557,8 @@ function onTableCtx(ev: MouseEvent): void {
 const menuItems = computed<ReContextMenuItem[]>(() => {
   const r = menu.value.row;
   const has = !!r;
+  const hasKids = !!r && parentKeySet.value.has(r.id);
+  const isOpen = !!r && expandedKeys.value.has(r.id);
   return [
     { label: '复制名称', icon: 'CopyDocument', command: 'copy-name', disabled: !has || r?.name === DASH },
     { label: '复制厂商', command: 'copy-manufacturer', disabled: !has || r?.manufacturer === DASH },
@@ -372,6 +569,10 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
     { separator: true },
     { label: '复制整行', icon: 'Tickets', command: 'copy-row', disabled: !has },
     { separator: true },
+    { label: isOpen ? '折叠子设备' : '展开子设备', icon: isOpen ? 'ArrowUp' : 'ArrowDown', command: 'toggle-node', disabled: !hasKids || filterActive.value },
+    { label: '展开全部', icon: 'SortDown', command: 'expand-all', disabled: !hasTree.value },
+    { label: '折叠全部', icon: 'SortUp', command: 'collapse-all', disabled: !hasTree.value },
+    { separator: true },
     { label: '刷新设备清单', icon: 'Refresh', command: 'refresh' },
   ];
 });
@@ -379,6 +580,9 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
 function onMenuSelect(command: string): void {
   const r = menu.value.row;
   if (command === 'refresh') { reload(); return; }
+  if (command === 'expand-all') { expandAll(); return; }
+  if (command === 'collapse-all') { collapseAll(); return; }
+  if (command === 'toggle-node') { if (r) toggleExpand(r.id); return; }
   if (!r) return;
   const map: Record<string, string> = {
     'copy-name': r.name === DASH ? '' : r.name,
@@ -428,6 +632,7 @@ watch(() => props.hostId, (id, prev) => {
   error.value = '';
   updatedAt.value = null;
   selectedId.value = null;
+  expandedKeys.value = new Set();
   menu.value.visible = false;
   keyword.value = '';
   statusFilter.value = 'all';
@@ -526,6 +731,26 @@ defineExpose({ reload });
         <button
           type="button"
           class="dv-square"
+          aria-label="展开全部"
+          title="展开全部子设备"
+          :disabled="!hasTree"
+          @click="expandAll"
+        >
+          <ReIcon name="Plus" :size="14" />
+        </button>
+        <button
+          type="button"
+          class="dv-square"
+          aria-label="折叠全部"
+          title="折叠全部子设备"
+          :disabled="!hasTree || !expandedKeys.size"
+          @click="collapseAll"
+        >
+          <ReIcon name="Minus" :size="14" />
+        </button>
+        <button
+          type="button"
+          class="dv-square"
           :class="{ 'is-on': railVisible }"
           aria-label="详情面板"
           :aria-pressed="railVisible"
@@ -601,42 +826,80 @@ defineExpose({ reload });
         <div
           v-else
           class="dv-tablewrap"
-          role="table"
+          role="treegrid"
           aria-label="设备清单"
           @click="onTableClick"
           @contextmenu="onTableCtx"
         >
-          <ReTable
-            :data="tableData"
-            :columns="reColumns"
-            row-key="id"
-            table-id="argus-devices"
-            :pagination="false"
-            :toolbar="false"
-            :row-height="28"
-            :row-style="reRowStyle"
-            :layout-table="{ fill: true }"
-            :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false }, search: false }"
-            :empty-text="emptyText"
-          >
-            <template v-for="k in cols" :key="`dcol-${k}`" #[`col-${k}`]="{ row }">
-              <span v-if="k === 'name'" class="dv-cell dv-cell--name">
-                <i class="dv-dot" :class="`is-${row.statusKind}`" aria-hidden="true"></i>
-                <b class="dv-name" :title="row.name">{{ row.name }}</b>
-              </span>
-              <span v-else-if="k === 'installed'" class="dv-cell" :class="{ 'is-muted': row.installed === DASH }">{{ row.installed }}</span>
-              <span v-else class="dv-cell" :class="{ 'is-muted': row[k] === DASH }" :title="row[k]">{{ row[k] }}</span>
-            </template>
-            <template v-for="k in cols" :key="`dhdr-${k}`" #[`hdr-${k}`]>
-              <span class="dv-hd" :class="{ 'is-sort': sortKey === k }" :title="`点击按「${COL_LABEL[k]}」排序`">
+          <div class="dv-thead" role="row">
+            <div
+              v-for="k in cols"
+              :key="`h-${k}`"
+              class="dv-th"
+              :class="`dv-col-${k}`"
+              role="columnheader"
+              :data-col="k"
+              :title="`点击按「${COL_LABEL[k]}」排序`"
+            >
+              <span class="dv-hd" :class="{ 'is-sort': sortKey === k }">
                 {{ COL_LABEL[k] }}<em v-if="sortKey === k" class="dv-sort">{{ sortDir === 'asc' ? '▲' : '▼' }}</em>
               </span>
+            </div>
+          </div>
+          <div class="dv-tbody" role="rowgroup">
+            <template v-if="visibleRows.length">
+              <div
+                v-for="r in visibleRows"
+                :key="r.id"
+                class="dv-tr"
+                :class="{ 'is-sel': r.id === selectedId, 'is-child': r.depth > 0 }"
+                role="row"
+                :data-id="r.id"
+                :aria-level="r.depth + 1"
+                :aria-expanded="r.hasChildren ? r.expanded : undefined"
+                :aria-selected="r.id === selectedId"
+              >
+                <div class="dv-td dv-col-name" role="gridcell" :style="{ paddingLeft: `${8 + r.depth * 16}px` }">
+                  <button
+                    v-if="r.hasChildren"
+                    type="button"
+                    class="dv-chev"
+                    :class="{ 'is-open': r.expanded }"
+                    :data-chev="r.id"
+                    :aria-label="r.expanded ? '折叠子设备' : '展开子设备'"
+                    :title="r.expanded ? '折叠子设备' : '展开子设备'"
+                  >
+                    <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4 2.5L8 6l-4 3.5" /></svg>
+                  </button>
+                  <span v-else class="dv-chev-gap" aria-hidden="true"></span>
+                  <svg class="dv-ico" :class="`is-${r.iconTone}`" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                    <path v-for="(d, di) in ICON_PATHS[r.iconKind]" :key="di" :d="d" />
+                  </svg>
+                  <i class="dv-dot" :class="`is-${r.statusKind}`" aria-hidden="true"></i>
+                  <b class="dv-name" :title="r.name">{{ r.name }}</b>
+                  <span v-if="r.hasChildren" class="dv-cnt" :title="`${r.childCount} 个子设备`">{{ r.childCount }}</span>
+                </div>
+                <div class="dv-td dv-col-manufacturer" role="gridcell">
+                  <span class="dv-cell" :class="{ 'is-muted': r.manufacturer === DASH }" :title="r.manufacturer">{{ r.manufacturer }}</span>
+                </div>
+                <div class="dv-td dv-col-service" role="gridcell">
+                  <span class="dv-cell" :class="{ 'is-muted': r.service === DASH }" :title="r.service">{{ r.service }}</span>
+                </div>
+                <div class="dv-td dv-col-deviceClass" role="gridcell">
+                  <span class="dv-cell" :class="{ 'is-muted': r.deviceClass === DASH }" :title="r.deviceClass">{{ r.deviceClass }}</span>
+                </div>
+                <div class="dv-td dv-col-enumerator" role="gridcell">
+                  <span class="dv-cell" :class="{ 'is-muted': r.enumerator === DASH }" :title="r.enumerator">{{ r.enumerator }}</span>
+                </div>
+                <div class="dv-td dv-col-installed" role="gridcell">
+                  <span class="dv-cell" :class="{ 'is-muted': r.installed === DASH }" :title="r.installed">{{ r.installed }}</span>
+                </div>
+              </div>
             </template>
-            <!-- 自己给空态：ReTable 默认 #empty 在本地空数组时会先走骨架分支，空表/筛选无结果时停在「正在加载」 -->
-            <template #empty>
+            <div v-else class="dv-empty">
               <ReErrorState type="empty" :description="emptyText" />
-            </template>
-          </ReTable>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -674,6 +937,8 @@ defineExpose({ reload });
               <div><dt>枚举器</dt><dd>{{ selectedRow.enumerator }}</dd></div>
               <div><dt>安装时间</dt><dd>{{ selectedRow.installed }}</dd></div>
               <div><dt>状态</dt><dd>{{ selectedRow.statusRaw || DASH }}</dd></div>
+              <div v-if="parentNameOf(selectedRow)"><dt>父设备</dt><dd :title="parentNameOf(selectedRow)">{{ parentNameOf(selectedRow) }}</dd></div>
+              <div v-if="parentKeySet.has(selectedRow.id)"><dt>子设备</dt><dd>{{ childCountOf(selectedRow.id) }} 个</dd></div>
             </dl>
           </section>
           <section class="dv-sec">
@@ -693,7 +958,7 @@ defineExpose({ reload });
           </header>
           <p class="dv-tip">
             <b>操作提示</b>
-            单击设备行查看详情，再次单击取消选中；右键打开操作菜单。Ctrl+F 聚焦搜索，Esc 关闭详情。
+            设备按父子关系排成设备树：点名称前的箭头展开 / 折叠子设备，工具条可一次展开或折叠全部；单击设备行查看详情，再次单击取消选中；右键打开操作菜单。Ctrl+F 聚焦搜索，Esc 关闭详情。
           </p>
           <div class="dv-plat">
             <div class="dv-plat__row"><span>当前平台</span><b>{{ platformInfo.label }}</b></div>
@@ -925,6 +1190,7 @@ export default { name: 'ArgusDevices' };
 .dv-square svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .dv-square.is-on { color: var(--brand-500); border-color: var(--brand-500); }
 .dv-square.is-on .dv-square__fill { fill: color-mix(in srgb, var(--brand-500) 22%, transparent); }
+.dv-square:disabled { opacity: 0.42; cursor: not-allowed; }
 
 /* ---------------- 统计带 ---------------- */
 .dv-stats {
@@ -986,40 +1252,53 @@ export default { name: 'ArgusDevices' };
 .dv-state { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
 .dv-state > * { width: 100%; max-width: 560px; }
 
+/* 设备树表：单滚动容器（表头 sticky），横竖滚动时表头与行始终对齐；列宽合计最小 718px，759px 容器不横滚 */
 .dv-tablewrap {
-  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 10px;
-  background: var(--bg-container);
-  --vxe-table-header-background-color: var(--bg-container);
-  --vxe-table-header-font-color: var(--text-secondary);
-  --vxe-table-body-background-color: var(--bg-container);
-  --vxe-table-row-hover-background-color: var(--bg-hover);
-  --vxe-table-row-strip-background-color: var(--bg-container);
-  --vxe-table-border-color: var(--border-subtle);
-  --vxe-table-font-size: 12px;
-  font-size: 12px;
-  color: var(--text-primary);
+  flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 10px;
+  background: var(--bg-container); font-size: 12px; color: var(--text-primary);
+  --dv-cols: minmax(170px, 1fr) 140px 96px 112px 72px 128px;
 }
-.dv-tablewrap :deep(.re-table) { flex: 1 1 auto; min-height: 0; background: var(--bg-container); }
-.dv-tablewrap :deep(.vxe-table) { font-size: 12px; color: var(--text-primary); background: var(--bg-container); }
-.dv-tablewrap :deep(.vxe-table--header-wrapper),
-.dv-tablewrap :deep(.vxe-table--header) { background: var(--bg-container); }
-.dv-tablewrap :deep(.vxe-header--column) {
-  height: 36px; padding: 0; background-color: var(--bg-container);
-  border-bottom: 1px solid var(--border-subtle); cursor: pointer; user-select: none;
+.dv-thead {
+  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--dv-cols); min-width: 718px;
+  background: var(--bg-container); border-bottom: 1px solid var(--border-subtle);
 }
-.dv-tablewrap :deep(.vxe-header--column .vxe-cell) { height: 36px; padding: 0 8px; display: flex; align-items: center; }
-.dv-tablewrap :deep(.vxe-body--row) { height: 28px; background-color: var(--bg-container); cursor: default; }
-.dv-tablewrap :deep(.vxe-body--row:hover) { background-color: var(--bg-hover); }
-.dv-tablewrap :deep(.vxe-body--column) { padding: 0; height: 28px; background-color: transparent; }
-.dv-tablewrap :deep(.vxe-body--column .vxe-cell) { height: 28px; padding: 0 8px; line-height: 28px; }
-
-.dv-hd { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-tertiary); }
+.dv-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; cursor: pointer; user-select: none; }
+.dv-tbody { min-width: 718px; }
+.dv-tr {
+  display: grid; grid-template-columns: var(--dv-cols); height: 28px; align-items: stretch;
+  background-color: var(--bg-container); border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent);
+  cursor: default;
+}
+.dv-tr:hover { background-color: var(--bg-hover); }
+.dv-tr.is-sel { background-color: var(--brand-50); }
+.dv-td { height: 28px; padding: 0 8px; display: flex; align-items: center; min-width: 0; overflow: hidden; }
+.dv-col-name { gap: 6px; }
+.dv-chev {
+  flex: 0 0 auto; display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text-tertiary); cursor: pointer;
+}
+.dv-chev:hover { background: var(--bg-hover); color: var(--text-primary); }
+.dv-chev svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s ease; }
+.dv-chev.is-open svg { transform: rotate(90deg); }
+.dv-chev-gap { flex: 0 0 auto; width: 18px; height: 18px; }
+.dv-ico { flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.dv-ico.is-accent { color: var(--argus-accent); }
+.dv-ico.is-net { color: var(--argus-net); }
+.dv-ico.is-mem { color: var(--argus-mem); }
+.dv-ico.is-io { color: var(--argus-io); }
+.dv-ico.is-muted { color: var(--text-tertiary); }
+.dv-cnt {
+  flex: 0 0 auto; height: 16px; min-width: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--bg-fill); color: var(--text-tertiary); font-size: 10px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.dv-empty { min-height: 200px; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.dv-empty > * { width: 100%; max-width: 460px; }
+.dv-hd { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
 .dv-hd.is-sort { color: var(--text-primary); }
 .dv-sort { font-style: normal; font-size: 9px; color: var(--brand-500); }
 .dv-cell { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-cell.is-muted { color: var(--text-tertiary); }
-.dv-cell--name { width: 100%; }
-.dv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.dv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .dv-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
 .dv-dot.is-ok { background: var(--argus-net); }
 .dv-dot.is-bad { background: var(--argus-danger); }

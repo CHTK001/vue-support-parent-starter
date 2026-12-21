@@ -388,7 +388,7 @@ onMounted(() => {
         </template>
         <!-- 空态走 ReEmpty：表格内的空态换成扁平空态，提示语仍由 empty-text 驱动 -->
         <template #empty="{ description }">
-          <ReEmpty v-if="!loading" layout="modern" :description="description">
+          <ReEmpty v-if="!loading" :description="description">
             <ReButton show-text icon="Plus" type="primary" size="small" @click="handleAdd">新增第一个提供商</ReButton>
           </ReEmpty>
         </template>

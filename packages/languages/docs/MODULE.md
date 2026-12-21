@@ -25,6 +25,8 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
+- ~~空状态样式语言包去除 modern 词条~~（2026-12-21，证据：`zh.ts` / `en.ts` 的 `emptyState.layout` 仅保留 el / plot；BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
 - 暂无

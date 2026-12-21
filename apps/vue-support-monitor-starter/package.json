@@ -32,6 +32,7 @@
     "@pages/device": "workspace:*",
     "@pages/docker": "workspace:*",
     "@pages/acme": "workspace:*",
+    "@pages/release": "workspace:*",
     "@pages/filesystem": "workspace:*",
     "@pages/job": "workspace:*",
     "@pages/trace": "workspace:*",

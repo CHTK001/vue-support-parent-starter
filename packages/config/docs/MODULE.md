@@ -29,6 +29,8 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~`userScopeKeys` 增加业务前缀条目支持（让动态拼子 key 的存储也能按账号隔离，默认行为不变）~~（2026-12-16，证据：`matchesUserScopeKey` 纯函数探针 13/13（`temp/field-history-scope/check-prefix.ts`，esbuild 打包后 node 跑）；`packages/config` tsc `EXIT=0`；默认未登记 `field-history` 时仍为共享键 `system:field-history:env`）
 
+- ~~ReEmpty 空状态配置去除 modern 布局选项~~（2026-12-21，证据：`EmptyStateConfig.layout` 类型收敛为 `"el" | "plot"`（`src/types/config.ts`）；`src/shared.ts` 默认注释同步；emptyState 相关 `modern` 0 命中；BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
 - 暂无

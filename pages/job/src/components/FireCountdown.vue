@@ -14,10 +14,15 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { fmtDuration, fmtMs } from "../utils/time";
 import { onTick } from "../utils/ticker";
+import { CronExpression } from "@repo/utils";
 
 const props = defineProps<{
   /** 下次触发时刻（毫秒时间戳）；0 / null / 非法值都按"没有目标"处理 */
   at?: number | null;
+  /** 台账未给 nextFireTime 时，用 scheduleType/scheduleTime 在浏览器端计算的兜底时刻。 */
+  scheduleType?: string | null;
+  scheduleTime?: string | number | null;
+  enabled?: boolean;
   /**
    * 只渲染倒计时文本，不带第一行的绝对时刻。
    *
@@ -45,7 +50,15 @@ onBeforeUnmount(() => {
 /** 合法的目标时刻；0 表示这一行没有可倒数的目标 */
 const target = computed(() => {
   const value = Number(props.at ?? 0);
-  return Number.isFinite(value) && value > 0 ? value : 0;
+  if (Number.isFinite(value) && value > 0) return value;
+  if (props.enabled !== true || String(props.scheduleType ?? "").toUpperCase() === "NONE") return 0;
+  const type = String(props.scheduleType ?? "").toUpperCase();
+  const raw = String(props.scheduleTime ?? "").trim();
+  try {
+    if (type === "CRON" && raw) return new CronExpression(raw).nextExecutionTime(new Date())?.getTime() ?? 0;
+    if ((type === "FIXED" || type === "DELAY") && Number(raw) > 0) return Date.now() + Number(raw);
+  } catch { /* malformed schedule: template explains the unavailable value */ }
+  return 0;
 });
 
 /** 第一行：台账里的触发时刻，原样保留 */
@@ -62,7 +75,7 @@ const leftText = computed(() => {
 </script>
 
 <template>
-  <span v-if="target === 0" class="collect-num">—</span>
+  <span v-if="target === 0" class="fire-cell fire-cell--muted"><span class="fire-cell__at">未计算</span><span class="fire-cell__left">—</span></span>
   <span v-else-if="bare" class="fire-cell__left">{{ leftText }}</span>
   <span v-else class="fire-cell">
     <span class="fire-cell__at collect-num">{{ atText }}</span>

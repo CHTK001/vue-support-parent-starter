@@ -832,7 +832,7 @@ function charRangeClass(line: number, column: number): string {
   min-height: 0;
   overflow: hidden;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-layout-map__scroll {
@@ -1090,7 +1090,7 @@ function charRangeClass(line: number, column: number): string {
   min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--ws-separator, var(--border-subtle));
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-layout-map__map {

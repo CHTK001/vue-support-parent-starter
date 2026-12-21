@@ -15,6 +15,7 @@
       :loading="overviewLoading"
       refresh-tip="刷新总览"
       refresh-test-id="dsw-btn-refresh"
+      :feature-panel="wincF"
       language="SkyWalking"
       :workspace="source?.name || 'SkyWalking 控制台'"
       :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
@@ -23,7 +24,7 @@
       @refresh="reloadOverview"
     >
       <template #toolbar>
-        <div class="dsm-db-select">
+        <div v-if="wincF.isOn('btn-select')" class="dsm-db-select">
           <ReSelect
             :model-value="datasourceId"
             data-testid="dsw-select-source"
@@ -34,7 +35,7 @@
           </ReSelect>
         </div>
 
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
       </template>
 
       <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
@@ -387,13 +388,14 @@
  * @since 4.0.0.51
  */
 import { message } from "@repo/core";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import ReTag from "@repo/ui/re-tag";
 
 import ReButton from "@repo/ui/re-button";
 import type { ReLayoutTab } from "@repo/ui/re-layout";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
@@ -451,11 +453,33 @@ const tabs = [
 
 const activeTab = ref<(typeof tabs)[number]["name"]>("overview");
 
+/**
+ * SkyWalking 控制台「功能面板」：按钮 / 页签逐项开关，按「当前用户 + skywalking」持久化。
+ * 页签类 id 统一为 `tab-<name>`；核心页签「总览」始终显示。
+ */
+const wincF = useWincFeatures("skywalking", [
+  { id: "btn-select", label: "实例选择", hint: "切换 SkyWalking OAP 数据源", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "tab-services", label: "页签 · 服务目录", group: "feature" },
+  { id: "tab-traces", label: "页签 · 链路", group: "feature" },
+  { id: "tab-topology", label: "页签 · 拓扑", group: "feature" },
+  { id: "tab-alarms", label: "页签 · 告警", group: "feature" },
+  { id: "tab-logs", label: "页签 · 日志", group: "feature" },
+]);
+/** 可在功能面板里关闭的页签（feature id = `tab-<name>`） */
+const OPTIONAL_TABS = new Set(["services", "traces", "topology", "alarms", "logs"]);
+/** 当前功能面板下可见的页签 */
+const visibleTabs = computed(() => tabs.filter((t) => !OPTIONAL_TABS.has(t.name) || wincF.isOn(`tab-${t.name}`)));
+
 /** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `dsw-tab-${t.name}` })),
+  visibleTabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `dsw-tab-${t.name}` })),
 );
-const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
+const activeTabLabel = computed(() => visibleTabs.value.find((t) => t.name === activeTab.value)?.label || "");
+/** 功能面板关闭了当前所在页签时，自动回到第一个仍可见的页签 */
+watch(visibleTabs, (list) => {
+  if (!list.some((t) => t.name === activeTab.value)) activeTab.value = list[0]?.name || "overview";
+});
 
 function goTab(name: (typeof tabs)[number]["name"]): void {
   activeTab.value = name;
@@ -1001,7 +1025,7 @@ onMounted(async () => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .dsm-toolbar {
@@ -1109,7 +1133,7 @@ onMounted(async () => {
   min-height: 0;
   height: 100%;
   overflow: auto;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .dsw-view {

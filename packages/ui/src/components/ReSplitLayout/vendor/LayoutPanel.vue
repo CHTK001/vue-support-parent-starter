@@ -413,7 +413,7 @@ const showMinimap = computed(() => !!minimapComponent);
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 页签条（IDE 风：扁平、圆角胶囊页签、1px 底分隔线） ---------- */
@@ -424,7 +424,7 @@ const showMinimap = computed(() => !!minimapComponent);
   height: 38px;
   padding: 0 8px 0 4px;
   box-sizing: border-box;
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
   flex-shrink: 0;
   position: relative;
@@ -640,7 +640,7 @@ const showMinimap = computed(() => !!minimapComponent);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 .panel-stage {
   position: relative;
@@ -654,7 +654,7 @@ const showMinimap = computed(() => !!minimapComponent);
   width: 72px;
   min-height: 0;
   overflow: hidden;
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
   border-left: 1px solid var(--ws-separator, var(--border-subtle));
 }
 </style>

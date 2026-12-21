@@ -113,9 +113,9 @@
           <span class="flow-trigger" :class="`is-${row.trigger.toLowerCase()}`">{{ triggerLabel(row.trigger) }}</span>
         </template>
         <template #status="{ row }">
-          <span class="flow-status" :class="row.status === 'SUCCESS' ? 'ok' : 'bad'">
+          <ReTag size="small" effect="plain" :type="row.status === 'SUCCESS' ? 'success' : 'danger'">
             {{ row.status === "SUCCESS" ? "成功" : "失败" }}
-          </span>
+          </ReTag>
         </template>
         <template #journey="{ row }">
           <div
@@ -137,7 +137,8 @@
           <span v-else class="flow-rw flow-rw--empty">—</span>
         </template>
         <template #costMs="{ row }">
-          <span class="flow-mono">{{ row.costMs ?? "—" }} ms</span>
+          <ReCostText v-if="row.costMs != null" :cost="row.costMs" />
+          <span v-else class="flow-mono">—</span>
         </template>
         <template #lineCount="{ row }">
           <span class="flow-mono">{{ row.lineCount }} 行</span>
@@ -374,6 +375,8 @@ import ReIcon from "@repo/ui/re-icon";
 import ReDialog from "@repo/ui/re-dialog";
 import ReStatCard from "@repo/ui/re-stat-card";
 import ReSegmented from "@repo/ui/re-segmented";
+import ReTag from "@repo/ui/re-tag";
+import ReCostText from "@repo/ui/re-cost-text";
 import { message } from "@repo/core";
 import { copyToClipboard } from "../../utils/clipboard";
 import {

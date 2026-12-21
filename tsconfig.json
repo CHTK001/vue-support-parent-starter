@@ -213,6 +213,8 @@
       // ACME 证书独立页面包（2026-12-19 从 @pages/server 迁出）
       "@pages/acme": ["pages/acme/src"],
       "@pages/acme/*": ["pages/acme/*"],
+      "@pages/release": ["pages/release/src"],
+      "@pages/release/*": ["pages/release/*"],
       "@pages/collect": ["pages/collect"],
       "@pages/collect/*": ["pages/collect/*"],
       "@pages/ai": ["pages/ai/src"],

@@ -20,6 +20,8 @@
       // SSH 密钥生成器（@pages/generator）：文档站只挂路由，跳转目标 = 页面包 views。
       "@pages/generator": ["pages/generator/src"],
       "@pages/generator/*": ["pages/generator/*"],
+      "@repo/assets": ["packages/assets/src/index.ts"],
+      "@repo/assets/*": ["packages/assets/src/*"],
       "@repo/languages": ["packages/languages/src/index.ts"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
       "@repo/ui/switch-animation": ["packages/ui/src/components/shared/switchAnimation.ts"],

@@ -30,6 +30,15 @@ const props = defineProps<{ options: { label: string; value: string }[] }>()
 选中项为 9% 品牌浅底 + `--brand-600` 文字。`modern` 触发栏默认 36px；单选且选项带 `description` 时回显两行（主标题 + 说明）并升到 44px。
 颜色全部取 koi 令牌（`--bg-*` / `--border-*` / `--text-*` / `--brand-*`），`html.dark` 下自动切换，不写死 hex。
 选项、插槽、远程加载与键盘行为保持原实现。实时效果在模板项目 `/template/style`。
+
+## modern 搜索增强（#429 同口径）
+
+`layout="modern"` 且 `filterable` 时，面板搜索框提供三件 #429 级能力：
+- **Ctrl / ⌘ + K**：聚焦触发栏时按下即展开面板并把光标放进搜索框（mac 显示 `⌘K`，其余显示 `Ctrl K` 键位提示）。
+- **关键词高亮**：搜索词命中选项 `label` 时以 `<mark>` 加粗 + 品牌色标亮，其余文本转义输出。
+- **结果播报**：搜索非空时在搜索框下方以 `role="status"` 显示「N 条结果」或空结果文案（`emptyText` 可覆盖）。
+行内右侧可传选项 `meta` 字段（如标题、大小），与标签同一行贴右显示，可配合 `description` 使用。
+
 ## 尺寸对齐
 
 默认下拉与 Modern 布局使用 small 28px、default 36px、large 44px，与 ReInput 和 ReDatePicker 一致；多选内容可继续换行增高。

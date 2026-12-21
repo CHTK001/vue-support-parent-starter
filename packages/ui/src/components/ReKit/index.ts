@@ -460,16 +460,21 @@ const ReRadioGroup = defineComponent({
     // 把当前选中值下发给子项：非分段布局里 ReRadio / ReRadioButton 靠它判断激活态。
     provide(RE_RADIO_STATE_KEY, computed(() => props.modelValue));
 
-    const isSegmented = computed(() => props.layout === "segmented");
+    /** 归一化布局：不存在的 layout 值一律回落 el（原生 el-radio-group 兜底） */
+    const resolvedLayout = computed(() => {
+      const l = props.layout;
+      return l === "segmented" || l === "el" || l === "square" || l === "card" || l === "default" ? l : "el";
+    });
+    const isSegmented = computed(() => resolvedLayout.value === "segmented");
 
     return () => {
       if (!isSegmented.value) {
         // layout="el" 时不挂 `re-radio-group`：re-kit.css 中该段全部选择器都不会落到它头上；
         // layout="square" 时穿不穿 capsule/button 修饰符都由样式分支自己接管，不作为 layout 状态。
         const groupClass: string[] = [];
-        if (props.layout !== "el") {
-          groupClass.push("re-radio-group", `re-radio-group--${props.size}`, `re-radio-group--${props.layout}`);
-          if (props.layout === "default") {
+        if (resolvedLayout.value !== "el") {
+          groupClass.push("re-radio-group", `re-radio-group--${props.size}`, `re-radio-group--${resolvedLayout.value}`);
+          if (resolvedLayout.value === "default") {
             if (props.button) groupClass.push("re-radio-group--button");
             if (props.capsule) groupClass.push("re-radio-group--capsule");
           }

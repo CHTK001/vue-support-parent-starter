@@ -832,7 +832,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
   height: 20px;
   padding: 0;
   color: var(--ws-text-muted, var(--text-secondary));
-  background: var(--ws-card, var(--bg-container));
+  background: var(--el-card-bg-color, var(--ws-card));
   border: 0;
   border-radius: 6px;
   cursor: pointer;

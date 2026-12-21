@@ -787,7 +787,7 @@ other:
   #          业务里写死 <ReEmpty layout="plot"> 的永远按业务写法来，不会被这里覆盖。
   #
   # enable: false —— 一律回落 el-empty（与没有这段配置时逐字一致）
-  # layout        "el" 经典 el-empty / "modern" 现代扁平空状态 / "plot" hairline 动画图
+  # layout        "el" 经典 el-empty / "plot" hairline 动画图
   # hairline      "plot" 时用哪款图形（默认 plot）。可选键：
   #               plot / phosphor / slow / terrain / riffle / stack / branches /
   #               drawer / vault / turntable / sieve / query

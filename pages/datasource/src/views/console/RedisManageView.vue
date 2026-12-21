@@ -104,11 +104,11 @@
             >
               <ReIcon name="Document" size="13" class="dsm-tree-icon" />
               <span class="dsm-tree-label" :title="row.key">{{ row.key }}</span>
-              <ReTag :type="typeTagType(row.type)">{{ row.type }}</ReTag>
+              <ReTag :type="typeTagType(row.type)">{{ typeLabel(row.type) }}</ReTag>
               <!-- 悬停工具条：复制键名 / 删除（点击不触发行选中） -->
               <div class="dsm-row-actions" data-testid="dsm-row-actions" @click.stop>
-                <ReButton layout="square" size="small" icon="CopyDocument" tip="复制键名" data-testid="dsm-row-copy" @click="copyKeyName(row.key)" />
-                <ReButton layout="square" size="small" icon="Delete" tip="删除" data-testid="dsm-row-delete" @click="confirmDeleteKey(row.key)" />
+                <ReButton layout="square" flat size="small" icon="CopyDocument" tip="复制键名" data-testid="dsm-row-copy" @click="copyKeyName(row.key)" />
+                <ReButton layout="square" flat size="small" icon="Delete" tip="删除" data-testid="dsm-row-delete" @click="confirmDeleteKey(row.key)" />
               </div>
             </div>
           </template>
@@ -136,12 +136,13 @@
               />
               <ReIcon v-else name="Document" size="13" class="dsm-tree-icon" />
               <span class="dsm-tree-label" :title="row.path">{{ row.name }}</span>
-              <ReTag v-if="row.kind === 'leaf' && row.item" :type="typeTagType(row.item.type)">{{ row.item.type }}</ReTag>
+              <ReTag v-if="row.kind === 'leaf' && row.item" :type="typeTagType(row.item.type)">{{ typeLabel(row.item.type) }}</ReTag>
               <!-- 悬停工具条：目录=整目录删除（级联删全部子键），叶子=复制/删除 -->
               <div class="dsm-row-actions" data-testid="dsm-row-actions" @click.stop>
                 <template v-if="row.kind === 'dir'">
                   <ReButton
                     layout="square"
+                    flat
                     size="small"
                     type="danger"
                     icon="Delete"
@@ -151,8 +152,8 @@
                   />
                 </template>
                 <template v-else>
-                  <ReButton layout="square" size="small" icon="CopyDocument" tip="复制键名" data-testid="dsm-row-copy" @click="copyKeyName(row.path)" />
-                  <ReButton layout="square" size="small" icon="Delete" tip="删除" data-testid="dsm-row-delete" @click="confirmDeleteKey(row.path)" />
+                  <ReButton layout="square" flat size="small" icon="CopyDocument" tip="复制键名" data-testid="dsm-row-copy" @click="copyKeyName(row.path)" />
+                  <ReButton layout="square" flat size="small" icon="Delete" tip="删除" data-testid="dsm-row-delete" @click="confirmDeleteKey(row.path)" />
                 </template>
               </div>
             </div>
@@ -231,14 +232,14 @@
             <div class="dsm-detail-row"><span class="dsm-detail-label">键名</span><span class="dsm-detail-value mono">{{ detail.key }}</span></div>
             <div class="dsm-detail-row">
               <span class="dsm-detail-label">类型</span>
-              <ReTag :type="typeTagType(detail.type)">{{ detail.type }}</ReTag>
+              <ReTag :type="typeTagType(detail.type)">{{ typeLabel(detail.type) }}</ReTag>
             </div>
             <div class="dsm-detail-row"><span class="dsm-detail-label">TTL</span><span class="dsm-detail-value mono" data-testid="dsm-detail-ttl">{{ ttlCountdown !== null ? `${ttlCountdown} 秒` : formatTtl(detail.ttl) }}</span></div>
-            <div class="dsm-detail-row"><span class="dsm-detail-label">{{ detail.type === "STRING" ? "字符数" : "元素数" }}</span><span class="dsm-detail-value mono">{{ detail.size }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">{{ detailKind === "STRING" ? "字符数" : "元素数" }}</span><span class="dsm-detail-value mono">{{ detail.size }}</span></div>
           </div>
 
           <!-- STRING -->
-          <div v-if="detail.type === 'STRING'" class="dsm-data-section">
+          <div v-if="detailKind === 'STRING'" class="dsm-data-section">
             <div class="dsm-data-title">
               值
               <div class="dsm-section-actions">
@@ -280,7 +281,7 @@
           </div>
 
           <!-- HASH -->
-          <div v-else-if="detail.type === 'HASH'" class="dsm-data-section">
+          <div v-else-if="detailKind === 'HASH'" class="dsm-data-section">
             <div class="dsm-data-title">字段（{{ hashFields.length }}）</div>
             <div class="dsm-add-row">
               <ReInput v-model="newHashField" placeholder="字段名" />
@@ -300,7 +301,7 @@
           </div>
 
           <!-- LIST -->
-          <div v-else-if="detail.type === 'LIST'" class="dsm-data-section">
+          <div v-else-if="detailKind === 'LIST'" class="dsm-data-section">
             <div class="dsm-data-title">元素（{{ listRows.length }}）</div>
             <div class="dsm-add-row">
               <ReInput v-model="newListValue" placeholder="新元素" class="dsm-add-grow" />
@@ -319,7 +320,7 @@
           </div>
 
           <!-- SET -->
-          <div v-else-if="detail.type === 'SET'" class="dsm-data-section">
+          <div v-else-if="detailKind === 'SET'" class="dsm-data-section">
             <div class="dsm-data-title">成员（{{ setRows.length }}）</div>
             <div class="dsm-add-row">
               <ReInput v-model="newSetMember" placeholder="新成员" class="dsm-add-grow" />
@@ -339,7 +340,7 @@
           </div>
 
           <!-- ZSET -->
-          <div v-else-if="detail.type === 'ZSET'" class="dsm-data-section">
+          <div v-else-if="detailKind === 'ZSET'" class="dsm-data-section">
             <div class="dsm-data-title">成员（{{ zsetRows.length }}）</div>
             <div class="dsm-add-row">
               <ReInput v-model="newZsetMember" placeholder="成员" />
@@ -360,7 +361,7 @@
           </div>
 
           <!-- STREAM -->
-          <div v-else-if="detail.type === 'STREAM'" class="dsm-data-section">
+          <div v-else-if="detailKind === 'STREAM'" class="dsm-data-section">
             <div class="dsm-data-title">消息（{{ streamEntries.length }}）</div>
             <div class="dsm-add-row">
               <ReInput v-model="newStreamField" placeholder="字段名" />
@@ -377,6 +378,30 @@
                   </span>
                 </template>
               </ReTable>
+            </div>
+          </div>
+
+          <!-- JSON（RedisJSON：键 TYPE = REJSON-RL / JSON） -->
+          <div v-else-if="detailKind === 'JSON'" class="dsm-data-section" data-testid="dsm-json-detail">
+            <div class="dsm-data-title">
+              JSON 值
+              <div class="dsm-section-actions">
+                <ReButton layout="square" icon="CopyDocument" tip="复制 JSON" aria-label="复制 JSON" data-testid="dsm-btn-copy-json" @click="copyDetailJson" />
+              </div>
+            </div>
+            <pre v-if="detailJsonText" class="dsm-json-hl dsm-value-view dsm-fill" data-testid="dsm-json-view" v-html="detailJsonHtml" />
+            <div v-else class="dsm-empty-inline">未读取到 JSON 值（键为空，或服务端未启用 RedisJSON 模块命令）</div>
+          </div>
+
+          <!-- SERIES（RedisTimeSeries：键 TYPE = TSDB-TYPE） -->
+          <div v-else-if="detailKind === 'SERIES'" class="dsm-data-section" data-testid="dsm-series-detail">
+            <div class="dsm-data-title">样本（{{ seriesRows.length }}）</div>
+            <div class="dsm-table-wrap">
+              <ReTable v-if="seriesRows.length" :data="seriesRows" :columns="seriesColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-timestamp="{ row }"><span class="mono">{{ formatSeriesTime((row as SeriesRow).timestamp) }}</span></template>
+                <template #col-value="{ row }"><span class="mono">{{ (row as SeriesRow).value }}</span></template>
+              </ReTable>
+              <div v-else class="dsm-empty-inline">暂无样本数据（TS.RANGE 未返回样本，或服务端未启用 RedisTimeSeries 模块命令）</div>
             </div>
           </div>
 
@@ -1094,15 +1119,41 @@ const createValueHint = computed(() => {
  * @returns ReTag 类型
  */
 function typeTagType(type: string): "success" | "warning" | "info" | "primary" | "danger" {
-  switch ((type || "").toUpperCase()) {
+  switch (normalizeKeyType(type)) {
     case "STRING": return "success";
     case "HASH": return "warning";
     case "LIST": return "primary";
     case "SET": return "info";
     case "ZSET": return "danger";
+    case "JSON": return "primary";
+    case "SERIES": return "warning";
+    case "STREAM": return "info";
     default: return "info";
   }
 }
+
+/**
+ * 模块类型归一：把后端 `TYPE` 返回的原始类型名归到展示口径。
+ *
+ * <p>Redis 核心类型就是 STRING/HASH/LIST/SET/ZSET/STREAM；装了模块的键 `TYPE` 返回的是模块类型——
+ * RedisJSON 是 `REJSON-RL`、RedisTimeSeries 是 `TSDB-TYPE`。这里统一成 `JSON` / `SERIES`，
+ * 其余原样大写返回（新模块类型走「其他类型」兜底展示，不会丢）。</p>
+ */
+function normalizeKeyType(type: string | null | undefined): string {
+  const t = (type || "").toUpperCase();
+  if (!t) return "";
+  if (t === "REJSON-RL" || t === "REJSON" || t === "JSON" || t.startsWith("REJSON-")) return "JSON";
+  if (t === "TSDB-TYPE" || t === "TSDB" || t === "SERIES" || t === "TIMESERIES" || t.includes("SERIES")) return "SERIES";
+  return t;
+}
+
+/** 展示用类型名（键列表徽标 / 树形叶子徽标 / 详情类型行）：REJSON-RL → JSON，TSDB-TYPE → SERIES */
+function typeLabel(type: string | null | undefined): string {
+  return normalizeKeyType(type) || String(type || "");
+}
+
+/** 当前详情键的归一类型（模板分支用） */
+const detailKind = computed(() => normalizeKeyType(detail.value?.type));
 
 /**
  * TTL 展示。
@@ -1149,8 +1200,7 @@ const jsonViewText = computed(() => {
  * 非法 JSON（parse 失败）只转义不高亮，保持原样展示。
  * token 顺序：键（字符串+冒号）→ 字符串 → 数字 → true/false/null → 结构符号。
  */
-const jsonHtml = computed(() => {
-  const text = jsonEdit.value;
+function highlightJsonText(text: string): string {
   const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   try {
     JSON.parse(text);
@@ -1167,7 +1217,102 @@ const jsonHtml = computed(() => {
       return `<span class="dsm-json-punct">${punct}</span>`;
     }
   );
+}
+
+const jsonHtml = computed(() => highlightJsonText(jsonEdit.value));
+
+/** JSON 类型键（RedisJSON）的只读展示文本：对象/数组/字符串都美化成 2 空格缩进 */
+const detailJsonText = computed(() => {
+  const v = detail.value;
+  if (!v || detailKind.value !== "JSON") return "";
+  const raw = v.value;
+  if (raw == null || raw === "") return "";
+  if (typeof raw === "string") {
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2);
+    } catch {
+      return raw;
+    }
+  }
+  try {
+    return JSON.stringify(raw, null, 2);
+  } catch {
+    return String(raw);
+  }
 });
+const detailJsonHtml = computed(() => highlightJsonText(detailJsonText.value));
+
+/** SERIES（RedisTimeSeries）样本行 */
+interface SeriesRow {
+  timestamp: number | string;
+  value: string;
+}
+
+/** 详情 value → SERIES 样本行：兼容 [[ts, value], …]（TS.RANGE 原始形态）与 [{timestamp|ts|time, value}, …] */
+const seriesRows = computed<SeriesRow[]>(() => {
+  const v = detail.value;
+  if (!v || detailKind.value !== "SERIES" || !Array.isArray(v.value)) return [];
+  const out: SeriesRow[] = [];
+  for (const item of v.value as unknown[]) {
+    if (Array.isArray(item)) {
+      out.push({ timestamp: item[0] as number | string, value: String(item[1] ?? "") });
+    } else if (item && typeof item === "object") {
+      const o = item as Record<string, unknown>;
+      out.push({ timestamp: (o.timestamp ?? o.ts ?? o.time ?? "") as number | string, value: String(o.value ?? "") });
+    }
+  }
+  return out;
+});
+const seriesColumns = [
+  { prop: "timestamp", label: "时间戳（样本时间）", minWidth: 240, slot: "col-timestamp" },
+  { prop: "value", label: "值", minWidth: 200, slot: "col-value" },
+];
+
+/** 样本时间戳展示：兼容 秒 / 毫秒 / 微秒（RedisTimeSeries 默认毫秒，7.x 起支持 * 自动时间戳） */
+function formatSeriesTime(ts: number | string): string {
+  const n = Number(ts);
+  if (!Number.isFinite(n)) return String(ts ?? "");
+  const ms = Math.abs(n) >= 1e14 ? Math.floor(n / 1e6) : Math.abs(n) >= 1e11 ? n : n * 1000;
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return String(ts);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const text = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${text}（${ts}）`;
+}
+
+/** 复制 JSON 详情 */
+async function copyDetailJson(): Promise<void> {
+  if (await copyToClipboard(detailJsonText.value)) message.success("JSON 已复制");
+  else message.warning("复制失败，浏览器拒绝了剪贴板访问");
+}
+
+/**
+ * 模块类型（JSON / SERIES）的详情补值。
+ *
+ * <p>后端 keyDetail 目前只展开核心 6 类（STRING/HASH/LIST/SET/ZSET/STREAM），对 RedisJSON（REJSON-RL）
+ * 与 RedisTimeSeries（TSDB-TYPE）返回空值；这里在值为空时走通用命令通道（命令控制台同一接口）
+ * 执行 `JSON.GET <key>` / `TS.RANGE <key> - +` 把真实值补回来；模块未安装或服务端拒绝时保持原详情，不抛错。</p>
+ */
+async function hydrateModuleDetail(key: string, base: RedisKeyDetail): Promise<RedisKeyDetail> {
+  const kind = normalizeKeyType(base.type);
+  const arg = /\s/.test(key) ? `"${key.replace(/"/g, '\\"')}"` : key;
+  try {
+    if (kind === "JSON") {
+      const res = await executeRedisCommand({ datasourceId: datasourceId.value, db: activeDb.value, command: `JSON.GET ${arg}` });
+      const raw = res?.reply;
+      if (raw !== null && raw !== undefined && raw !== "") {
+        return { ...base, value: raw, size: typeof raw === "string" ? raw.length : 0 };
+      }
+    } else if (kind === "SERIES") {
+      const res = await executeRedisCommand({ datasourceId: datasourceId.value, db: activeDb.value, command: `TS.RANGE ${arg} - +` });
+      const raw = res?.reply;
+      if (Array.isArray(raw)) return { ...base, value: raw, size: raw.length };
+    }
+  } catch {
+    /* 模块命令不可用（未启用模块 / 无权限 / 旧版服务端）：保持后端返回的原始详情 */
+  }
+  return base;
+}
 
 /** HEX 视图文本：UTF-8 字节 16 字节/行，`偏移 hex |ascii|` */
 const hexViewText = computed(() => {
@@ -1240,8 +1385,11 @@ async function selectKey(key: string) {
   detail.value = null;
   stopTtlCountdown();
   try {
-    detail.value = await fetchRedisKey(datasourceId.value, activeDb.value, key);
-    stringValue.value = detail.value?.type === "STRING" ? String(detail.value.value ?? "") : "";
+    const base = await fetchRedisKey(datasourceId.value, activeDb.value, key);
+    const kind = normalizeKeyType(base?.type);
+    const isEmpty = !!base && (base.value == null || base.value === "" || (Array.isArray(base.value) && base.value.length === 0));
+    detail.value = base && isEmpty && (kind === "JSON" || kind === "SERIES") ? await hydrateModuleDetail(key, base) : base;
+    stringValue.value = normalizeKeyType(detail.value?.type) === "STRING" ? String(detail.value?.value ?? "") : "";
     jsonEdit.value = "";
     stringView.value = "text";
     startTtlCountdown(detail.value?.ttl ?? -1);

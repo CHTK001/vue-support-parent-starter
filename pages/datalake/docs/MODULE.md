@@ -50,6 +50,8 @@
 
 ## 5. 任务：进行中
 
+- 数据湖页面骨架与菜单口径修正（2026-12-21 开始）：共用 `console.css` 增加 `--dl-space-*` 间距变量；`PipelineManageView` 改为工具区固定、内容区 `flex:1/min-height:0/overflow:auto` 的满高工作区；`SubscriptionView` 与旧兼容控制台均不提供新增订阅入口，订阅客户端只由服务端 SPI 注册；`SinkManageView` 保持独立可见菜单。定向 `vue-tsc -p pages/datalake/tsconfig.json --noEmit` EXIT=0，BOM/FFFD/UTF-8 与 `git diff --check` 通过；浏览器复验待 dev 实例稳定。
+
 - 时间回溯查看页 UI 重构（2026-12-21 开始）：源码已将首屏指标切换为 `ReStatsCard`，中段改为 `ReEcharts` 折线图与饼图，查询工具栏统一使用 `ReInput`/`ReSegmented`/`ReButton`，详情与回滚预览改用 `ReTextarea`；保持真实 `/v2/travel/**` 数据与只读回滚语义。定向 `vue-tsc` 未发现本次文件新增错误（现有 `SinkManageView.vue:340` 基线错误仍在），BOM/FFFD/UTF-8 检查通过；浏览器复验待 dev 实例稳定。
 - UI/功能增强批次（2026-12-15 开始）：① 服务配置页补全局采集器绑定/解绑/重新发现（承接旧控制台独有能力）；② 编排删除时提示引用该管线的服务名；③ 保存并启动后回读运行态确认；④ 服务配置页按钮口径收敛到 square。**源码全部在位**：`ServiceConfigView` 的全局采集器卡片（重新发现/绑定/解绑二次确认）+ `save()` 的运行态回读、`PipelineManageView.remove()` 的引用提示；④ 本轮把卡片头的「被动/主动/去编排管理/重新发现」统一换成 `ReButton`（`show-text` + `tip`，图标走字符串名），行内与解绑按钮本就是 square，页面级工具栏按钮按规范保留文字。**验证脚本已就绪**：`temp/dl-batch-selfhost.mjs`（B01–B13，自建夹具自清理）。**当前阻塞**：194 monitor（8082）本夜反复崩溃，日志显示 `CannotGetJdbcConnectionException` 与 jar 发版窗口交织（09:38 起来、09:53 又 000、10:00 再起后又 000），前端出现「登录未返回有效令牌」（登录 API 本身已回 200）。2026-12-17 下午续跑：脚本已加固（用 dist `main-*.js` 判属主、每轮换新 page 预热、vxe 行/按钮按可见矩形点击、等表格出行），实测能接管 8848 并跑到 **B01 编排页挂载 PASS**，但登录被后端拒（前端提示「登录失败，请检查账号或密码」），随后 8082 再次 `000`；B13 夹具清理始终 0/0。下一步：8082 连续稳定后复跑 `node temp\dl-batch-selfhost.mjs`，拿到 B01–B13 后划完成。
 - UI/功能增强 P0 四项（2026-12-16 开始）：DlFlowGraph 帧守卫（拓扑签名不变不 refit，长链横滚不被 SSE 帧打回）、服务管理断流「重连」清退避重建双通道、总览 KPI 带增「事件总数」统一口径（脚本采集器不再收/投恒 0 自相矛盾）、服务配置单个采集器运行态状态结构化渲染（替 JSON.stringify 裸露）。待定向 vue-tsc + 编码检查 + 共享 8848 真点后划完成。

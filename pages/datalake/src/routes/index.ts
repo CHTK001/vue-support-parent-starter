@@ -69,9 +69,8 @@ export const datalakeRoutes: RouteConfigsTable[] = [
   {
     path: "/datalake/pipelines",
     name: "DatalakePipelineManage",
-    // 编排已并入「服务管理 → 服务配置」：旧入口仅保留重定向，不再占菜单项。
-    redirect: "/datalake/services",
-    meta: { title: "编排管理", showLink: false, isVisible: "0", rank: 90 },
+    component: () => import("../views/PipelineManageView.vue"),
+    meta: { title: "编排管理", icon: "Share", showLink: true, keepAlive: true, rank: 5, isVisible: "1" },
   },
   {
     path: "/datalake/console",

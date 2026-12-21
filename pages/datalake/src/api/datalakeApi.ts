@@ -174,8 +174,6 @@ export function createDatalakeApi(apiBase = "") {
     unbindCollector: (protocol: string, source: string) =>
       request<{ protocol: string; source: string }>("DELETE", `/collectors/${encodeURIComponent(protocol)}/bindings?source=${encodeURIComponent(source)}`, undefined, apiBase),
     refreshCollectors: () => request<{ count: number; protocols: string[] }>("POST", "/collectors/refresh", undefined, apiBase),
-    createSubscriber: (body: { id: string; url: string; topics?: string[]; secret?: string; timeoutMillis?: number }) =>
-      request<{ subscriberId: string; url: string; topics: string[] }>("POST", "/subscribers", body, apiBase),
     deleteSubscriber: (id: string) =>
       request<{ subscriberId: string; deleted: boolean }>("DELETE", `/subscribers/${encodeURIComponent(id)}`, undefined, apiBase),
     listServices: () => request<DlService[]>("GET", "/services", undefined, apiBase),

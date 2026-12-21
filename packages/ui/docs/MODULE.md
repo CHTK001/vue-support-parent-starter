@@ -46,6 +46,7 @@
 | ReTree 节点图标（`node-icon` / `node-icon-size` / `node-icon-ext`，内置文件夹与常见后缀） | 支持 | `components/ReTree/ReTree.vue`（`iconNameOf`：宿主映射 → 源码树覆盖 `.ts/.tsx/.vue/.svelte/.mjs…→code` → Fluent 全量表）+ `components/ReFileIcon/ReFileIcon.vue`（新增 `icon` 入参直接指定图标名），素材唯一实现在 `@repo/assets/file-icons`；真实浏览器 23/23（el/koi 各 46 枚、文件夹/code/xml/md 与各自图标 URL 相等、`.ts` 不是 video、关闭后 0 枚、尺寸 16） |
 | ReTree 层级连接线（`connector`，IDE 缩进引导线，el/koi 共用） | 支持 | `components/ReTree/ReTree.vue`：行内伪元素 `::before` + `width=(lv-1)×--re-tree-indent`、`--re-tree-guide-x` 对准箭头中心、`re-tree-node--lv-N` 提供 `--re-tree-lv`；真实浏览器 10/10（lv1 宽 0、lv2 16、lv3 32、45 行有线、颜色渐变非 none），截图 `temp/retree-sticky/shots/22~24` |
 | ReTree 展开策略（默认多开 / `accordion` 同级互斥 / `expandUnique` 全树单路径） | 支持 | `components/ReTree/ReTree.vue`：`accordion` 透传 el-tree；`expandUnique` 在 `onNodeExpand` 里 `collapseOutsidePath()`（祖先保留、其余 `expanded` 节点收起）；真实浏览器 8/8（初始收起→沿链展开 3 个→切兄弟分支后只剩根 + packages、旧子行不可见），截图 `temp/retree-sticky/shots/25~26` |
+| ReFlowGraph 2.5D 内核等距展台造型（层叠块 + 玻璃展台 + 贴地名牌 + 细线 V 箭头） | 支持 | `components/ReFlowGraph/internals/engine-25d.ts`：白板夹色带层叠（色带内收 `ACCENT_INSET=7`，层缝露细色条）、半透明托板 + 四角 L 托架展台、斜置渐变平行四边形名牌（贴地，文字从块体挪下）、贴地正交折线（拐角二次贝塞尔倒圆角）+ 细线开口 V 箭头；端口只随悬停/选中显隐（透明球常驻保命中）；`fit()` 计入展台与名牌外扩。直挂宿主真实浏览器渲染（亮/暗主题）+ 交互回归（端口显隐、拖拽、取消选中、连线高亮）通过，提交 `42c985d50` |
 
 ## 3. SPI 支持矩阵
 
@@ -140,8 +141,12 @@
 
 - ~~ReProgressDialog floating 的 `#actions` 插槽丢失作用域（宿主拿不到 `:task`，业务动作永远渲染不出来）~~（2026-12-19，证据：真实链路 DOM 取证——任务中心 `actions=[cancel,locate,retry]` 已登记，而 `.re-process__actions` 的 `innerHTML` 为空、卡片只剩标题条；根因 `ReProgressDialog.vue` 转发写成 `<slot name="actions" />`，改为 `#actions="scope"` + `<slot name="actions" v-bind="scope" />` 后 `ProcessHost` 的 `<template #actions="{ task }">` 才能取到任务；文件 `BOM=0/FFFD=0`）
 
+- ~~ReEmpty 删除「现代化（modern）」布局~~（2026-12-21，证据：删除 `layouts/Modern.vue` 与异步加载分支，`layout` 类型/可选项收敛为 `el`（默认）/ `plot`（`ReEmpty.vue` 新增 `resolvedLayout` 兜底非 plot 值回落 el；`resolve.ts` 的 `EmptyLayout`/`EMPTY_LAYOUTS`/`normalizeEmptyLayout`/`resolveEmptyLayout` 同步去掉 modern）；全仓 ReEmpty 标签扫描 `MODERN_HITS=0`（页面 20 处 + test 1 处用法改为默认 el）；`rg -n modern packages/ui/src/components/ReEmpty` 0 命中；BOM=0/U+FFFD=0）
+- ~~Re 组件 layout 统一以 el 兜底（不存在/非法 layout 不再白屏）~~（2026-12-21，证据：`ReSelect` resolvedLayout 仅 modern/table/square 生效、未知回落 el（选项区不再空）；`ReTable` normalizeTableLayout 未知回落 table（主体分支不再全不匹配）；`RePagination` 仅合法 el-pagination 布局串透传、非法变体回落 paginationLayout；`ReSwitch` normalizeSwitchLayout 未知回落 default；`ReTrend` 未知回落 el；`ReSegmented` 非 icon 回落 el；`ReKit` ReRadioGroup 未知回落 el；`ReTab` 未知回落 element；其余 `ReButton/ReDialog/ReForm/ReProgressDialog/ReInput/ReInputNumber/ReTextarea/RePassword/ReSearch/ReEmpty/ReTabs/ReTags/ReTree/ReCard/ReButtonGroup/ReStatCard/ReImageGroup/ReCountdown` 审计确认已有 v-else/补集条件/自身默认兜底；SFC 编译检查 7 个 Vue 文件 BAD=0、TS 语法检查 2 个文件 BAD=0、编码 BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
+- ReLayoutTree 文件节点路径契约补齐（开始 2026-12-21）：模板宿主按文件路径复制/新建文件时需要可选 `path` 字段；补齐类型后复跑 `@repo/ui` 与 template 宿主的定向检查。
 - ReIcon 集成 Kubai Icons（2026-12-19 开始）：新增 `kubai:<kebab-case-name>` 命名空间、ReIconSelect「图表」页签，并修复 default/koi 选择器页签溢出、网格焦点态与弹层尺寸样式；依赖锁文件与定向 `vue-tsc` 已完成，组件挂载验证待在可用前端实例上执行。
 
 - ReSelect `layout="modern"` 按设计稿完全复刻（2026-12-19 开始）：布局收敛与「最近/新建项」能力已就位（见 §4 同条），但用户给的两份参照（`pasted-context-1.txt` 设计稿、`pasted-context-2.txt` recent 说明）在消息里是空占位、磁盘上也查不到，视觉复刻无法启动；**当前阻塞**：等用户重发设计稿（正文或本机图片路径）。拿到后只做 `layouts/Modern.vue` 的视觉层（模板结构/令牌/尺寸档），不再动 ReSelect 的分发与历史/创建逻辑。

@@ -417,8 +417,8 @@ onMounted(async () => {
             <span class="stat-chip">合计 <b>{{ fmtNum(epsTotal) }}</b></span>
           </span>
         </h3>
-        <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
-        <ReEmpty v-else-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="!hasSnapshot" layout="el" description="统计快照不可用" :image-size="60" />
+        <ReEmpty v-else-if="epsPoints.length === 0" layout="el" description="暂无数据" :image-size="60" />
         <template v-else>
           <div class="eps-wrap">
             <!-- Y 轴刻度走 HTML 层：preserveAspectRatio="none" 会拉伸 SVG 内文本，HTML 层不变形 -->
@@ -493,8 +493,8 @@ onMounted(async () => {
       <!-- 级别分布 -->
       <div class="logger-card stat-card">
         <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
-        <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
-        <ReEmpty v-else-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="!hasSnapshot" layout="el" description="统计快照不可用" :image-size="60" />
+        <ReEmpty v-else-if="levelBars.length === 0" layout="el" description="暂无数据" :image-size="60" />
         <button
           v-for="bar in levelBars"
           :key="bar.lv"
@@ -518,8 +518,8 @@ onMounted(async () => {
     <!-- Top Logger 榜单（全宽） -->
     <div class="logger-card stat-card">
       <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
-      <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
-      <ReEmpty v-else-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
+      <ReEmpty v-if="!hasSnapshot" layout="el" description="统计快照不可用" :image-size="60" />
+      <ReEmpty v-else-if="topLoggers.length === 0" layout="el" description="暂无数据" :image-size="60" />
       <button
         v-for="(item, index) in topLoggers"
         :key="item.logger"

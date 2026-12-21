@@ -1,38 +1,19 @@
 <template>
-  <!-- Modern 布局（异步加载） -->
-  <ModernLayout
-    v-if="layout === 'modern'"
-    :description="description"
-    :image="image"
-    :image-size="imageSize"
-    v-bind="$attrs"
-  >
-    <template v-if="$slots.default" #default>
-      <slot />
-    </template>
-    <template v-if="$slots.image" #image>
-      <slot name="image" />
-    </template>
-    <template v-if="$slots.description" #description>
-      <slot name="description" />
-    </template>
-  </ModernLayout>
-
   <!-- plot 布局：hairline plot 图挂载到 .re-empty__figure；始终保留（非 plot 布局下 v-show 隐藏，
        这样 layout 切换时图宿主始终存在，图的生命周期才由 mount/destroy 单独控制） -->
-  <div v-show="layout === 'plot' && !plotFailed" class="re-empty__figure" ref="figureEl" />
-  <div v-if="layout === 'plot' && plotFailed" class="re-empty__fallback" role="status">
+  <div v-show="resolvedLayout === 'plot' && !plotFailed" class="re-empty__figure" ref="figureEl" />
+  <div v-if="resolvedLayout === 'plot' && plotFailed" class="re-empty__fallback" role="status">
     <slot name="description">{{ description || "暂无数据" }}</slot>
   </div>
-  <!-- plot 布局的默认插槽（动作区）：el/modern 已各自渲染，plot 此前漏了这一份，
+  <!-- plot 布局的默认插槽（动作区）：el 布局已渲染默认插槽，plot 此前漏了这一份，
        导致宿主的「重试 / 清除筛选」按钮在 plot 空态下从不显示。 -->
-  <div v-if="layout === 'plot' && $slots.default" class="re-empty__actions">
+  <div v-if="resolvedLayout === 'plot' && $slots.default" class="re-empty__actions">
     <slot />
   </div>
 
   <!-- 默认 el-empty 布局 -->
   <el-empty
-    v-if="layout === 'el'"
+    v-if="resolvedLayout === 'el'"
     v-bind="$attrs"
     :image="image"
     :image-size="imageSize"
@@ -55,21 +36,17 @@
  * ReEmpty —— 空状态组件
  *
  * 透传 el-empty 全部能力。
- *   - layout：布局变体，"el"（默认，el-empty）/ "modern"（现代化扁平空状态）
- *            / "plot"（以 hairline plot 图代替文字，挂载于 .re-empty__figure）
+ *   - layout：布局变体，"el"（默认，el-empty）/ "plot"（以 hairline plot 图代替文字，挂载于 .re-empty__figure）
  */
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Figure } from "@lucasmarkes/hairline";
-
-/** Modern 布局组件（按需异步加载） */
-const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
 
 defineOptions({ name: "ReEmpty" });
 
 const props = withDefaults(
   defineProps<{
-    /** 布局变体："el"（默认 el-empty）/ "modern"（现代化扁平空状态）/ "plot"（hairline 图） */
-    layout?: "el" | "modern" | "plot";
+    /** 布局变体："el"（默认 el-empty）/ "plot"（hairline 图） */
+    layout?: "el" | "plot";
     image?: string;
     imageSize?: number;
     description?: string;
@@ -82,6 +59,9 @@ const props = withDefaults(
   },
 );
 
+/** 实际布局：只有显式 "plot" 才走动画图，其余非法值一律回落 el-empty */
+const resolvedLayout = computed<"el" | "plot">(() => (props.layout === "plot" ? "plot" : "el"));
+
 /** 图挂载的位置；plot 布局下是唯一的根元素 */
 const figureEl = ref<HTMLDivElement>();
 const figure = ref<Figure | null>(null);
@@ -92,7 +72,7 @@ let disposed = false;
 /** 挂载 plot 图（SSR 安全：没有 DOM 时不创建） */
 async function mountFigure() {
   // SSR 安全：无 DOM 时不创建。
-  if (typeof document === "undefined" || disposed || props.layout !== "plot") return;
+  if (typeof document === "undefined" || disposed || resolvedLayout.value !== "plot") return;
   const el = figureEl.value;
   if (!el) return;
   const generation = ++figureGeneration;
@@ -101,13 +81,13 @@ async function mountFigure() {
   // 避免包未安装时阻塞整个 ReEmpty 的模块加载。
   try {
     const { plot } = await import("@lucasmarkes/hairline");
-    if (disposed || generation !== figureGeneration || props.layout !== "plot" || figureEl.value !== el || !el.isConnected) return;
+    if (disposed || generation !== figureGeneration || resolvedLayout.value !== "plot" || figureEl.value !== el || !el.isConnected) return;
     figure.value?.destroy();
     figure.value = plot(el, { theme: "auto" });
     if (props.description) figure.value.update({ label: props.description });
   } catch {
     // 可选插图加载失败时仍展示业务空态；离开页面后的迟到结果不能重新挂图。
-    if (!disposed && generation === figureGeneration && props.layout === "plot") {
+    if (!disposed && generation === figureGeneration && resolvedLayout.value === "plot") {
       figure.value?.destroy();
       figure.value = null;
       plotFailed.value = true;
@@ -123,7 +103,7 @@ function unmountFigure() {
 }
 
 onMounted(() => {
-  if (props.layout === "plot") nextTick(mountFigure);
+  if (resolvedLayout.value === "plot") nextTick(mountFigure);
 });
 
 onBeforeUnmount(() => {
@@ -131,18 +111,15 @@ onBeforeUnmount(() => {
   unmountFigure();
 });
 
-watch(
-  () => props.layout,
-  (nextLayout) => {
-    if (nextLayout === "plot") nextTick(mountFigure);
-    else unmountFigure();
-  },
-);
+watch(resolvedLayout, (nextLayout) => {
+  if (nextLayout === "plot") nextTick(mountFigure);
+  else unmountFigure();
+});
 
 watch(
   () => props.description,
   (label) => {
-    if (props.layout !== "plot" || !figure.value) return;
+    if (resolvedLayout.value !== "plot" || !figure.value) return;
     if (label) figure.value.update({ label });
     else figure.value.update({ label: undefined });
   },

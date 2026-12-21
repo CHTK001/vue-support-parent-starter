@@ -28,7 +28,7 @@
     <div v-if="loading" v-loading="true" class="lc-loading" element-loading-text="正在还原整条 TCP 流…" />
 
     <div v-else-if="error" class="lc-error">
-      <ReEmpty :description="error" layout="modern" />
+      <ReEmpty :description="error" />
       <ReButton icon="Refresh" @click="load">重试</ReButton>
     </div>
 
@@ -242,7 +242,7 @@
           </section>
         </template>
 
-        <ReEmpty v-else description="点左侧时序图或明细行查看该报文" layout="modern" />
+        <ReEmpty v-else description="点左侧时序图或明细行查看该报文" />
       </aside>
     </div>
   </ReDrawer>

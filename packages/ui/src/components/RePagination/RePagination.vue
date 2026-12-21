@@ -119,18 +119,28 @@ const modernSize = computed<"default" | "small" | "mini">(() =>
   effectiveSize.value === "mini" ? "mini" : effectiveSize.value === "small" ? "small" : "default",
 );
 
+/** el-pagination 支持的布局段名（用于识别历史调用方把布局串传给 layout 的用法） */
+const EL_PAGINATION_LAYOUT_TOKENS = new Set(["total", "sizes", "prev", "pager", "next", "jumper", "->", "slot"]);
+
+/** layout 传的是 el-pagination 布局串（如 "prev, pager, next"）而非布局变体 */
+function isElPaginationLayoutString(value: string): boolean {
+  const tokens = value.split(",").map((token) => token.trim()).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => EL_PAGINATION_LAYOUT_TOKENS.has(token));
+}
+
 /**
  * el-pagination 实际布局串。
  *
- * `layout` 是变体名时用 paginationLayout；否则说明调用方把布局串传给了 `layout`
- * （历史用法），此时以 `layout` 为准 —— 否则该入参会静默失效。
+ * `layout` 是变体名（el / modern）时用 paginationLayout；否则只有合法布局串才按历史用法
+ * 透传；不存在/非法的变体名（如拼错的单词）一律回落 el 变体的 paginationLayout，
+ * 避免 el-pagination 拿到未知段名后什么控件都不渲染。
  */
 const resolvedPaginationLayout = computed<string>(() => {
   const value = props.layout;
   if (value === "el" || value === "modern") {
     return props.paginationLayout;
   }
-  return value;
+  return typeof value === "string" && isElPaginationLayoutString(value) ? value : props.paginationLayout;
 });
 
 const emit = defineEmits<{

@@ -1,10 +1,38 @@
 /* 数据湖控制台 · Observatory 设计语言（统一页面骨架 / 主视觉 / 指标块 / 标签 / 骨架）。
    全部取 koi 语义令牌，明暗两套主题自动跟随；类名统一以 dl- 前缀，不污染宿主其它页面。 */
 
+/* 数据湖所有页面共用的间距刻度；页面可覆盖这组变量，但禁止重新发明局部 gap 值。 */
+:where(.dl-page, .data-console, .datalake-workspace) {
+  --dl-space-1: var(--space-1, 4px);
+  --dl-space-2: var(--space-2, 8px);
+  --dl-space-3: var(--space-3, 12px);
+  --dl-space-4: var(--space-4, 16px);
+  --dl-space-5: var(--space-5, 20px);
+  --dl-space-6: var(--space-6, 24px);
+  --dl-space-7: var(--space-7, 32px);
+  --dl-space-8: var(--space-8, 48px);
+  --dl-space-hairline: 1px;
+  --dl-space-xxs: 2px;
+  --dl-space-xs: 4px;
+  --dl-space-sm: 6px;
+  --dl-space-md: 8px;
+  --dl-space-control: 10px;
+  --dl-space-card: 12px;
+  --dl-space-panel: 16px;
+  --dl-space-section: 20px;
+  --dl-space-hero: 24px;
+  --dl-card-pad: var(--dl-space-3);
+  --dl-section-gap: var(--dl-space-3);
+  --dl-inline-gap: var(--dl-space-2);
+  --dl-card-padding-x: var(--dl-space-4);
+  --dl-card-padding-y: var(--dl-space-3);
+  --dl-control-gap: var(--dl-space-2);
+}
+
 .dl-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--dl-section-gap);
   height: 100%;
   min-height: 0;
   overflow: auto;
@@ -33,8 +61,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px 24px;
-  padding: 20px 24px;
+  gap: var(--dl-space-3) var(--dl-space-5);
+  padding: var(--dl-space-4) var(--dl-space-5);
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-subtle);
   background: var(--bg-container);
@@ -68,14 +96,14 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--dl-space-2);
   min-width: 0;
 }
 
 .dl-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dl-space-2);
   font-size: 10.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -135,8 +163,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
+  gap: var(--dl-space-2);
+  margin-top: var(--dl-space-1);
 }
 
 .dl-hero__side {
@@ -145,7 +173,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: var(--dl-space-2);
   min-width: 0;
 }
 
@@ -153,7 +181,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--dl-control-gap);
   flex-wrap: wrap;
 }
 
@@ -161,14 +189,14 @@
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: 22px;
+  gap: var(--dl-space-5);
   flex-wrap: wrap;
 }
 
 .dl-hero-stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dl-space-1);
   min-width: 76px;
   text-align: right;
 }
@@ -225,16 +253,16 @@
 .dl-card__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--dl-space-2);
   flex-wrap: wrap;
-  padding: 12px 16px;
+  padding: var(--dl-space-3) var(--dl-space-4);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .dl-card__title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dl-space-2);
   margin: 0;
   font-size: 13px;
   font-weight: 680;
@@ -258,9 +286,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--dl-space-1);
   min-width: 0;
-  padding: 14px 16px;
+  padding: var(--dl-card-padding-y) var(--dl-card-padding-x);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
   background: var(--bg-container);
@@ -306,7 +334,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--dl-space-2);
 }
 
 .dl-tile__label {
@@ -350,7 +378,7 @@
 .dl-tile__sub {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--dl-space-1);
   flex-wrap: wrap;
   font-size: 11.5px;
   color: var(--text-tertiary);
@@ -414,14 +442,14 @@
 .dl-tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-  gap: 12px;
+  gap: var(--dl-space-3);
 }
 
 /* ---------- 胶囊 / 标签 ---------- */
 .dl-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--dl-space-sm);
   height: 24px;
   padding: 0 10px;
   border-radius: 999px;
@@ -494,7 +522,7 @@
 .dl-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--dl-space-sm);
   height: 28px;
   padding: 0 11px;
   border-radius: 999px;
@@ -582,8 +610,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 28px 20px;
+  gap: var(--dl-space-3);
+  padding: var(--dl-space-7) var(--dl-space-5);
   text-align: center;
   border-radius: var(--radius-xl);
   border: 1px dashed var(--border-default);
@@ -619,7 +647,7 @@
 
 .dl-empty__actions {
   display: flex;
-  gap: 8px;
+  gap: var(--dl-space-2);
   flex-wrap: wrap;
   justify-content: center;
 }
@@ -634,7 +662,7 @@
 .dl-skel-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--dl-space-2);
 }
 
 /* ---------- 文本工具 ---------- */
@@ -666,9 +694,9 @@
 .dl-seg {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--dl-space-xxs);
   max-width: 100%;
-  padding: 3px;
+  padding: var(--dl-space-xxs);
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-fill);
@@ -679,9 +707,9 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--dl-space-sm);
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--dl-space-3);
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -726,9 +754,9 @@
 .dl-input {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dl-space-2);
   height: 34px;
-  padding: 0 11px;
+  padding: 0 var(--dl-space-2);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--bg-container);
@@ -760,7 +788,7 @@
   appearance: none;
   -webkit-appearance: none;
   height: 32px;
-  padding: 0 30px 0 11px;
+  padding: 0 var(--dl-space-7) 0 var(--dl-space-2);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--bg-container);
@@ -799,7 +827,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px 14px;
+  padding: var(--dl-space-2) var(--dl-space-3);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-container);
   color: var(--text-tertiary);
@@ -812,7 +840,7 @@
 }
 
 .dl-table tbody td {
-  padding: 12px 14px;
+  padding: var(--dl-space-3) var(--dl-space-3);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   vertical-align: middle;

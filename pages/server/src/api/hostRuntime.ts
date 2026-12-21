@@ -516,16 +516,43 @@ export interface DeviceInfo {
   installed?: string;
   status?: string;
   instanceId?: string;
+  /** 父设备实例标识（顶层设备为空串或指向不在清单里的系统根，如 HTREE\ROOT\0）；前端按它组设备树 */
+  parentId?: string;
   [key: string]: unknown;
 }
 
-/** 获取设备列表（PNP 设备） */
+/** 获取设备列表（PNP 设备；Windows 需额外批量读取父设备属性、macOS 走 system_profiler，超时放宽到 90s） */
 export const fetchDevices = (hostId?: number) =>
   http()
     .get("/ms/system/devices")
     .query(hostId ? { hostId } : {})
-    .timeout(60_000)
+    .timeout(90_000)
     .then(r => unwrap<DeviceInfo[]>(r));
+
+/** 主机计划任务行（Windows 任务计划程序 / Linux systemd timers + cron / macOS launchd） */
+export interface ScheduledTaskRow {
+  name?: string;
+  path?: string;
+  source?: string;
+  schedule?: string;
+  action?: string;
+  user?: string;
+  state?: string;
+  /** true 启用 / false 停用 / null 无启用概念或未知 */
+  enabled?: boolean | null;
+  nextRun?: string;
+  lastRun?: string;
+  description?: string;
+  [key: string]: unknown;
+}
+
+/** 获取主机计划任务列表（主机资产「任务计划」页签；只读，手动刷新） */
+export const fetchScheduledTasks = (hostId?: number) =>
+  http()
+    .get("/ms/system/scheduled-tasks")
+    .query(hostId ? { hostId } : {})
+    .timeout(90_000)
+    .then(r => unwrap<ScheduledTaskRow[]>(r));
 
 /** 重启进程（后端按原命令行与工作目录重新拉起） */
 export const restartHostProcess = (pid: number, hostId?: number) =>

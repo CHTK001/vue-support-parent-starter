@@ -25,6 +25,7 @@
 | 页面/视图 vue-support-parent-starter/pages/software/src/views/SoftwareJobsView.vue | 支持 | vue-support-parent-starter/pages/software/src/views/SoftwareJobsView.vue |
 | 页面/视图 vue-support-parent-starter/pages/software/src/views/SoftwareProvidersView.vue | 支持 | vue-support-parent-starter/pages/software/src/views/SoftwareProvidersView.vue |
 | 页面/视图 vue-support-parent-starter/pages/software/src/views/SoftwareSettingsView.vue | 支持 | vue-support-parent-starter/pages/software/src/views/SoftwareSettingsView.vue |
+| 页面/视图 vue-support-parent-starter/pages/software/src/views/SoftwareLibrariesView.vue | 支持 | vue-support-parent-starter/pages/software/src/views/SoftwareLibrariesView.vue（动态库管理：库目录配置/本机动态库查询/在线库下载，2026-12-21 新增第 5 个菜单页） |
 
 ## 3. SPI 支持矩阵
 
@@ -46,6 +47,7 @@
 
 ## 5. 任务：进行中
 
+- 动态库管理页（/software/libraries，2026-12-21 开始）：软件资源新增第 5 个菜单页——① 库目录（默认指向当前操作系统 lib，空串恢复自动，与后端 software.library.dir 同键同源）；② 本机动态库查询（扫描生效库目录下的 .dll/.so/.dylib，关键字过滤）；③ 在线库下载（category=library 提供商列表 → 检查更新 → 版本弹窗 → 下载到库目录 / 删除落盘文件，删除走确认框取消双路径）。API 见 softwareApi.ts 动态库段；版本清单走新增 `GET /ms/software/libraries/{providerId}/versions`。当前阻塞/下一步：保持进行中直至 194 部署 + 浏览器真链路验收完成（定向 vue-tsc EXIT=0、BOM=False/FFFD=0 已过）。
 - 计划 #1/#2 的**浏览器复验**（2026-12-18 起被环境阻塞）：代码与静态门禁已通过——`pages/software/src` 内 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处（`utils/tile.ts`）、三个改动 SFC 的 `@vue/compiler-sfc` 解析+编译 `BAD=0`。阻塞点：① `vite build` 在 ~3GB 内存被看门狗杀（`build-plan12c.log` 无 `built in`，dist 停在半成品），拿不到可验收产物；② 194 `8082` 间歇 000；③ 8848 当前属主不是本仓源 dev（`sourceDev=False`），`/src/main.ts` 也出现 000。解除后用 `ACCEPT_EXTERNAL=1 node temp/software-rebuild/probe-ui6.cjs` 与 `probe-ui6-b3.cjs` 复跑。
 - 提供商类型徽标/表单的**界面复验**（2026-12-19 确认代码链路已齐、后端数据已整改，浏览器观感复核同上阻塞）——并入上一条解除后的复跑范围。
 

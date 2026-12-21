@@ -1,5 +1,5 @@
 /**
- * 春节皮肤（themeSkin = "spring-festival"）装饰套件 —— 通用框架层（A 雅致克制方向）
+ * 春节皮肤（themeSkin = "spring-festival"）装饰套件 —— 通用框架层（春节大红国潮方向）
  *
  * 归属：@repo/theme 通用框架样式（与 tokens.css 同层），不属于任一主题框架私有实现；
  * koi 仅通过 styles/index.scss 的 @use 转发进来，其他主题框架同样 @use 本文件即可生效。
@@ -34,7 +34,6 @@ html.skin-spring-festival {
   --season-charm-hi: #ffe08a;
   --season-charm-ink: #7a0a12;
   --season-shadow: rgb(143 11 26 / 0.22);
-
   /* Re* / Element Plus 跟随大红：运行时 applyPrimaryColorVars 把品牌色写成 html 内联样式，
      内联优先级高于样式表，皮肤只能用 !important 覆盖；只在皮肤激活期生效，切回默认即失效。 */
   --el-color-primary: #c8102e !important;
@@ -71,7 +70,6 @@ html.skin-spring-festival {
     --season-charm-hi: #ffe1a1;
     --season-charm-ink: #7a0a12;
     --season-shadow: rgb(0 0 0 / 0.5);
-
     --el-color-primary: #e04a45 !important;
     --el-color-primary-rgb: 224, 74, 69 !important;
     --el-color-primary-dark-2: #c03632 !important;

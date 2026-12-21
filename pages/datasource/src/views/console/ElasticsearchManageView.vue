@@ -16,6 +16,7 @@
       :loading="loading"
       refresh-tip="刷新"
       refresh-test-id="es-btn-refresh"
+      :feature-panel="wincF"
       language="Elasticsearch"
       :workspace="source?.name || 'Elasticsearch'"
       :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
@@ -24,7 +25,7 @@
       @refresh="refresh"
     >
       <template #toolbar>
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-cluster')"
           layout="square"
           tip="集群信息"
           icon="Monitor"
@@ -33,7 +34,7 @@
           :loading="clusterLoading"
           @click="openCluster"
         />
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-capability')"
           layout="square"
           tip="能力声明"
           icon="Setting"
@@ -41,7 +42,7 @@
           :loading="capabilityLoading"
           @click="loadCapability"
         />
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-test')"
           layout="square"
           tip="测试连接"
           icon="Connection"
@@ -50,8 +51,8 @@
           :loading="testing"
           @click="testConnection"
         />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-        <ReButton
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ReButton v-if="wincF.isOn('btn-create')"
           layout="square"
           type="primary"
           tip="新建索引"
@@ -1287,6 +1288,7 @@ import ReRelationGraph from "@repo/ui/re-relation-graph";
 // 信息提示条（查询检索的用法说明）走 re-kit 聚合入口
 import { ReAlert } from "@repo/ui/re-kit";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
@@ -1344,11 +1346,36 @@ const tabs = [
 
 const activeTab = ref<string>("overview");
 
+/**
+ * Elasticsearch 控制台「功能面板」：按钮 / 页签逐项开关，按「当前用户 + elasticsearch」持久化。
+ * 页签类 id 统一为 `tab-<name>`；核心页签（索引概览 / 节点列表）始终显示。
+ */
+const wincF = useWincFeatures("elasticsearch", [
+  { id: "btn-cluster", label: "集群信息", group: "button" },
+  { id: "btn-capability", label: "能力声明", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "btn-create", label: "新建索引", group: "button" },
+  { id: "tab-clusterCfg", label: "页签 · 集群纳管", group: "feature" },
+  { id: "tab-graph", label: "页签 · 关系图谱", group: "feature" },
+  { id: "tab-query", label: "页签 · 查询检索", group: "feature" },
+  { id: "tab-devtools", label: "页签 · Dev Tools", group: "feature" },
+  { id: "tab-aliases", label: "页签 · 别名管理", group: "feature" },
+]);
+/** 可在功能面板里关闭的页签（feature id = `tab-<name>`） */
+const OPTIONAL_TABS = new Set(["clusterCfg", "graph", "query", "devtools", "aliases"]);
+/** 当前功能面板下可见的页签 */
+const visibleTabs = computed(() => tabs.filter((t) => !OPTIONAL_TABS.has(t.name) || wincF.isOn(`tab-${t.name}`)));
+
 /** ReLayout 页签条数据：id 即 tabs[].name，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `es-tab-${t.name}` })),
+  visibleTabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `es-tab-${t.name}` })),
 );
-const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
+const activeTabLabel = computed(() => visibleTabs.value.find((t) => t.name === activeTab.value)?.label || "");
+/** 功能面板关闭了当前所在页签时，自动回到第一个仍可见的页签 */
+watch(visibleTabs, (list) => {
+  if (!list.some((t) => t.name === activeTab.value)) activeTab.value = String(list[0]?.name || "overview");
+});
 
 /** 顶栏状态语义色：gap=异常；测试成功或已取到索引=运行中；其余按加载态 / 未知 */
 const workbenchStatusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
@@ -2953,7 +2980,7 @@ onMounted(async () => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .dsm-toolbar {

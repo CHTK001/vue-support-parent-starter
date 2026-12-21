@@ -5,7 +5,7 @@ import { ElMessageBox } from 'element-plus';
 import { message } from '@repo/core';
 import ReButtonGroup from '@repo/ui/re-button-group';
 import { getSoftwareDependencies, installSoftwarePkg, listInstalledSoftware, listUpgradableSoftware, searchSoftware, uninstallSoftwarePkg, upgradeSoftwarePkg } from '../../api';
-import { getProcessTasks, trackTask } from '../../utils/processTasks';
+import { getProcessTasks, trackTask } from '@pages/release/utils/processTasks';
 
 const props = defineProps<{ hostId: number; hostName: string; platform?: string }>();
 interface SoftwarePkg { name: string; summary?: string; version?: string }

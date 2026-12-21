@@ -53,6 +53,8 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
+- ~~TShark 抓包各面板空态去除已删除的 ReEmpty modern 布局用法~~（2026-12-21，证据：`ScTsharkCapture/FlowPanel/InsightsPanel/LifecycleDialog/PacketDetail/StatsPanel.vue` 共 11 处 ReEmpty 走默认 el；源码扫描 ReEmpty modern = 0；BOM=0/U+FFFD=0）
+
 ## 5. 任务：进行中
 
 - 暂无

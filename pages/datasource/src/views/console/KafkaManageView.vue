@@ -16,6 +16,7 @@
       :loading="loading"
       refresh-tip="刷新"
       refresh-test-id="kafka-btn-refresh"
+      :feature-panel="wincF"
       language="Kafka"
       :workspace="source?.name || 'Kafka'"
       :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTab === 'query' ? '只读查询' : '主题与消息']"
@@ -24,13 +25,13 @@
       @refresh="refresh"
     >
       <template #toolbar>
-        <ReButton size="small" icon="Setting" tip="能力声明" show-text data-testid="kafka-btn-capability" :loading="capabilityLoading" @click="loadCapability">能力声明</ReButton>
-        <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="kafka-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ReButton v-if="wincF.isOn('btn-capability')" size="small" icon="Setting" tip="能力声明" show-text data-testid="kafka-btn-capability" :loading="capabilityLoading" @click="loadCapability">能力声明</ReButton>
+        <ReButton v-if="wincF.isOn('btn-test')" size="small" icon="Connection" tip="测试连接" show-text data-testid="kafka-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton size="small" type="primary" icon="Search" tip="只读查询" show-text data-testid="kafka-btn-query" :disabled="!source" @click="activeTab = 'query'">只读查询</ReButton>
       </template>
 
-      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
+      <MiddlewareGap v-if="(gap) && wincF.isOn('btn-query')" :text="gap" @retry="refresh" />
 
       <div v-else class="dsm-content">
     <!-- 统计卡：主题总数（有数据时展示，顶部 3px 色条） -->
@@ -179,7 +180,7 @@
  * @author CH
  * @since 4.0.0.46
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { message } from "@repo/core";
 import { ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
@@ -189,6 +190,7 @@ import ReInput from "@repo/ui/re-input";
 import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
@@ -222,11 +224,28 @@ const testing = ref(false);
 const queryLoading = ref(false);
 const activeTab = ref<"topics" | "query">("topics");
 
-/** ReLayout 页签条数据：主题列表 / 只读查询（原 .dsm-tabs 两个按钮） */
-const workspaceTabs: ReLayoutTab[] = [
+/**
+ * Kafka 控制台「功能面板」：按钮 / 页签逐项开关，按「当前用户 + kafka」持久化。
+ */
+const wincF = useWincFeatures("kafka", [
+  { id: "btn-capability", label: "能力声明", hint: "查看后端声明的 Kafka 能力", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "btn-query", label: "只读查询入口", hint: "顶栏「只读查询」快捷按钮", group: "button" },
+  { id: "tab-query", label: "页签 · 只读查询", hint: "关闭后只保留主题列表页签", group: "feature" },
+]);
+const OPTIONAL_TABS = new Set(["query"]);
+/** 全部页签：主题列表 / 只读查询（原 .dsm-tabs 两个按钮） */
+const ALL_TABS: ReLayoutTab[] = [
   { id: "topics", label: "主题列表", icon: "Collection", closable: false, testId: "kafka-tab-topics" },
   { id: "query", label: "只读查询", icon: "Search", closable: false, testId: "kafka-tab-query" },
 ];
+/** ReLayout 页签条数据：按功能面板过滤 */
+const workspaceTabs = computed<ReLayoutTab[]>(() => ALL_TABS.filter((t) => !OPTIONAL_TABS.has(String(t.id)) || wincF.isOn(`tab-${t.id}`)));
+/** 功能面板关闭了当前所在页签时，自动回到第一个仍可见的页签 */
+watch(workspaceTabs, (list) => {
+  if (!list.some((t) => t.id === activeTab.value)) activeTab.value = String(list[0]?.id || "topics") === "query" ? "query" : "topics";
+});
 
 /** ReLayout 页签条切换 */
 function onWorkspaceTabChange(id: string | number): void {
@@ -435,7 +454,7 @@ onMounted(async () => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ReLayout 作为主体：只保留高度链，不写 display:flex，避免覆盖 ReLayout 的纵向结构 */

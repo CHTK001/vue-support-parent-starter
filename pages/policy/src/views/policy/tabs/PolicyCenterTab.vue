@@ -16,12 +16,10 @@ import { useI18n } from "vue-i18n";
 import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
-import ReSelect from "@repo/ui/re-select";
 import ReSegmented from "@repo/ui/re-segmented";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
   applyPolicyCenterModule,
-  deletePolicyCenterKey,
   exportPolicyCenter,
   getPolicyCenterHealth,
   importPolicyCenter,
@@ -43,6 +41,7 @@ import type {
   PolicyCenterRow,
   PolicyKeyMeta,
 } from "../../../api/policyApi";
+import { POLICY_CONFIG_LABELS } from "../configLabels";
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import { emitPolicyLog } from "../log/policyEvents";
 import ReTable from "@repo/ui/re-table";
@@ -125,9 +124,9 @@ function editorType(key: string): PolicyKeyMeta["type"] {
   return isBoolValue(form[key]) ? "bool" : "text";
 }
 
-/** 枚举键的可选值 */
+/** 枚举键的可选值（中文名优先，未中文化保留原值） */
 function enumOptions(key: string): { label: string; value: string }[] {
-  return (keyMetas.value[key]?.options ?? []).map((value) => ({ label: value, value }));
+  return (keyMetas.value[key]?.options ?? []).map((value) => ({ label: labelOf(value), value }));
 }
 
 /** 字段说明：后端 hint 优先，其次 i18n 词条 */
@@ -140,13 +139,29 @@ function needsRestartKey(key: string): boolean {
   return keyMetas.value[key]?.hot === false;
 }
 
-const moduleOptions = computed(() =>
-  modules.value.map((m) => ({ label: m.displayName, value: m.name })),
-);
-
 const currentModule = computed(
   () => modules.value.find((m) => m.name === activeModule.value) ?? null,
 );
+
+/** 配置键中文显示名（给人用，不是机器键）：i18n 词条 → 本包中文化表 → 原始键兜底 */
+function labelOf(key: string): string {
+  const i18n = t(`policy.pcenter.labels.${key}`, { default: "" });
+  if (i18n) return i18n;
+  return POLICY_CONFIG_LABELS[key] ?? key;
+}
+
+/** 台账/审计里的模块列显示名（未注册的孤儿模块行保留原始键） */
+function moduleNameOf(name: string): string {
+  return modules.value.find((m) => m.name === name)?.displayName || name;
+}
+
+/** 单个模块健康角标：需重启 / 未生效 */
+function moduleRestart(name: string): boolean {
+  return health.value.some((h) => h.module === name && h.requiresRestart);
+}
+function moduleFailed(name: string): boolean {
+  return health.value.some((h) => h.module === name && !h.applied && !h.requiresRestart);
+}
 
 const moduleKeys = computed(() => currentModule.value?.keys ?? []);
 
@@ -306,32 +321,6 @@ async function handleSave(): Promise<void> {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.saveFailed"));
   } finally {
     savingModule.value = null;
-  }
-}
-
-/** 删除单个键并回落默认（确认后执行） */
-async function handleDeleteKey(key: string): Promise<void> {
-  const module = activeModule.value;
-  if (!module) return;
-  try {
-    await message.confirm(
-      t("policy.pcenter.deleteBody", { key }),
-      t("policy.common.deleteConfirm"),
-      t("policy.common.remove"),
-      t("policy.common.cancel"),
-      "warning",
-    );
-  } catch {
-    return;
-  }
-  try {
-    const res = await deletePolicyCenterKey(module, key);
-    lastResult.value = res.data ?? null;
-    message.success(t("policy.pcenter.deleted"));
-    emitPolicyLog("center", t("policy.log.event.deleted"), { module, key });
-    await load();
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : t("policy.pcenter.deleteFailed"));
   }
 }
 
@@ -562,54 +551,63 @@ void load();
 
 <template>
   <div class="pcenter">
-    <div class="pcenter__bar">
-      <ReSelect
-        v-model="activeModule"
-        :options="moduleOptions"
-        :placeholder="t('policy.pcenter.pickModule')"
-        aria-label="策略模块"
-        style="width: 240px"
-        @change="handleModuleChange"
-      />
-      <span v-if="currentModule" class="pcenter__module-name">{{ currentModule.displayName }}</span>
-      <ReTag v-if="healthBadge.restart > 0" type="warning">
-        {{ t("policy.pcenter.healthRestart", { count: healthBadge.restart }) }}
-      </ReTag>
-      <ReTag v-if="healthBadge.failed > 0" type="danger">
-        {{ t("policy.pcenter.healthFailed", { count: healthBadge.failed }) }}
-      </ReTag>
-      <span class="pcenter__spacer" />
-      <ReButton
-        layout="square"
-        icon="Download"
-        :tip="t('policy.pcenter.export')"
-        :aria-label="t('policy.pcenter.export')"
-        @click="handleExport"
-      >
-        {{ t("policy.pcenter.export") }}
-      </ReButton>
-      <ReButton
-        layout="square"
-        icon="Upload"
-        :loading="importBusy"
-        :tip="t('policy.pcenter.import')"
-        :aria-label="t('policy.pcenter.import')"
-        @click="handleImportPick"
-      >
-        {{ t("policy.pcenter.import") }}
-      </ReButton>
-      <ReButton
-        layout="square"
-        icon="Clock"
-        :tip="t('policy.pcenter.snapshot')"
-        :aria-label="t('policy.pcenter.snapshot')"
-        @click="openSnapshots"
-      >
-        {{ t("policy.pcenter.snapshot") }}
-      </ReButton>
-      <ReButton layout="square" icon="Refresh" :loading="loading" :tip="t('policy.hero.refresh')" :aria-label="t('policy.hero.refresh')" @click="load" />
-      <input ref="fileInput" type="file" accept=".json,application/json" class="pcenter__file" @change="handleImportFile" />
-    </div>
+    <div class="pcenter__layout">
+      <!-- 左侧模块菜单：每个策略模块一个菜单项（组件化），不再用下拉（2026-12-21 定版） -->
+      <nav v-if="modules.length" class="pcenter__rail" :aria-label="t('policy.nav.aria')">
+        <button
+          v-for="m in modules"
+          :key="m.name"
+          type="button"
+          class="pcenter__rail-item"
+          :class="{ 'is-active': activeModule === m.name }"
+          @click="handleModuleChange(m.name)"
+        >
+          <span class="pcenter__rail-name">{{ m.displayName }}</span>
+          <ReTag v-if="moduleRestart(m.name)" type="warning">{{ t("policy.pcenter.resultRestart") }}</ReTag>
+          <ReTag v-else-if="moduleFailed(m.name)" type="danger">{{ t("policy.pcenter.resultFailed") }}</ReTag>
+        </button>
+      </nav>
+
+      <div class="pcenter__main">
+        <div class="pcenter__bar">
+          <ReTag v-if="healthBadge.restart > 0" type="warning">
+            {{ t("policy.pcenter.healthRestart", { count: healthBadge.restart }) }}
+          </ReTag>
+          <ReTag v-if="healthBadge.failed > 0" type="danger">
+            {{ t("policy.pcenter.healthFailed", { count: healthBadge.failed }) }}
+          </ReTag>
+          <span class="pcenter__spacer" />
+          <ReButton
+            layout="square"
+            icon="Download"
+            :tip="t('policy.pcenter.export')"
+            :aria-label="t('policy.pcenter.export')"
+            @click="handleExport"
+          >
+            {{ t("policy.pcenter.export") }}
+          </ReButton>
+          <ReButton
+            layout="square"
+            icon="Upload"
+            :loading="importBusy"
+            :tip="t('policy.pcenter.import')"
+            :aria-label="t('policy.pcenter.import')"
+            @click="handleImportPick"
+          >
+            {{ t("policy.pcenter.import") }}
+          </ReButton>
+          <ReButton
+            layout="square"
+            icon="Clock"
+            :tip="t('policy.pcenter.snapshot')"
+            :aria-label="t('policy.pcenter.snapshot')"
+            @click="openSnapshots"
+          >
+            {{ t("policy.pcenter.snapshot") }}
+          </ReButton>
+          <ReButton layout="square" icon="Refresh" :loading="loading" :tip="t('policy.hero.refresh')" :aria-label="t('policy.hero.refresh')" @click="load" />
+          <input ref="fileInput" type="file" accept=".json,application/json" class="pcenter__file" @change="handleImportFile" />
+        </div>
 
     <div v-if="lastResult" class="pcenter__result" :class="{ 'is-restart': lastResult.requiresRestart, 'is-failed': !lastResult.applied && !lastResult.requiresRestart }">
       <ReTag :type="lastResult.requiresRestart ? 'warning' : lastResult.applied ? 'success' : 'danger'">
@@ -626,7 +624,7 @@ void load();
 
     <el-form v-if="currentModule" label-width="180px" class="pcenter__form">
       <template v-for="key in moduleKeys" :key="key">
-        <el-form-item :label="key">
+        <el-form-item :label="labelOf(key)">
           <template v-if="editorType(key) === 'bool'">
             <ReSegmented
               v-model="form[key]"
@@ -634,7 +632,7 @@ void load();
                 { label: t('policy.common.enable'), value: true },
                 { label: t('policy.common.disabled'), value: false },
               ]"
-              @change="(v) => handleQuickSave(key, v)"
+              @change="(v: string | number | boolean) => handleQuickSave(key, v)"
             />
           </template>
           <ReSegmented
@@ -665,14 +663,6 @@ void load();
             <el-icon :size="14" class="pcenter__hint-icon"><InfoFilled /></el-icon>
           </el-tooltip>
           <ReTag v-if="needsRestartKey(key)" type="warning">{{ t("policy.pcenter.resultRestart") }}</ReTag>
-          <ReButton
-            layout="square"
-            icon="Delete"
-            type="danger"
-            :tip="t('policy.common.remove')"
-            :aria-label="t('policy.pcenter.deleteKey', { key })"
-            @click="handleDeleteKey(key)"
-          />
         </el-form-item>
       </template>
     </el-form>
@@ -708,6 +698,15 @@ void load();
         row-key="rowKey"
         table-id="policy-center-rows"
       >
+        <template #module="{ row }">
+          <span>{{ moduleNameOf(row.module) }}</span>
+        </template>
+        <template #configKey="{ row }">
+          <span class="pcenter__key-cell">
+            <span class="pcenter__key-label">{{ labelOf(row.configKey) }}</span>
+            <span class="pcenter__key-raw">{{ row.configKey }}</span>
+          </span>
+        </template>
         <template #registered="{ row }">
           <ReTag v-if="row.registered" type="success">{{ t("policy.pcenter.registeredYes") }}</ReTag>
           <ReTag v-else type="warning">{{ t("policy.pcenter.registeredNo") }}</ReTag>
@@ -741,6 +740,15 @@ void load();
         table-id="policy-center-audit"
         row-key="at"
       >
+        <template #module="{ row }">
+          <span>{{ moduleNameOf(row.module) }}</span>
+        </template>
+        <template #configKey="{ row }">
+          <span class="pcenter__key-cell">
+            <span class="pcenter__key-label">{{ labelOf(row.configKey) }}</span>
+            <span class="pcenter__key-raw">{{ row.configKey }}</span>
+          </span>
+        </template>
         <template #applied="{ row }">
           <ReTag :type="row.applied ? 'success' : row.requiresRestart ? 'warning' : 'danger'">
             {{
@@ -756,7 +764,8 @@ void load();
           <p v-if="ready">{{ t("policy.pcenter.auditEmpty") }}</p>
         </template>
       </ReTable>
-    </div>
+      </div><!-- /pcenter__main -->
+    </div><!-- /pcenter__layout -->
 
     <el-dialog v-model="snapshotOpen" :title="t('policy.pcenter.snapshotTitle')" width="560px" append-to-body>
       <p class="pcenter__snap-tip">{{ t("policy.pcenter.snapshotTip") }}</p>
@@ -802,7 +811,68 @@ void load();
 .pcenter {
   display: flex;
   flex-direction: column;
+}
+
+.pcenter__layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 14px;
+  align-items: start;
+  min-height: 0;
+}
+
+/* 左侧模块菜单：组件化菜单项，替代原来的模块下拉 */
+.pcenter__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+}
+
+.pcenter__rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.pcenter__rail-item:hover:not(.is-active) {
+  background: var(--bg-fill);
+  color: var(--text-primary);
+}
+
+.pcenter__rail-item.is-active {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.pcenter__rail-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcenter__main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 .pcenter__bar {
@@ -811,9 +881,35 @@ void load();
   gap: 10px;
 }
 
-.pcenter__module-name {
-  color: var(--text-secondary);
+/* 台账 / 审计里的键：中文名为主、机器键为副（可追溯，不当作展示主文本） */
+.pcenter__key-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.pcenter__key-label {
+  overflow: hidden;
+  color: var(--text-primary);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcenter__key-raw {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-family: var(--font-family-mono, monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media screen and (max-width: 768px) {
+  .pcenter__layout { grid-template-columns: 1fr; }
+  .pcenter__rail { flex-direction: row; overflow-x: auto; align-items: stretch; }
+  .pcenter__rail-item { flex: none; }
 }
 
 .pcenter__spacer {

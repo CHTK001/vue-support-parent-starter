@@ -330,7 +330,7 @@ defineExpose({
       </div>
     </div>
 
-    <!-- 底部状态栏（IDE 式：--ws-frame 灰底通栏） -->
+    <!-- 底部状态栏（IDE 式：与画布同用 el-card 底色，仅以 1px 分隔线划界，不再灰底） -->
     <footer v-if="$slots.statusbar" class="re-split-layout__statusbar">
       <slot name="statusbar" />
     </footer>
@@ -350,7 +350,7 @@ defineExpose({
   overflow: hidden;
   border: 0;
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-elevated));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 顶栏 ---------- */
@@ -363,7 +363,7 @@ defineExpose({
   min-width: 0;
   padding: 0 8px 0 12px;
   box-sizing: border-box;
-  background: var(--ws-card);
+  background: var(--el-card-bg-color, var(--ws-card));
   border-bottom: 1px solid var(--ws-border);
 }
 
@@ -383,7 +383,7 @@ defineExpose({
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--ws-card);
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-split-layout__explorer-sash {
@@ -396,7 +396,7 @@ defineExpose({
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--ws-card);
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 状态栏 ---------- */
@@ -416,17 +416,19 @@ defineExpose({
   line-height: 1;
   white-space: nowrap;
   user-select: none;
-  background: var(--ws-frame);
+  /* 2026-12-21：状态栏改与画布同用 el-card 底色（--el-card-bg-color），不再用 --ws-frame 灰底；顶部 1px 分隔线划界 */
+  border-top: 1px solid var(--ws-separator, var(--border-default));
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 /* ---------- 面板与页签的最终外观（LayoutPanel 内部样式之上只做统一微调） ---------- */
 .re-split-layout :deep(.layout-panel) {
   border-radius: 0;
-  background: var(--ws-card);
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-split-layout :deep(.panel-content) {
-  background: var(--ws-card);
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 
 .re-split-layout :deep(.resize-handle.vertical) {

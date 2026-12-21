@@ -119,7 +119,7 @@ const propGroups = computed<PropGroup[]>(() => {
     if (group) byId.get(group.id)!.props.push(prop)
     else rest.push(prop)
   }
-  const groups = [...byId.values()].filter(group => group.props.length)
+  const groups: PropGroup[] = [...byId.values()].filter(group => group.props.length)
   if (rest.length) groups.push({ id: 'other', title: '其它参数', props: rest })
   return groups
 })

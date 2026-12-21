@@ -11,6 +11,8 @@ export interface ReLayoutTreeNode {
   kind?: "root" | "folder" | "file" | "java" | "xml" | "md" | "properties" | "json" | "yml" | "package";
   /** Git 状态标记：M 修改 / A 新增 / U 未跟踪 / D 删除 */
   status?: "M" | "A" | "U" | "D";
+  /** 文件相对路径；目录节点可省略 */
+  path?: string;
   /** 子节点 */
   children?: ReLayoutTreeNode[];
   /** 是否禁用（灰显不可点） */
