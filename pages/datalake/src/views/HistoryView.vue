@@ -5,14 +5,14 @@
  * 结构：主视觉 → 分片概览读数 → 时间旅行查询（区间 / 按位点 / 按时刻）→ 自绘事件流（位点轨 + 载荷）→ 详情抽屉。
  * 逻辑与原 ReTable 版一致：只读 `/v2/delta-history/**`，请求参数与 URL 恢复口径不变。
  */
-import { computed, onMounted, ref } from "vue";
-import { ElDatePicker, ElDrawer, ElInputNumber } from "element-plus";
+import { computed, onMounted, ref, watch } from "vue";
+import { ElDatePicker, ElDrawer, ElInputNumber, ElOption, ElSelect } from "element-plus";
 import { useRoute } from "vue-router";
 import { getConfig } from "@repo/config";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
-import { SHARD_KEY_OPTIONS, type DeltaEventRow, type DeltaOverview, type DeltaShardStat } from "../types/datalake";
+import { SHARD_KEY_OPTIONS, type DeltaEventRow, type DeltaOverview, type DeltaShardStat, type DlService } from "../types/datalake";
 
 defineOptions({ name: "DatalakeHistory" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
@@ -44,6 +44,92 @@ const detailOpen = computed({
   set: (open: boolean) => { if (!open) detailRow.value = null; },
 });
 const route = useRoute();
+
+/* ---------- 按服务查看：历史接口按区间分页、不带 serviceId 过滤，这里对区间全量拉取后本地筛选与分页 ---------- */
+/** 按服务筛选时一次最多回读的条数（区间全量拉取上限，防止大表拖垮浏览器） */
+const SERVICE_SCAN_LIMIT_PAGES = 20;
+const SERVICE_SCAN_PAGE_SIZE = 200;
+const services = ref<DlService[]>([]);
+const serviceId = ref("");
+const appliedServiceId = ref("");
+const serviceRows = ref<DeltaEventRow[]>([]);
+const serviceScanned = ref(0);
+const serviceScanTruncated = ref(false);
+const serviceLabel = computed(() => services.value.find((item) => item.id === serviceId.value)?.name || serviceId.value);
+
+async function loadServices(): Promise<void> {
+  try {
+    services.value = await api.listServices();
+  } catch {
+    services.value = [];
+  }
+}
+
+/** 区间全量回读（最多 20 页 × 200 条）后按当前服务过滤，结果留在 serviceRows 供本地分页 */
+async function fetchServiceRows(): Promise<void> {
+  const all: DeltaEventRow[] = [];
+  let totalPages = 1;
+  let fetched = 0;
+  let total = 0;
+  for (let current = 1; current <= Math.min(totalPages, SERVICE_SCAN_LIMIT_PAGES); current += 1) {
+    const page = await api.deltaRangePage({ ...rangeParams(), pageNum: current, pageSize: SERVICE_SCAN_PAGE_SIZE });
+    all.push(...page.rows);
+    totalPages = page.totalPages;
+    total = page.total;
+    fetched += page.rows.length;
+    if (!page.hasNext) break;
+  }
+  serviceScanned.value = fetched;
+  serviceScanTruncated.value = total > fetched;
+  serviceRows.value = all.filter((row) => String(row.serviceId ?? "") === appliedServiceId.value);
+}
+
+/** 把过滤后的服务事件按当前页码切页写入事件流 */
+function applyServicePage(): void {
+  const total = serviceRows.value.length;
+  pageTotal.value = total;
+  pageTotalPages.value = total ? Math.ceil(total / pageSize.value) : 0;
+  pageNum.value = pageTotalPages.value ? Math.min(Math.max(1, pageNum.value), pageTotalPages.value) : 1;
+  const start = (pageNum.value - 1) * pageSize.value;
+  rows.value = serviceRows.value.slice(start, start + pageSize.value);
+}
+
+async function loadServiceRows(resetPage: boolean): Promise<void> {
+  if (resetPage) pageNum.value = 1;
+  await fetchServiceRows();
+  applyServicePage();
+}
+
+/** 本地筛选结果的 CSV 导出（列与事件流同口径） */
+function exportServiceCsv(): void {
+  const escapeCell = (value: unknown): string => {
+    const text = value == null ? "" : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const header = ["seq", "traceId", "pipelineId", "serviceId", "source", "eventTime", "ingestTime", "payload"];
+  const lines = [header.join(",")];
+  serviceRows.value.forEach((row) => {
+    lines.push([
+      row.seq,
+      row.traceId ?? "",
+      row.pipelineId ?? "",
+      row.serviceId ?? "",
+      row.source ?? "",
+      row.eventTime ?? "",
+      row.ingestTime ?? "",
+      JSON.stringify(row.payload ?? {}),
+    ].map(escapeCell).join(","));
+  });
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `delta-history-${appliedServiceId.value || "service"}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 const MODE_OPTIONS = [
   { label: "区间", value: "range" },
@@ -114,6 +200,7 @@ function restoreFiltersFromUrl(): void {
   rangeTo.value = queryText(route.query.rangeTo);
   seqFrom.value = queryNumber(route.query.seqFrom);
   seqTo.value = queryNumber(route.query.seqTo);
+  serviceId.value = queryText(route.query.serviceId);
   const pn = queryNumber(route.query.pageNum);
   if (pn != null && pn >= 1) pageNum.value = pn;
   const ps = queryNumber(route.query.pageSize);
@@ -154,17 +241,30 @@ async function query(resetPage: boolean | MouseEvent = true): Promise<void> {
   loadError.value = "";
   try {
     appliedMode.value = mode.value;
+    appliedServiceId.value = (serviceId.value || "").trim();
     if (resetPage !== false) pageNum.value = 1;
-    if (mode.value === "seq") {
+    if (appliedServiceId.value) {
+      // 按服务查看：区间全量回读 → 本地过滤 → 本地分页（与单页筛选同口径）
+      await loadServiceRows(resetPage !== false);
+    } else if (mode.value === "seq") {
+      serviceRows.value = [];
+      serviceScanned.value = 0;
+      serviceScanTruncated.value = false;
       const seq = seqAsOf.value ?? overview.value?.maxSeq ?? 0;
       applyPage(await api.deltaAsOfSeqPage(seq, pageNum.value, pageSize.value));
     } else if (mode.value === "time") {
+      serviceRows.value = [];
+      serviceScanned.value = 0;
+      serviceScanTruncated.value = false;
       if (!timeAsOf.value.trim()) {
         msgError("请选择时刻");
         return;
       }
       applyPage(await api.deltaAsOfTimePage(timeAsOf.value.trim(), pageNum.value, pageSize.value));
     } else {
+      serviceRows.value = [];
+      serviceScanned.value = 0;
+      serviceScanTruncated.value = false;
       await loadPage();
     }
     notEnabled.value = false;
@@ -181,18 +281,44 @@ async function query(resetPage: boolean | MouseEvent = true): Promise<void> {
 
 function onPageChange(next: number): void {
   pageNum.value = next;
+  // 按服务查看时已把区间全量拉回本地，翻页只切本地切片，不再打接口
+  if (appliedServiceId.value) {
+    applyServicePage();
+    return;
+  }
   void query(false);
 }
 
 function onPageSizeChange(next: number): void {
   pageSize.value = next;
   pageNum.value = 1;
+  if (appliedServiceId.value) {
+    applyServicePage();
+    return;
+  }
   void query(false);
 }
 
 /** 切换查询口径（分段控件点击即切）。 */
 function pickMode(next: string): void {
   mode.value = next as typeof mode.value;
+}
+
+/** 服务下拉切换后立即按新服务重新查询（查询中则只改值，不并发）。 */
+function onServiceChange(): void {
+  if (loading.value) return;
+  void query(true);
+}
+
+/** 只清除按服务筛选并重新查询。 */
+function clearServiceFilter(): void {
+  serviceId.value = "";
+  appliedServiceId.value = "";
+  serviceRows.value = [];
+  serviceScanned.value = 0;
+  serviceScanTruncated.value = false;
+  if (loading.value) return;
+  void query(true);
 }
 
 /** 重置筛选为区间模式且不限条件。 */
@@ -204,6 +330,11 @@ function resetFilters(): void {
   rangeTo.value = "";
   seqFrom.value = null;
   seqTo.value = null;
+  serviceId.value = "";
+  appliedServiceId.value = "";
+  serviceRows.value = [];
+  serviceScanned.value = 0;
+  serviceScanTruncated.value = false;
   void query(true);
 }
 
@@ -217,6 +348,14 @@ async function exportCsv(): Promise<void> {
   if (exporting.value) return;
   exporting.value = true;
   try {
+    // 按服务查看：导出集合 = 本地过滤后的全部该服务事件（而非整段全量），与屏幕所见同口径
+    if (appliedServiceId.value) {
+      // 若筛选后尚未查询过（serviceRows 为空但应用了服务），先同步一次
+      if (!serviceRows.value.length && pageTotal.value === 0) await fetchServiceRows();
+      exportServiceCsv();
+      msgSuccess(`已导出服务 ${appliedServiceId.value} 的 ${serviceRows.value.length} 条历史事件`);
+      return;
+    }
     // 导出集合与屏幕所见同口径：按已应用模式（appliedMode）而非当前编辑中的 mode
     const params = appliedMode.value === "seq"
       ? { mode: "seq", seqTo: seqAsOf.value ?? overview.value?.maxSeq ?? 0 }
@@ -240,14 +379,30 @@ async function exportCsv(): Promise<void> {
   }
 }
 
+// 从服务管理/服务配置带 ?serviceId= 跳进来时（页面 keepAlive 不重挂载）同步切换按服务视图
+watch(() => route.query.serviceId, (value) => {
+  const next = queryText(value);
+  if (next === serviceId.value) return;
+  serviceId.value = next;
+  if (bootstrapped.value && !loading.value) void query(true);
+});
+
 onMounted(() => {
   void (async () => {
     restoreFiltersFromUrl();
     await loadOverview();
     await loadShards();
+    await loadServices();
     loading.value = true;
     try {
-      await loadPage();
+      const sid = (serviceId.value || "").trim();
+      if (sid) {
+        appliedMode.value = mode.value;
+        appliedServiceId.value = sid;
+        await loadServiceRows(true);
+      } else {
+        await loadPage();
+      }
     } catch (error) {
       if (error instanceof DatalakeError && error.status === 404) notEnabled.value = true;
       else loadError.value = errorText(error);
@@ -275,7 +430,8 @@ onMounted(() => {
         <div class="dl-hero__meta">
           <span class="dl-pill dl-pill--brand"><i />分片粒度 {{ shardLabel }}</span>
           <span class="dl-pill dl-pill--muted">已建分片表 {{ overview?.shardTables?.length ?? 0 }} 张</span>
-          <span class="dl-pill dl-pill--muted">当前口径 {{ MODE_LABELS[appliedMode] }}</span>
+          <span class="dl-pill dl-pill--muted">当前口径 {{ appliedServiceId ? `按服务 · ${appliedServiceId}` : MODE_LABELS[appliedMode] }}</span>
+          <span v-if="serviceId" class="dl-pill dl-pill--brand"><i />按服务查看 · {{ serviceLabel }}</span>
         </div>
       </div>
       <div class="dl-hero__side">
@@ -381,10 +537,17 @@ onMounted(() => {
             </button>
           </div>
           <span class="dl-card__spacer" />
-          <span class="dl-pill dl-pill--muted">当前生效口径 · {{ MODE_LABELS[appliedMode] }}</span>
+          <span class="dl-pill dl-pill--muted">当前生效口径 · {{ appliedServiceId ? `按服务（${appliedServiceId}）` : MODE_LABELS[appliedMode] }}</span>
         </header>
 
         <div class="dl-hist-builder__body">
+          <label class="dl-hist-field dl-hist-field--service">
+            <span>按服务查看</span>
+            <ElSelect v-model="serviceId" filterable placeholder="全部服务" aria-label="按服务筛选历史" style="width: 220px" @change="onServiceChange">
+              <ElOption label="全部服务" value="" />
+              <ElOption v-for="svc in services" :key="svc.id" :label="svc.name || svc.id" :value="svc.id" />
+            </ElSelect>
+          </label>
           <template v-if="mode === 'seq'">
             <label class="dl-hist-field">
               <span>位点（≤）</span>
@@ -422,6 +585,13 @@ onMounted(() => {
           </div>
         </div>
 
+        <div v-if="appliedServiceId" class="dl-hist-servicebar">
+          <span class="dl-hist-shardbar__label">按服务</span>
+          <b class="dl-mono">{{ appliedServiceId }}</b>
+          <em>区间内命中 {{ pageTotal }} 条 · 已扫描 {{ serviceScanned }} 条{{ serviceScanTruncated ? `（数据量超过单次上限，仅统计已扫描部分）` : "" }}</em>
+          <span class="dl-card__spacer" />
+          <ReButton size="small" icon="CircleClose" tip="清除服务筛选，查看全部服务的事件" show-text @click="clearServiceFilter">查看全部</ReButton>
+        </div>
         <div v-if="(overview?.shardTables ?? []).length" class="dl-hist-shardbar">
           <span class="dl-hist-shardbar__label">分片表</span>
           <span v-for="table in overview?.shardTables ?? []" :key="table" class="dl-hist-shard-chip">
@@ -447,7 +617,7 @@ onMounted(() => {
             </span>
             <div>
               <h3>事件流 <small>{{ pageTotal }} 条</small></h3>
-              <p>按位点倒序 · {{ MODE_LABELS[appliedMode] }} · 第 {{ pageNum }} / {{ pageTotalPages || 1 }} 页</p>
+              <p>按位点倒序 · {{ appliedServiceId ? `服务 ${appliedServiceId}（区间全量拉取后本地筛选）` : MODE_LABELS[appliedMode] }} · 第 {{ pageNum }} / {{ pageTotalPages || 1 }} 页</p>
             </div>
           </div>
           <span class="dl-card__spacer" />
@@ -474,8 +644,8 @@ onMounted(() => {
           <span class="dl-empty__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /></svg>
           </span>
-          <h3 class="dl-empty__title">该区间内还没有历史事件</h3>
-          <p class="dl-empty__desc">调整上方口径或边界后再查询；数据湖流水线写入事件后即可在此按位点回溯。</p>
+          <h3 class="dl-empty__title">{{ appliedServiceId ? `服务 ${appliedServiceId} 在该区间内没有历史事件` : "该区间内还没有历史事件" }}</h3>
+          <p class="dl-empty__desc">{{ appliedServiceId ? "可放宽时间或位点区间后重新查询，或点上方「查看全部」回到全量事件流。" : "调整上方口径或边界后再查询；数据湖流水线写入事件后即可在此按位点回溯。" }}</p>
         </div>
         <div v-else class="dl-ev-list" :class="{ 'is-loading': loading }">
           <article v-for="row in rows" :key="row.seq" class="dl-ev">
@@ -612,6 +782,21 @@ onMounted(() => {
 .dl-hist-shard-chip b { font-size: 11.5px; font-weight: 650; color: var(--text-primary); }
 .dl-hist-shard-chip em { font-style: normal; color: var(--brand-600); font-weight: 650; white-space: nowrap; }
 .dl-hist-shard-chip small { color: var(--text-tertiary); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-hist-servicebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border-subtle);
+  background: var(--brand-50);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.dl-hist-servicebar b { font-size: 12px; font-weight: 700; color: var(--brand-600); }
+.dl-hist-servicebar em { font-style: normal; color: var(--text-tertiary); }
+.dl-hist-field--service :deep(.el-select) { width: 220px; }
 .dl-hist-note { margin: 0; padding: 0 16px 13px; font-size: 11.5px; line-height: 1.6; color: var(--text-tertiary); }
 .dl-hist-note code { font-family: var(--font-family-mono); color: var(--text-secondary); }
 

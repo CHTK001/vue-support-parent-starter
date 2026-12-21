@@ -977,7 +977,7 @@ onMounted(() => { void load(); });
       </template>
     </ElDialog>
 
-    <PipelineEditor ref="pipelineEditor" @save="savePipelineFromEditor" />
+    <PipelineEditor ref="pipelineEditor" :sinks="sinks" :stages="stages" :pipelines="pipelines" :saving="savingPipeline" @save="savePipelineFromEditor" />
   </div>
 </template>
 

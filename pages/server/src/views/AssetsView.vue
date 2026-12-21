@@ -34,6 +34,8 @@ const HostDetailView = defineAsyncComponent(() => import("./HostDetailView.vue")
 const HostHistoryView = defineAsyncComponent(() => import("./HostHistoryView.vue"));
 // 防火墙（Argus 风格组件）：只作为主机资产右侧工作区页签渲染（不是独立页面）；手动刷新、不接实时推送，跨平台增删改查
 const ArgusFirewall = defineAsyncComponent(() => import("../components/profile/ArgusFirewall.vue"));
+// 设备（Argus 风格组件）：同样只作为主机资产右侧工作区页签渲染（不是独立页面）；只读、手动刷新、不接实时推送
+const ArgusDevices = defineAsyncComponent(() => import("../components/profile/ArgusDevices.vue"));
 const ScHostWorkbench = defineAsyncComponent(() => import("./ScHostWorkbench.vue"));
 const TerminalView = defineAsyncComponent(() => import("./TerminalView.vue"));
 // 虚拟桌面：SSH 模拟桌面壳（终端 / 文件 / 监控 / 命令），嵌在工作区页签里
@@ -706,6 +708,7 @@ type TabKind =
   | "network"
   | "env"
   | "firewall"
+  | "devices"
   | "sysconfig"
   | "deleted"
   | "remote"
@@ -744,6 +747,8 @@ const TAB_KINDS: Record<TabKind, TabKindMeta> = {
   network: { label: "网络", icon: "Share", section: "network" },
   env: { label: "环境变量", icon: "Document", section: "env" },
   firewall: { label: "防火墙", icon: "Lock", section: "firewall" },
+  // 设备不是 HostProfileView 的画像分区（不设 section），由工作区里的 ArgusDevices 分支直接渲染
+  devices: { label: "设备", icon: "Monitor" },
   sysconfig: { label: "主机配置", icon: "Setting", section: "sysconfig" },
   deleted: { label: "已删除文件", icon: "Delete", section: "deleted" },
   remote: { label: "远控", icon: "Position" },
@@ -1175,6 +1180,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "网络", icon: "Share", command: "tab-network" },
       { label: "环境变量", icon: "Document", command: "tab-env" },
       { label: "防火墙", icon: "Lock", command: "tab-firewall" },
+      { label: "设备", icon: "Monitor", command: "tab-devices" },
       { separator: true },
       { label: "已删除文件", icon: "Delete", command: "tab-deleted" },
       { separator: true },
@@ -1349,7 +1355,7 @@ function ctxCommand(cmd: string): void {
     case "open-all-profile": {
       // 一次把画像分区全开出来：巡检某台机器时的批量动作
       ([
-        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall",
+        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall", "devices",
         "sysconfig", "deleted",
       ] as TabKind[])
         .forEach(k => openTab(h, k));
@@ -1762,6 +1768,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
   "tab-network": "network",
   "tab-env": "env",
   "tab-firewall": "firewall",
+  "tab-devices": "devices",
   "tab-sysconfig": "sysconfig",
   "tab-deleted": "deleted",
 };
@@ -1774,7 +1781,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
  */
 const HOST_REACH_TABS = new Set<TabKind>([
   "remote", "desktop", "files", "workbench", "ports", "processes", "services", "startup",
-  "disks", "mounts", "network", "env", "firewall", "sysconfig", "deleted",
+  "disks", "mounts", "network", "env", "firewall", "devices", "sysconfig", "deleted",
   "sys-log", "user-log", "software", "software-instance",
 ]);
 
@@ -2989,6 +2996,14 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               <!-- 防火墙：主机资产右侧工作区页签（Argus 风格组件，手动刷新、不接实时推送，跨平台增删改查） -->
               <ArgusFirewall
                 v-if="tabKindOf(tab.name) === 'firewall'"
+                :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
+                :host-id="tabHostIdOf(tab.name)"
+                :host-name="hostNameOf(tabHostIdOf(tab.name))"
+                :platform="hostOsTypeOf(tabHostIdOf(tab.name))"
+              />
+              <!-- 设备：主机资产右侧工作区页签（Argus 风格组件，只读、手动刷新、不接实时推送） -->
+              <ArgusDevices
+                v-else-if="tabKindOf(tab.name) === 'devices'"
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
                 :host-id="tabHostIdOf(tab.name)"
                 :host-name="hostNameOf(tabHostIdOf(tab.name))"

@@ -86,13 +86,17 @@ function statusKindOf(v: string): StatusKind {
 
 const view = computed<DevRow[]>(() => rows.value.map((d, i) => {
   const s = text(d.status);
+  const rawEnum = text(d.enumerator).toUpperCase();
+  // PNPDeviceID 以 {GUID} 开头的软件设备（SWD\...）在 Win32_PnPEntity 里前缀就是 GUID，统一归 SWD
+  const en = !rawEnum || rawEnum.startsWith('{') ? (rawEnum.startsWith('{') ? 'SWD' : DASH) : rawEnum;
   return {
-    id: text(d.instanceId) || `${text(d.name)}#${i}`,
+    // 行标识只用序号：vxe 会把 rowid 属性做 URL 编码，实例标识里的反斜杠（ROOT\DISPLAY\0000 等）会回查不到
+    id: `dv-${i}`,
     name: dash(d.name),
     manufacturer: dash(d.manufacturer),
     service: dash(d.service),
     deviceClass: dash(d.deviceClass),
-    enumerator: text(d.enumerator).toUpperCase() || DASH,
+    enumerator: en,
     installed: dash(d.installed),
     statusRaw: s,
     statusKind: statusKindOf(s),
@@ -172,6 +176,11 @@ const statusFilter = ref<'all' | 'ok' | 'bad'>('all');
 const sortKey = ref<ColKey | ''>('');
 const sortDir = ref<'asc' | 'desc'>('asc');
 const railVisible = ref(true);
+/** 组件根节点（量容器宽度用：主机资产工作区页签宽度有限，窄容器下默认收起右侧详情栏给设备表让位） */
+const rootEl = ref<HTMLElement | null>(null);
+/** 容器宽度 < 1000px 视为窄容器：默认不展开右栏；点选设备自动展开、关闭详情自动收起 */
+const narrow = ref(false);
+let resizeObserver: ResizeObserver | null = null;
 
 const kwParts = computed(() => keyword.value.trim().toLowerCase().split(/\s*\|\s*/).filter(Boolean));
 function matchKw(r: DevRow): boolean {
@@ -248,7 +257,7 @@ const reColumns = computed<ReTableColumn[]>(() => cols.value.map(k => ({
   prop: k,
   label: COL_LABEL[k],
   width: k === 'name' ? undefined : COL_W[k],
-  minWidth: k === 'name' ? 180 : COL_W[k],
+  minWidth: k === 'name' ? 150 : COL_W[k],
   align: 'left',
   slot: `col-${k}`,
   headerSlot: `hdr-${k}`,
@@ -269,8 +278,14 @@ function onTableClick(ev: MouseEvent): void {
   }
   const tr = t.closest('.vxe-body--row') as HTMLElement | null;
   if (!tr) return;
-  const row = rowById.value.get(tr.getAttribute('rowid') || '');
+  const row = rowById.value.get(decodeRowId(tr.getAttribute('rowid')));
   if (row) selectRow(row);
+}
+
+/** vxe 把 row-key 写进 rowid 属性时做了 URL 编码（实例标识含 \ 与 {}），取回前先解码 */
+function decodeRowId(raw: string | null): string {
+  if (!raw) return '';
+  try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
 /* ---------------- 统计带 ---------------- */
@@ -303,10 +318,17 @@ const selectedRow = computed<DevRow | null>(() => (selectedId.value ? rowById.va
 
 function selectRow(row: DevRow): void {
   selectedId.value = selectedId.value === row.id ? null : row.id;
-  if (selectedId.value) railVisible.value = true;
+  if (selectedId.value) {
+    // 窄容器右栏默认收起：选中设备要把详情栏展开出来
+    if (!railVisible.value) railVisible.value = true;
+  } else if (narrow.value) {
+    // 再次单击取消选中：窄容器顺手收起右栏，把宽度还给设备表
+    railVisible.value = false;
+  }
 }
 function clearSelection(): void {
   selectedId.value = null;
+  if (narrow.value) railVisible.value = false;
 }
 
 function reRowStyle(row: Record<string, unknown>): Record<string, string> {
@@ -329,7 +351,7 @@ function onTableCtx(ev: MouseEvent): void {
   if (!t) return;
   const tr = t.closest('.vxe-body--row') as HTMLElement | null;
   if (!tr) return;
-  const row = rowById.value.get(tr.getAttribute('rowid') || '');
+  const row = rowById.value.get(decodeRowId(tr.getAttribute('rowid')));
   if (!row) return;
   ev.preventDefault();
   selectedId.value = row.id;
@@ -389,19 +411,59 @@ function onKeydown(ev: KeyboardEvent): void {
   if (ev.key === 'Escape' && selectedId.value) clearSelection();
 }
 
+/** 按组件自身宽度切换窄/宽容器；进入窄容器时自动收起右栏，变宽后保持用户当前选择 */
+function applyWidth(width: number): void {
+  const next = width > 0 && width < 1000;
+  if (next === narrow.value) return;
+  narrow.value = next;
+  if (next) railVisible.value = false;
+}
+
+watch(() => props.hostId, (id, prev) => {
+  if (id === prev) return;
+  reqSeq += 1;
+  rows.value = [];
+  booted.value = false;
+  error.value = '';
+  updatedAt.value = null;
+  selectedId.value = null;
+  menu.value.visible = false;
+  keyword.value = '';
+  statusFilter.value = 'all';
+  sortKey.value = '';
+  sortDir.value = 'asc';
+  railVisible.value = !narrow.value;
+  void loadDevices();
+});
+
 onMounted(() => {
+  // 只拉一次：设备页不订阅 SSE / socket，也没有定时器，之后只有点刷新（顶栏 / 详情 / 右键）才会重新取数
   void loadDevices();
   window.addEventListener('keydown', onKeydown);
+  const el = rootEl.value;
+  if (el) {
+    applyWidth(el.clientWidth);
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? el.clientWidth;
+        applyWidth(w);
+      });
+      resizeObserver.observe(el);
+    }
+  }
 });
 onBeforeUnmount(() => {
+  reqSeq += 1;
   window.removeEventListener('keydown', onKeydown);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 });
 
 defineExpose({ reload });
 </script>
 
 <template>
-  <div class="dv">
+  <div ref="rootEl" class="dv">
     <!-- 顶栏 -->
     <header class="dv-head">
       <div class="dv-head__id">
@@ -682,6 +744,8 @@ export default { name: 'ArgusDevices' };
 
 <style scoped lang="scss">
 .dv {
+  /* 组件只嵌在主机资产右侧工作区页签里，宽度随左栏/底栏变化：用容器查询按自身宽度自适应 */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1024,4 +1088,28 @@ export default { name: 'ArgusDevices' };
 .dv-foot__updated { font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
 .dv-foot__live { display: inline-flex; align-items: center; gap: 5px; }
 .dv-foot__live i { width: 6px; height: 6px; border-radius: 50%; background: var(--argus-io); }
+
+/* ---------------- 响应式（按组件自身宽度，不按视口：主机资产工作区页签在 1440 视口下也只有约 920px 宽） ---------------- */
+@container (max-width: 1020px) {
+  /* 窄容器：搜索框独占一行，状态筛选与右栏开关落到第二行，避免筛选组被挤成两行悬在搜索框右侧 */
+  .dv-toolbar { flex-wrap: wrap; row-gap: 6px; padding-bottom: 8px; }
+  .dv-search { flex: 1 1 100%; }
+  .dv-filters { margin-left: 0; flex: 1 1 100%; justify-content: flex-start; }
+}
+@container (max-width: 840px) {
+  .dv-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dv-head { flex-wrap: wrap; }
+  .dv-head__title { max-width: 60%; }
+  .dv-foot { gap: 12px; }
+}
+@container (max-width: 620px) {
+  .dv-stats { grid-template-columns: minmax(0, 1fr); }
+  .dv-foot { gap: 10px; }
+}
+@media (max-width: 900px) {
+  /* 视口本身很窄时主从左右分栏放不下：详情栏改为堆到表格下方，不再挤压表格宽度 */
+  .dv-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .dv-body.is-rail-hidden { grid-template-rows: minmax(0, 1fr); }
+  .dv-rail { max-height: 46%; border-left: 0; border-top: 1px solid var(--border-subtle); }
+}
 </style>
