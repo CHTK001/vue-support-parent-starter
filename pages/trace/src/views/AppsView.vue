@@ -193,10 +193,7 @@ onBeforeUnmount(() => {
       :columns="columns"
       :data="sortedRows"
       :loading="loading"
-      :layout-table="{ fill: true }"
-      :search-collapsible="false"
-      :search-default-collapsed="false"
-      :layout-switch="false"
+      :layout-table="{ minHeight: 0 }"
        :search="{ filters: [
          { key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' },
          { key: 'sort', type: 'select', label: '排序', options: sortOptions },

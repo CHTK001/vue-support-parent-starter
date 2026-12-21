@@ -769,8 +769,6 @@ presetFromRoute();
           layout="view"
           :layout-switch="false"
           :search-default-collapsed="false"
-          :search-collapsible="false"
-          :show-search-toggle="false"
           pagination-mode="scroll"
           :pagination-mode-persist="false"
           :row-key="'__rowKey'"
