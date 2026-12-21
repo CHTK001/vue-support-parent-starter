@@ -227,11 +227,11 @@ async function loadProjects({ page, pageSize }: ReTableLoadParams): Promise<RePa
       keyword: filters.keyword || undefined,
       status: filters.status,
     });
-    const records = (result.data ?? []) as Meta2dProject[];
-    // RePageResult 的 records 是 Record<string, unknown>[]，此处是同一批行的视图类型。
+    const list = (result.data ?? []) as unknown as Meta2dProject[];
+    const records: Array<Record<string, unknown>> = list as unknown as Array<Record<string, unknown>>;
     return {
       total: result.total ?? records.length,
-      records: records as unknown as Array<Record<string, unknown>>,
+      records,
     };
   } catch (e) {
     msgError(e instanceof Error ? e.message : "加载工程列表失败");

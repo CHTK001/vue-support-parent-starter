@@ -577,7 +577,7 @@ function commitPenText(): void {
   if (!meta2d || !activePen.value) {
     return;
   }
-  meta2d.setValue({ id: activePen.value.id, text: penDraft.text });
+  meta2d.setValue({ id: String(activePen.value.id), text: penDraft.text });
   dirty.value = true;
 }
 
@@ -589,7 +589,7 @@ function commitPenGeometry(): void {
     return;
   }
   meta2d.setValue({
-    id: activePen.value.id,
+    id: String(activePen.value.id),
     x: penDraft.x,
     y: penDraft.y,
     width: penDraft.width,
@@ -688,7 +688,7 @@ function addBinding(): void {
     return;
   }
   bindings.value.push({
-    meta2dBindingPenId: pen.id,
+    meta2dBindingPenId: String(pen.id),
     meta2dBindingPenName: String(pen.text || pen.name || pen.id),
     meta2dBindingMode: draft.mode,
     meta2dBindingKey: draft.key,
@@ -753,7 +753,8 @@ async function sendRpcCommand(): Promise<void> {
       msgSuccess(result.message || "已下发");
     } else {
       msgError(result.message || "下发失败");
-    }  } catch (e) {
+    }
+  } catch (e) {
     const message = e instanceof Error ? e.message : "下发失败";
     rpcResult.value = { success: false, message };
     msgError(message);
