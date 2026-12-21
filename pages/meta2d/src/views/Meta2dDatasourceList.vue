@@ -223,7 +223,11 @@ async function loadDatasources({ page, pageSize }: ReTableLoadParams): Promise<R
       type: filters.type,
     });
     const records = (result.data ?? []) as Meta2dDatasource[];
-    return { total: result.total ?? records.length, records: records as unknown as Array<Record<string, unknown>> };
+    // RePageResult 的 records 是 Record<string, unknown>[]，此处是同一批行的视图类型。
+    return {
+      total: result.total ?? records.length,
+      records: records as unknown as Array<Record<string, unknown>>,
+    };
   } catch (e) {
     msgError(e instanceof Error ? e.message : "加载数据源失败");
     return { total: 0, records: [] };
@@ -353,12 +357,11 @@ async function onRemove(row: Meta2dDatasource): Promise<void> {
  * 二次确认。
  *
  * @param text 确认文案
- * @returns 是否确认
+ * @returns 是否确认（取消时 msgBox 会 reject false）
  */
 async function confirmBox(text: string): Promise<boolean> {
   try {
-    const result = await message.confirm({ title: "请确认", message: text, type: "warning" });
-    return result === "confirm" || result === true || result === undefined;
+    return await message.confirm({ title: "请确认", message: text, type: "warning" });
   } catch {
     return false;
   }

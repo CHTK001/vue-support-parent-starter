@@ -41,6 +41,19 @@ const http = new Proxy({} as ReturnType<typeof createModuleHttp>, {
 /** 解包业务负载 */
 const unwrap = <T>(res: unknown): T => unwrapResult<T>(res);
 
+/**
+ * 发起请求并解包。
+ *
+ * <p>链式 {@code ChainableRequest} 是 thenable（`then` 返回的是 Promise），
+ * 但类型上不是 Promise，直接 `await` 会报 TS2739；统一在这里 `Promise.resolve` 收口。</p>
+ *
+ * @param request 链式请求
+ * @returns 业务负载
+ */
+async function call<T>(request: PromiseLike<unknown>): Promise<T> {
+  return unwrap<T>(await Promise.resolve(request));
+}
+
 /** 画布工程分页查询参数 */
 export interface Meta2dProjectPageQuery {
   /** 页码 */
@@ -71,39 +84,39 @@ export interface Meta2dDatasourcePageQuery {
 
 /** 分页查询画布工程 */
 export function pageProjects(query: Meta2dProjectPageQuery): Promise<Meta2dPageResult<Meta2dProject>> {
-  return unwrap<Meta2dPageResult<Meta2dProject>>(
+  return call<Meta2dPageResult<Meta2dProject>>(
     http.get("/projects/page").query(query as unknown as Record<string, unknown>),
   );
 }
 
 /** 查询画布工程详情（含画布 JSON） */
 export function getProject(projectId: string): Promise<Meta2dProject> {
-  return unwrap<Meta2dProject>(http.get(`/projects/${projectId}`));
+  return call<Meta2dProject>(http.get(`/projects/${projectId}`));
 }
 
 /** 保存画布工程 */
 export function saveProject(payload: Meta2dProjectSaveRequest): Promise<Meta2dProject> {
-  return unwrap<Meta2dProject>(http.post("/projects").data(payload as unknown as Record<string, unknown>));
+  return call<Meta2dProject>(http.post("/projects").data(payload as unknown as Record<string, unknown>));
 }
 
 /** 发布画布工程 */
 export function publishProject(projectId: string): Promise<Meta2dProject> {
-  return unwrap<Meta2dProject>(http.post(`/projects/${projectId}/publish`));
+  return call<Meta2dProject>(http.post(`/projects/${projectId}/publish`));
 }
 
 /** 删除画布工程 */
 export function removeProject(projectId: string): Promise<boolean> {
-  return unwrap<boolean>(http.delete(`/projects/${projectId}`));
+  return call<boolean>(http.delete(`/projects/${projectId}`));
 }
 
 /** 查询图元绑定 */
 export function listBindings(projectId: string): Promise<Meta2dBinding[]> {
-  return unwrap<Meta2dBinding[]>(http.get(`/projects/${projectId}/bindings`));
+  return call<Meta2dBinding[]>(http.get(`/projects/${projectId}/bindings`));
 }
 
 /** 全量保存图元绑定 */
 export function replaceBindings(projectId: string, bindings: Meta2dBinding[]): Promise<number> {
-  return unwrap<number>(
+  return call<number>(
     http.put(`/projects/${projectId}/bindings`).data(bindings as unknown as Record<string, unknown>[]),
   );
 }
@@ -112,41 +125,41 @@ export function replaceBindings(projectId: string, bindings: Meta2dBinding[]): P
 
 /** 分页查询数据源 */
 export function pageDatasources(query: Meta2dDatasourcePageQuery): Promise<Meta2dPageResult<Meta2dDatasource>> {
-  return unwrap<Meta2dPageResult<Meta2dDatasource>>(
+  return call<Meta2dPageResult<Meta2dDatasource>>(
     http.get("/datasources/page").query(query as unknown as Record<string, unknown>),
   );
 }
 
 /** 查询可用数据源（启用态，画布选择下拉） */
 export function datasourceOptions(): Promise<Meta2dDatasource[]> {
-  return unwrap<Meta2dDatasource[]>(http.get("/datasources/options"));
+  return call<Meta2dDatasource[]>(http.get("/datasources/options"));
 }
 
 /** 查询数据源类型目录 */
 export function datasourceTypes(): Promise<string[]> {
-  return unwrap<string[]>(http.get("/datasources/types"));
+  return call<string[]>(http.get("/datasources/types"));
 }
 
 /** 查询数据源详情 */
 export function getDatasource(datasourceId: string): Promise<Meta2dDatasource> {
-  return unwrap<Meta2dDatasource>(http.get(`/datasources/${datasourceId}`));
+  return call<Meta2dDatasource>(http.get(`/datasources/${datasourceId}`));
 }
 
 /** 保存数据源 */
 export function saveDatasource(payload: Meta2dDatasource): Promise<Meta2dDatasource> {
-  return unwrap<Meta2dDatasource>(http.post("/datasources").data(payload as unknown as Record<string, unknown>));
+  return call<Meta2dDatasource>(http.post("/datasources").data(payload as unknown as Record<string, unknown>));
 }
 
 /** 删除数据源 */
 export function removeDatasource(datasourceId: string): Promise<boolean> {
-  return unwrap<boolean>(http.delete(`/datasources/${datasourceId}`));
+  return call<boolean>(http.delete(`/datasources/${datasourceId}`));
 }
 
 /* ==================== 数据面 ==================== */
 
 /** 读取最新遥测 */
 export function fetchTelemetry(datasourceId: string): Promise<Meta2dTelemetryPoint[]> {
-  return unwrap<Meta2dTelemetryPoint[]>(http.get(`/datasources/${datasourceId}/telemetry`));
+  return call<Meta2dTelemetryPoint[]>(http.get(`/datasources/${datasourceId}/telemetry`));
 }
 
 /**
@@ -158,8 +171,8 @@ export function fetchTelemetry(datasourceId: string): Promise<Meta2dTelemetryPoi
  * @returns 下发结果（success=false 时 message 为可读原因）
  */
 export function sendRpc(datasourceId: string, method: string, params: unknown): Promise<Meta2dRpcResult> {
-  return unwrap<Meta2dRpcResult>(
-    http.post(`/datasources/${datasourceId}/rpc`).query({ method }).data(params ?? {}),
+  return call<Meta2dRpcResult>(
+    http.post(`/datasources/${datasourceId}/rpc`).query({ method }).data((params ?? {}) as Record<string, unknown>),
   );
 }
 

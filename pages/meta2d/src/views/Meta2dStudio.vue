@@ -753,8 +753,7 @@ async function sendRpcCommand(): Promise<void> {
       msgSuccess(result.message || "已下发");
     } else {
       msgError(result.message || "下发失败");
-    }
-  } catch (e) {
+    }  } catch (e) {
     const message = e instanceof Error ? e.message : "下发失败";
     rpcResult.value = { success: false, message };
     msgError(message);
