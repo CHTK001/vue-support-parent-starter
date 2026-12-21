@@ -1550,7 +1550,7 @@ function onPlotClick(key: string, e: MouseEvent): void {
   const c = charts.get(key);
   const def = lanes.value.find(d => d.key === key);
   if (!wrap || !c || c.isDisposed() || !def) return;
-  if (pinnedTip.value?.key === key) { pinnedTip.value = null; return; }
+  if (pinnedTip.value?.key === key) { returnToLatest(); return; }
   const r = wrap.getBoundingClientRect();
   const px = e.clientX - r.left;
   const raw = c.convertFromPixel({ xAxisIndex: 0 }, px) as unknown;
@@ -1559,19 +1559,28 @@ function onPlotClick(key: string, e: MouseEvent): void {
   let best: HostHistoryPoint | null = null; let bd = Infinity;
   for (const p of points.value) { const dd = Math.abs(tsOf(String(p.time)) - ts); if (dd < bd) { bd = dd; best = p; } }
   if (!best) return;
+  // 点击即锁定图表：图钉竖线落在最近数据点 x 上，并固定浮层；关闭后回到最新
+  let pinX = px;
+  const pv = def.read(best); const pn = Number(pv);
+  if (pv != null && Number.isFinite(pn)) {
+    const xy = c.convertToPixel({ seriesIndex: 0 }, [tsOf(String(best.time)), pn]) as unknown;
+    if (Array.isArray(xy) && xy.length >= 2 && Number.isFinite(Number(xy[0]))) pinX = Number(xy[0]);
+  } else {
+    const xy = c.convertToPixel({ xAxisIndex: 0 }, tsOf(String(best.time))) as unknown;
+    const nx = Number(xy); if (Number.isFinite(nx)) pinX = nx;
+  }
   const maxLeft = Math.max(8, r.width - 246);
-  pinnedTip.value = { key, html: tipForPoint(def, best), x: Math.max(8, Math.min(px - 20, maxLeft)), y: 8 };
+  pinMark.value = { key, x: pinX, ts: tsOf(String(best.time)) };
+  pinnedTip.value = { key, html: tipForPoint(def, best), x: Math.max(8, Math.min(pinX + 12, maxLeft)), y: 8 };
+  lockLive();
+  for (const cc of charts.values()) if (!cc.isDisposed()) cc.dispatchAction({ type: "hideTip" });
 }
 function onPlotCtx(e: MouseEvent): void {
   e.preventDefault();
-  clearBrush();
-  jumpToNow();
-  hideAllTips();
-  clearHoverDots();
-  pinnedTip.value = null;
+  returnToLatest();
 }
 function onGlobalKeydown(e: KeyboardEvent): void {
-  if (e.key === "Escape") { clearBrush(); hideAllTips(); clearHoverDots(); pinnedTip.value = null; }
+  if (e.key === "Escape") returnToLatest();
 }
 
 /* ---------- 上下拖拽调整高度（图表区 ↔ 最新的进程） ---------- */
@@ -1702,7 +1711,10 @@ onBeforeUnmount(() => {
   hostAssetsSse.close();
   disposeCharts();
 });
-watch(range, () => { void load(); });
+watch(range, () => {
+  if (brushRange.value || zoomRange.value) { brushRange.value = null; sel.value = null; zoomRange.value = null; pinnedTip.value = null; pinMark.value = null; }
+  void load();
+});
 watch(windowMode, async () => {
   if (windowMode.value === "history" && observeAutoExpanded.size) {
     const open = new Set(expandedPids.value);
@@ -1716,7 +1728,7 @@ watch(windowMode, async () => {
   requestAnimationFrame(resizeAll);
 });
 watch(lanes, () => { nextTick(() => requestAnimationFrame(drawAll)); }, { deep: true });
-watch(points, () => { clearHoverDots(); pinnedTip.value = null; nextTick(() => requestAnimationFrame(drawAll)); });
+watch(points, () => { clearHoverDots(); pinnedTip.value = null; pinMark.value = null; nextTick(() => requestAnimationFrame(drawAll)); });
 watch(secHidden, () => { nextTick(() => requestAnimationFrame(drawAll)); }, { deep: true });
 watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 </script>
@@ -1884,6 +1896,11 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
               <ReButton size="small" text aria-label="取消框选" @click="clearBrush">×</ReButton>
             </div>
             <div v-if="pinnedTip && pinnedTip.key === d.key" class="ah-pinned-tip" :style="{ left: pinnedTip.x + 'px', top: pinnedTip.y + 'px' }" v-html="pinnedTip.html"></div>
+            <div v-if="pinMark && pinMark.key === d.key" class="ah-pin" :style="{ left: pinMark.x + 'px' }">
+              <button type="button" class="ah-pin__icon" aria-label="解除锁定并回到最新" title="解除锁定并回到最新" @click.stop="returnToLatest">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-3.6 0-6.5 2.9-6.5 6.5 0 4.9 6.5 12.5 6.5 12.5s6.5-7.6 6.5-12.5c0-3.6-2.9-6.5-6.5-6.5zm0 8.8a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6z" fill="currentColor" /></svg>
+              </button>
+            </div>
             <!-- 时间窗口选择与「现在」位于图表底部（与迷你进度条同行） -->
             <span class="ah-lane__range">
               <ReSelect
@@ -1919,6 +1936,7 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
             :options="PROC_MODE_OPTIONS"
             @change="onProcModeChange"
           />
+          <span v-if="intervalLabel" class="ah-procs__interval">{{ intervalLabel }}</span>
           <span class="ah-procs__search">
             <ReInput
               v-model="procKeyword"
@@ -2154,6 +2172,10 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-lane__sel { position: absolute; top: 0; bottom: 0; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--brand-500) 16%, transparent); border-left: 1px solid var(--brand-500); border-right: 1px solid var(--brand-500); }
 .ah-hover-dot { position: absolute; z-index: 3; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px var(--bg-container); }
 .ah-pinned-tip { position: absolute; z-index: 5; min-width: 190px; max-width: 240px; padding: 8px 10px; border-radius: 8px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 6px 20px rgb(0 0 0 / .12); font-size: 12px; pointer-events: none; }
+.ah-pin { position: absolute; top: 0; bottom: 0; width: 0; z-index: 4; border-left: 1px solid var(--argus-cpu, var(--brand-500)); pointer-events: none; }
+.ah-pin__icon { position: absolute; top: 0; left: -11px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--argus-cpu, var(--brand-500)); color: var(--text-inverse, var(--bg-container)); box-shadow: 0 0 0 2px var(--bg-container); cursor: pointer; pointer-events: auto; }
+.ah-pin__icon:hover { filter: brightness(1.08); }
+.ah-pin__icon svg { width: 13px; height: 13px; display: block; }
 /* 图表底部的窗口选择与「现在」浮在画布左下/右下，与迷你进度条同行 */
 .ah-lane__range { position: absolute; left: 4px; bottom: 4px; width: 96px; z-index: 4; display: inline-flex; }
 .ah-lane__range :deep(.el-select) { width: 100%; }
@@ -2169,6 +2191,7 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-procs { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 140px; box-sizing: border-box; padding: 10px 12px 8px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-container); }
 .ah-procs__head { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 0 0 8px; }
 .ah-procs__head strong { font-size: 13px; color: var(--text-primary); }
+.ah-procs__interval { color: var(--text-tertiary); font-size: 11.5px; white-space: nowrap; }
 .ah-procs__filter { color: var(--text-tertiary); font-size: 11.5px; font-weight: 400; white-space: nowrap; }
 
 /* ---- 进程观察：观察对象选择条（与历史页同一 UI，仅过滤到所选 PID 及其子进程） ---- */

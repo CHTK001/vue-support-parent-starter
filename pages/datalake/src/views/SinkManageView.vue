@@ -122,7 +122,7 @@ const sinkCards = computed<SinkCard[]>(() => {
           ? "存储 / 数据出口型 Sink：把事件写入后可供查询或回溯；具体参数以编排配置为准。"
           : "广播 / 访问型 Sink：把事件广播或推给下游；具体行为以宿主 SPI 实现为准。"),
         source: spiSourceOf(sink.type) || sink.type,
-        usages: usageMap.value[sink.type].slice() ?? [],
+        usages: (usageMap.value[sink.type] ?? []).slice(),
       };
     })
     .sort((a, b) => Number(a.passive) - Number(b.passive) || a.type.localeCompare(b.type));
@@ -311,19 +311,24 @@ onMounted(() => { void load(); });
           v-for="card in visibleCards"
           :key="card.type"
           class="dl-card dl-sink"
-          :class="[card.passive ? 'is-passive' : 'is-active', { 'is-unregistered': !card.registered }]"
+          :class="card.passive ? 'is-passive' : 'is-active'"
           :data-sink="card.type"
+          :data-sink-kind="card.passive ? 'passive' : 'active'"
         >
           <header class="dl-sink__head">
             <span class="dl-sink__kind" :class="card.passive ? 'is-passive' : 'is-active'">{{ card.passive ? "被动 Sink" : "主动 Sink" }}</span>
             <strong class="dl-sink__type dl-mono">{{ card.type }}</strong>
-            <span class="dl-sink__tag" :class="card.registered ? 'is-ok' : 'is-off'">{{ card.registered ? "已注册" : "SPI 已发现 · 未注册" }}</span>
+            <span class="dl-sink__tag is-ok">已注册</span>
             <span class="dl-card__spacer" />
-            <span class="dl-sink__source" :title="card.source || '无实现来源信息'">{{ card.source.split(".").pop() || (card.passive ? "DataSink" : "AccessSink") }}</span>
+            <span class="dl-sink__source" :title="`SPI 来源：${card.source || '未知'}`">{{ card.source.split(".").pop() || (card.passive ? "DataSink" : "AccessSink") }}</span>
           </header>
           <p class="dl-sink__desc">{{ card.note }}</p>
 
           <div class="dl-sink__meta">
+            <div class="dl-sink__row">
+              <span class="dl-sink__label">后端标记 hasDataSource</span>
+              <span class="dl-sink__flag" :class="{ 'is-on': card.hasDataSource }">{{ card.hasDataSource ? "true · 提供可查询的数据源" : "false · 不提供可查询数据源" }}</span>
+            </div>
             <div class="dl-sink__row">
               <span class="dl-sink__label">引用管线</span>
               <div v-if="card.usages.length" class="dl-sink__chips">
@@ -335,7 +340,7 @@ onMounted(() => { void load(); });
               <span v-else class="dl-sink__none">还没有管线引用它{{ card.registered ? "，可在服务配置的编排里新增" : "" }}</span>
             </div>
 
-            <div v-if="!card.passive && card.type === 'realtime'" class="dl-sink__row">
+            <div v-if="!card.passive && card.type.toLowerCase() === 'realtime'" class="dl-sink__row">
               <span class="dl-sink__label">订阅客户端</span>
               <div v-if="subscribersOf(card).length" class="dl-sink__chips">
                 <span v-for="sub in subscribersOf(card)" :key="sub.subscriberId" class="dl-sink__sub" :class="{ 'is-off': !sub.enabled }">
@@ -347,9 +352,9 @@ onMounted(() => { void load(); });
           </div>
 
           <footer class="dl-sink__foot">
-            <span class="dl-sink__foot-hint">{{ card.passive ? "数据落入该 Sink 后可供查询与历史回溯" : "数据经该 Sink 广播或推送，不落存储" }}</span>
+            <span class="dl-sink__foot-hint">{{ card.passive ? "落入该 Sink 的数据可供查询 / 历史回溯" : "广播 / 日志 / 统计型输出，不落历史存储" }}</span>
             <span class="dl-card__spacer" />
-            <ReButton v-if="!card.passive && card.type === 'realtime'" size="small" icon="Bell" tip="查看订阅客户端注册表" show-text @click="goSubscriptions">订阅注册表</ReButton>
+            <ReButton v-if="!card.passive && card.type.toLowerCase() === 'realtime'" size="small" icon="Bell" tip="查看订阅客户端注册表" show-text @click="goSubscriptions">订阅注册表</ReButton>
             <ReButton v-if="card.usages.length" size="small" icon="Share" tip="回到服务管理（编排入口已并入服务配置）" show-text @click="goServices">服务管理</ReButton>
             <ReButton v-else size="small" icon="Plus" tip="到服务配置的编排配置里给管线新增 Sink" show-text @click="goServices">去新增</ReButton>
           </footer>
@@ -381,7 +386,7 @@ onMounted(() => { void load(); });
       </section>
 
       <p class="dl-sinks-note">
-        Sink 注册表来自 <code>GET /v2/datalake/sinks</code>（<code>hasDataSource=true</code> 归为被动存储型，<code>false</code> 归为主动广播 / 访问型），引用关系来自各管线 DSL 的 <code>stages.default.sink</code>，订阅客户端来自 <code>GET /v2/datalake/subscriptions</code>。
+        Sink 注册表来自 <code>GET /v2/datalake/sinks</code>；分类按 Sink 语义（存储 / 数据出口型 = 被动，广播 / 日志 / 统计型 = 主动），<code>hasDataSource</code> 为后端原始标记、原样展示不参与归类。引用关系来自各管线 DSL 的 <code>stages.default.sink</code>，订阅客户端来自 <code>GET /v2/datalake/subscriptions</code>。<template v-if="unmappedSpiNames.length">SPI 目录另有 {{ unmappedSpiNames.length }} 个未映射到运行时注册表的实现名（{{ unmappedSpiNames.join("、") }}），未单独成卡。</template>
       </p>
     </template>
   </div>
@@ -425,6 +430,8 @@ onMounted(() => { void load(); });
 .dl-sink__sub.is-off { border-style: dashed; color: var(--text-tertiary); }
 .dl-sink__sub.is-off i { background: var(--text-tertiary); }
 .dl-sink__sub small { font-family: var(--font-family-base); font-weight: 500; color: var(--text-tertiary); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sink__flag { display: inline-flex; align-items: center; align-self: flex-start; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px dashed var(--border-default); background: var(--bg-container); color: var(--text-tertiary); font-family: var(--font-family-mono); font-size: 10.5px; }
+.dl-sink__flag.is-on { border-style: solid; border-color: var(--pulse-online); color: var(--pulse-online); }
 .dl-sink__none { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.5; }
 .dl-sink__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
 .dl-sink__foot-hint { font-size: 11px; color: var(--text-tertiary); }
