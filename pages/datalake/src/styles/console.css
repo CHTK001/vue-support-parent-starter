@@ -36,7 +36,7 @@
   height: 100%;
   min-height: 0;
   overflow: auto;
-  padding-right: 2px;
+  padding: 0;
   color: var(--text-primary);
 }
 
@@ -62,7 +62,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--dl-space-3) var(--dl-space-5);
-  padding: var(--dl-space-4) var(--dl-space-5);
+  padding: 0;
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-subtle);
   background: var(--bg-container);

@@ -389,7 +389,7 @@
                 <ReButton layout="square" icon="CopyDocument" tip="复制 JSON" aria-label="复制 JSON" data-testid="dsm-btn-copy-json" @click="copyDetailJson" />
               </div>
             </div>
-            <pre v-if="detailJsonText" class="dsm-json-hl dsm-value-view dsm-fill" data-testid="dsm-json-view" v-html="detailJsonHtml" />
+            <pre v-if="detailJsonText" class="dsm-json-view" data-testid="dsm-json-view" v-html="detailJsonHtml" />
             <div v-else class="dsm-empty-inline">未读取到 JSON 值（键为空，或服务端未启用 RedisJSON 模块命令）</div>
           </div>
 
@@ -2230,6 +2230,14 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-json-hl:deep(.dsm-json-num) { color: var(--status-warning, var(--apm-warning)); }
 .dsm-json-hl:deep(.dsm-json-lit) { color: var(--status-error, var(--apm-danger)); font-style: italic; }
 .dsm-json-hl:deep(.dsm-json-punct) { color: var(--text-tertiary); }
+/* JSON 类型键的只读展示块（RedisJSON）：独立类名，不复用编辑器里的 .dsm-json-hl
+   （后者是 position:absolute; inset:0 的高亮叠加层，脱离 .dsm-json-editor 会定位到整窗左上角） */
+.dsm-json-view { margin: 0; padding: 12px; flex: 1; min-height: 160px; overflow: auto; background: var(--bg-fill); border-radius: 6px; font-family: "JetBrains Mono", "Consolas", monospace; font-size: 13px; line-height: 1.5; color: var(--text-primary); white-space: pre-wrap; word-break: break-all; }
+.dsm-json-view :deep(.dsm-json-key) { color: var(--brand-600, var(--apm-accent)); font-weight: 600; }
+.dsm-json-view :deep(.dsm-json-str) { color: var(--status-success, var(--apm-success)); }
+.dsm-json-view :deep(.dsm-json-num) { color: var(--status-warning, var(--apm-warning)); }
+.dsm-json-view :deep(.dsm-json-lit) { color: var(--status-error, var(--apm-danger)); font-style: italic; }
+.dsm-json-view :deep(.dsm-json-punct) { color: var(--text-tertiary); }
 .dsm-node-data { width: 100%; padding: 12px; font-family: "JetBrains Mono", "Consolas", monospace; font-size: 13px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--bg-elevated); color: var(--text-primary); resize: vertical; outline: none; }
 .dsm-node-data:focus { border-color: var(--brand-500, var(--apm-accent)); box-shadow: var(--focus-ring); }
 /* 底部命令输出面板 */

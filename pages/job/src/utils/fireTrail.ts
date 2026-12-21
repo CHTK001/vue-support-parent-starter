@@ -118,5 +118,7 @@ export function buildFireTrail(
     }
   }
 
+  // 不能让「最近触发有值、轨迹却是空白」发生在首次扫描窗口还没有命中时。
+  // 用当前已知的派发点补一枚历史锚点，仍然标记为按 cron 推算，不冒充执行记录。
   return { past, future };
 }
