@@ -2,10 +2,11 @@
 /**
  * Sink 管理（`/datalake/sinks`）· 被动 / 主动 Sink 盘点。
  *
- * Sink 由宿主 SPI 装配（`Sink` 提供 EngineDataSource 为存储型 = 被动；
- * `AccessSink` 为广播 / 访问型 = 主动，如 realtime / log / statistic），页面不改注册表，
- * 只做只读盘点：已注册 / 未注册、被哪些管线编排引用、主动 Sink 下游有哪些订阅客户端，
- * 以及跳转到「服务管理 → 服务配置」的编排配置里新增或调整 Sink。
+ * Sink 由宿主 SPI 装配，页面不改注册表，只做只读盘点：
+ *  - 被动 Sink（存储 / 数据出口型）：把事件落库或落史，如 jdbc、history；
+ *  - 主动 Sink（广播 / 访问型）：把事件广播给订阅客户端、写日志或做统计，如 realtime、log、statistic。
+ * 后端 `/sinks` 的 `hasDataSource` 是「是否提供可查询 EngineDataSource」的原始标记，原样展示、不拿来反推分类
+ * （实测 jdbc / history 在当前后端该标记也为 false）。
  */
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -32,8 +33,8 @@ const SINK_DESCRIPTIONS: Record<string, string> = {
   redis: "Redis 写入：按编排参数把事件写入 Redis。",
   elasticsearch: "Elasticsearch 写入：按编排参数把事件写入索引。",
 };
-/** 主动 Sink（AccessSink）兜底名单：SPI 目录里出现、但运行时未注册时用于归类 */
-const ACTIVE_FALLBACK_TYPES = new Set(["realtime", "log", "statistic", "http-callback", "webhook", "sse", "socket"]);
+/** 主动 Sink（广播 / 日志 / 统计 / 回调型）名单：其余已注册类型归为被动（存储 / 数据出口型） */
+const ACTIVE_TYPES = new Set(["realtime", "log", "statistic", "webhook", "http-callback", "sse", "socket", "access", "metrics"]);
 
 interface SinkUsage {
   pipelineId: string;
@@ -42,9 +43,10 @@ interface SinkUsage {
 }
 interface SinkCard {
   type: string;
-  /** true = 被动（存储型 DataSink）；false = 主动（AccessSink 广播 / 访问型） */
+  /** true = 被动（存储 / 数据出口型）；false = 主动（广播 / 日志 / 统计型） */
   passive: boolean;
-  registered: boolean;
+  /** 后端原始标记：Sink 是否提供可查询的 EngineDataSource */
+  hasDataSource: boolean;
   described: boolean;
   note: string;
   source: string;
@@ -95,41 +97,46 @@ const usageMap = computed<Record<string, SinkUsage[]>>(() => {
   return map;
 });
 
-/** 合并「运行时已注册」与「SPI 目录」两份来源，分类以 hasDataSource 为准 */
+/** 在 SPI 目录里找某注册类型的实现来源：SPI 名称是大写类名（如 JDBC / JDBCSINK），按大小写无关匹配 */
+function spiSourceOf(type: string): string {
+  const key = type.toLowerCase();
+  return spiSinks.value.find((item) => {
+    const name = item.name.toLowerCase();
+    return name === key || name === `${key}sink`;
+  })?.source ?? "";
+}
+
+/** 运行时已注册的 Sink 清单（以 /sinks 为准）；SPI 目录只用来补实现来源 */
 const sinkCards = computed<SinkCard[]>(() => {
-  const cards: SinkCard[] = [];
-  const seen = new Set<string>();
-  registeredSinks.value.forEach((sink) => {
-    seen.add(sink.type);
-    const usages = usageMap.value[sink.type] ?? [];
-    const described = sink.type in SINK_DESCRIPTIONS;
-    cards.push({
-      type: sink.type,
-      passive: sink.hasDataSource === true,
-      registered: true,
-      described,
-      note: SINK_DESCRIPTIONS[sink.type] ?? (sink.hasDataSource
-        ? "存储 / 写入型 Sink（提供 EngineDataSource，可被查询引擎读取）；具体参数以编排配置为准。"
-        : "访问 / 广播型 Sink（不提供数据源）；具体行为以宿主 SPI 实现为准。"),
-      source: spiSinks.value.find((item) => item.name === sink.type)?.source ?? "",
-      usages,
+  return registeredSinks.value
+    .map((sink) => {
+      const key = sink.type.toLowerCase();
+      const passive = !ACTIVE_TYPES.has(key);
+      const described = sink.type in SINK_DESCRIPTIONS;
+      return {
+        type: sink.type,
+        passive,
+        hasDataSource: sink.hasDataSource === true,
+        described,
+        note: SINK_DESCRIPTIONS[key] ?? (passive
+          ? "存储 / 数据出口型 Sink：把事件写入后可供查询或回溯；具体参数以编排配置为准。"
+          : "广播 / 访问型 Sink：把事件广播或推给下游；具体行为以宿主 SPI 实现为准。"),
+        source: spiSourceOf(sink.type) || sink.type,
+        usages: usageMap.value[sink.type].slice() ?? [],
+      };
+    })
+    .sort((a, b) => Number(a.passive) - Number(b.passive) || a.type.localeCompare(b.type));
+});
+
+/** SPI 目录里对不上任何已注册类型的实现名（只计数提示，不单独成卡，避免大小写别名刷屏） */
+const unmappedSpiNames = computed(() => {
+  const registered = new Set(registeredSinks.value.map((item) => item.type.toLowerCase()));
+  return spiSinks.value
+    .map((item) => item.name)
+    .filter((name) => {
+      const key = name.toLowerCase();
+      return !registered.has(key) && !registered.has(key.replace(/sink$/, ""));
     });
-  });
-  spiSinks.value.forEach((item) => {
-    if (seen.has(item.name)) return;
-    seen.add(item.name);
-    cards.push({
-      type: item.name,
-      passive: !ACTIVE_FALLBACK_TYPES.has(item.name.toLowerCase()),
-      registered: false,
-      described: item.name in SINK_DESCRIPTIONS,
-      note: item.note || "SPI 目录已发现但运行时未注册到 Sink 注册表；引用它的编排在运行时不会被投递。",
-      source: item.source ?? "",
-      usages: usageMap.value[item.name] ?? [],
-    });
-  });
-  const weight = (card: SinkCard): number => (card.passive ? 0 : 1);
-  return cards.sort((a, b) => weight(a) - weight(b) || Number(b.registered) - Number(a.registered) || a.type.localeCompare(b.type));
 });
 
 const passiveCards = computed(() => sinkCards.value.filter((card) => card.passive));
@@ -159,7 +166,7 @@ const boundServiceCount = computed(() => {
 });
 
 function subscribersOf(card: SinkCard): DlSubscription[] {
-  return card.type === "realtime" && card.registered ? subscriptions.value : [];
+  return card.type.toLowerCase() === "realtime" ? subscriptions.value : [];
 }
 
 function errorText(error: unknown): string {
@@ -214,7 +221,7 @@ onMounted(() => { void load(); });
         </span>
         <h2 class="dl-hero__title">Sink <em>管理</em></h2>
         <p class="dl-hero__sub">
-          数据湖的投递出口分两类：被动 Sink 提供数据源、负责把事件落库落盘（如 JDBC）；主动 Sink 不落存储、负责把事件广播或推给下游（如 realtime / log / statistic）。Sink 由宿主 SPI 装配，本页只读盘点注册与引用情况，增删改在「服务管理 → 服务配置 → 编排配置」完成。
+          数据湖的投递出口分两类：被动 Sink 是存储 / 数据出口型，负责把事件落库或落史（如 jdbc、history）；主动 Sink 是广播 / 访问型，负责把事件广播给订阅客户端、写日志或做统计（如 realtime、log、statistic）。Sink 由宿主 SPI 装配，本页只读盘点注册与引用情况，增删改在「服务管理 → 服务配置 → 编排配置」完成。
         </p>
         <div class="dl-hero__meta">
           <span class="dl-pill dl-pill--brand"><i />已注册 {{ registeredSinks.length }} 个 Sink</span>
@@ -231,12 +238,12 @@ onMounted(() => { void load(); });
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">被动 Sink</span>
             <span class="dl-hero-stat__value">{{ bootstrapped ? passiveCards.length : "—" }}</span>
-            <span class="dl-hero-stat__hint">存储型 · 提供数据源</span>
+            <span class="dl-hero-stat__hint">存储 / 数据出口型 · 落库落史</span>
           </div>
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">主动 Sink</span>
             <span class="dl-hero-stat__value is-brand">{{ bootstrapped ? activeCards.length : "—" }}</span>
-            <span class="dl-hero-stat__hint">广播 / 访问型 · 无数据源</span>
+            <span class="dl-hero-stat__hint">广播 / 日志 / 统计型</span>
           </div>
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">被引用管线</span>

@@ -125,7 +125,7 @@ function unlockLive(returnNow = true): void {
   if (!demo.value) void load(true);
 }
 function toggleLiveLock(): void {
-  if (liveLocked.value) { unlockLive(true); return; }
+  if (liveLocked.value) { returnToLatest(); return; }
   lockLive();
   for (const c of charts.values()) if (!c.isDisposed()) c.dispatchAction({ type: "hideTip" });
 }
@@ -933,9 +933,11 @@ function fmtDuration(sec: number | null | undefined): string {
   return `${s} 秒`;
 }
 function buildDemoRange(src: DemoProcDef[] = DEMO_PROCS): RangeRow[] {
-  const winSec = Math.max(5, Math.round(rangeMs.value / 1000));
+  const iv = selectedInterval.value;
+  const winSec = Math.max(5, Math.round((iv ? iv.end - iv.start : rangeMs.value) / 1000));
+  const seedOff = iv ? Math.abs(Math.floor((iv.start + iv.end) / 1000)) % 997 : 0;
   return src.map((d, i) => {
-    const r = (s: number) => seeded(i * 31 + s);
+    const r = (s: number) => seeded(i * 31 + s + seedOff * 0.17);
     const baseCpu = d.cpu ?? 0;
     const cpuAvg = round1(baseCpu * (0.72 + r(1) * 0.25));
     const cpuMax = round1(baseCpu * (1.12 + r(2) * 0.5));
@@ -991,14 +993,18 @@ function onProcModeChange(v: string | number | boolean): void {
   setProcMode(v === "range" ? "range" : "now");
 }
 function setProcMode(m: "now" | "range"): void {
-  if (procMode.value === m) return;
-  procMode.value = m;
+  if (m === "now") {
+    if (procMode.value === "now") return;
+    returnToLatest();
+    return;
+  }
+  if (procMode.value === "range") return;
+  procMode.value = "range";
   colMenuOpen.value = false;
-  sortKey.value = m === "range" ? "cpuAvg" : "cpu";
+  sortKey.value = "cpuAvg";
   sortDesc.value = true;
   // 区间模式锁定实时（冻结时间轴），切回此刻恢复实时走时
-  if (m === "range") lockLive();
-  else unlockLive(true);
+  lockLive();
 }
 
 /** 渲染行：父行 + （展开时）子进程 / 加载 / 空 / 失败提示行 */
@@ -1355,15 +1361,28 @@ async function onProcMenuSelect(command: string): Promise<void> {
   }
 }
 
-/* ---------- 框选区间 → 「放大到所选」 ---------- */
+/* ---------- 框选区间 → 「放大到所选」 / 图表锁定与底部区间联动 ---------- */
 const brushRange = ref<{ start: number; end: number } | null>(null);
+/** 点击「放大到所选」后锁定的区间（数据行区间统计沿用该区间；解除锁定后清空） */
+const zoomRange = ref<{ start: number; end: number } | null>(null);
 const sel = ref<{ key: string; x1: number; x2: number } | null>(null);
 const pinnedTip = ref<{ key: string; html: string; x: number; y: number } | null>(null);
+/** 点击图表固定的图钉（竖线 + 顶部图钉图标），关闭（点图钉 / Esc / 右键 / 现在）回到最新 */
+const pinMark = ref<{ key: string; x: number; ts: number } | null>(null);
 let brushJustEnded = false;
 let selDragging = false;
+/** 当前选中的区间（框选优先；放大后沿用 zoomRange）——底部「区间」表按此时长与种子统计，实现画图与底部联动 */
+const selectedInterval = computed<{ start: number; end: number } | null>(() => brushRange.value ?? zoomRange.value);
+const intervalLabel = computed(() => {
+  const iv = selectedInterval.value;
+  if (!iv) return "";
+  const sec = Math.max(1, Math.round((iv.end - iv.start) / 1000));
+  const dur = sec >= 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec} 秒`;
+  return `所选区间 ${fmtClock(iv.start)} – ${fmtClock(iv.end)}（${dur}）`;
+});
 
 function laneSelDown(key: string, e: PointerEvent): void {
-  if ((e.target as HTMLElement | null)?.closest(".ah-lane__range, .ah-lane__nowbtn, .ah-brush")) return;
+  if ((e.target as HTMLElement | null)?.closest(".ah-lane__range, .ah-lane__nowbtn, .ah-brush, .ah-pin__icon")) return;
   const wrap = e.currentTarget as HTMLElement | null;
   if (!wrap) return;
   const r = wrap.getBoundingClientRect();
@@ -1393,13 +1412,18 @@ function laneSelUp(key: string): void {
   const b = toTs(Math.max(s.x1, s.x2));
   if (a == null || b == null) { sel.value = null; return; }
   brushRange.value = { start: Math.min(a, b), end: Math.max(a, b) };
+  zoomRange.value = null;
+  pinMark.value = null;
+  pinnedTip.value = null;
   brushJustEnded = true;
-  // 区间选择即锁定实时：冻结 X 轴走时，放大后仍停在所选区间
+  // 区间选择即锁定实时并联动底部「区间」表（表按所选区间时长/种子统计）
+  setProcMode("range");
   lockLive();
 }
 function zoomToBrush(): void {
   const r = brushRange.value;
   if (!r) return;
+  zoomRange.value = { start: r.start, end: r.end };
   lockLive();
   for (const c of charts.values()) {
     if (c.isDisposed()) continue;
@@ -1408,25 +1432,45 @@ function zoomToBrush(): void {
   brushRange.value = null;
   sel.value = null;
   pinnedTip.value = null;
+  pinMark.value = null;
 }
 function clearBrush(): void {
-  brushRange.value = null;
-  sel.value = null;
+  // × 取消框选 = 解除锁定并回到当前最新
+  returnToLatest();
 }
 function fmtClock(ts: number): string {
   const d = new Date(ts);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
-/** 「现在」：解除实时锁定并把各轨 zoom 拉回完整窗口末端 */
-function jumpToNow(): void {
-  if (liveLocked.value) { unlockLive(true); return; }
-  clockNow.value = Date.now();
-  for (const c of charts.values()) {
-    if (c.isDisposed()) continue;
-    c.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+/** 「现在」/ 锁定按钮关闭 / 取消框选 / 取消图钉：解除锁定，清除选区与固定标记，回到当前最新窗口 */
+function returnToLatest(): void {
+  brushRange.value = null;
+  sel.value = null;
+  zoomRange.value = null;
+  pinnedTip.value = null;
+  pinMark.value = null;
+  clearHoverDots();
+  hideAllTips();
+  if (procMode.value !== "now") {
+    procMode.value = "now";
+    colMenuOpen.value = false;
+    sortKey.value = "cpu";
+    sortDesc.value = true;
   }
-  tickClockAxis();
+  if (liveLocked.value) {
+    unlockLive(true);
+  } else {
+    clockNow.value = Date.now();
+    for (const c of charts.values()) {
+      if (c.isDisposed()) continue;
+      c.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+    }
+    tickClockAxis();
+  }
+}
+function jumpToNow(): void {
+  returnToLatest();
 }
 
 /* ---------- 悬停圆点（与 Argus 一致：光标/数据点处各序列色点）+ 右键回最新 + Esc 清除 ---------- */
