@@ -8,7 +8,7 @@
  * Windows 走 Win32_PnPEntity（名称 / 厂商 / 服务 / 类 / 枚举器 / 安装时间 / 状态 / 实例标识），
  * POSIX 走 lspci -nn。通道拿不到的字段显示「—」，不编造。</p>
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReIcon from '@repo/ui/re-icon';

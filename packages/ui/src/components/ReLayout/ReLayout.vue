@@ -440,6 +440,10 @@ function closeTab(tab: ReLayoutTab): void {
         class="re-layout__sidebar"
         :style="orientation === 'horizontal' ? { width: `${size}px` } : { height: `${size}px` }"
       >
+        <!-- 侧栏自带顶行（折叠按钮 + 视图胶囊）：与资源管理器同处一张卡片，不再单独占一行 -->
+        <div v-if="$slots['sidebar-head']" class="re-layout__sidebar-head">
+          <slot name="sidebar-head" />
+        </div>
         <div v-if="showExplorerHead" class="re-layout__explorer-head">
           <ReIcon v-if="icon" :name="icon" :size="15" class="re-layout__explorer-icon" />
           <span class="re-layout__explorer-title" :title="title">{{ title }}</span>
@@ -669,6 +673,16 @@ function closeTab(tab: ReLayoutTab): void {
 }
 .re-layout__toolbar:empty {
   display: none;
+}
+
+/* 侧栏顶行（折叠按钮 / 视图胶囊等）：贴卡片顶部、左按钮 + 右侧动作同一行 */
+.re-layout__sidebar-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
 }
 
 .re-layout__body {

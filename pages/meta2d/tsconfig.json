@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "//": "/pages/meta2d ── @pages/meta2d routes + studio view, baseUrl + paths = `@pages/meta2d: ./src/index.ts`",
+  "include": ["src/**/*.ts", "src/**/*.vue"]
+}
