@@ -120,7 +120,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { RePageResult, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
+import type { ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import { datasourceTypes, pageDatasources, removeDatasource, saveDatasource } from "../api/meta2dApi";
 import type { Meta2dDatasource, Meta2dDatasourceType } from "../api/types";

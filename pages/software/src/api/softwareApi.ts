@@ -321,6 +321,11 @@ export async function onlineLibraries(keyword?: string): Promise<SwProvider[]> {
   return unwrap<SwProvider[]>(await http().get("/ms/software/libraries/online").query({ keyword }));
 }
 
+/** 列出一个在线动态库提供商的版本清单（先「检查更新」生成，含下载状态） */
+export async function libraryVersions(providerId: number): Promise<SwVersion[]> {
+  return unwrap<SwVersion[]>(await http().get(`/ms/software/libraries/${providerId}/versions`));
+}
+
 /** 下载动态库版本到配置的库目录（默认当前操作系统 lib） */
 export async function downloadLibraries(versionIds: number[]): Promise<SwJob> {
   return unwrap<SwJob>(await http().post("/ms/software/libraries/download").data(body({ versionIds })));

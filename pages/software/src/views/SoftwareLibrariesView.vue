@@ -23,12 +23,12 @@ import {
   deleteVersionFile,
   downloadLibraries,
   libraryConfig,
+  libraryVersions,
   onlineLibraries,
   saveLibraryDir,
   scanLibraries,
-  softwareVersions,
 } from "../api/softwareApi";
-import { formatBytes, formatTime } from "../utils/display";
+import { displayName, formatBytes, formatTime } from "../utils/display";
 import type { LibraryConfigView, LocalLibrary, SwProvider, SwVersion } from "../types/software";
 
 defineOptions({ name: "SoftwareLibrariesView" });
@@ -143,7 +143,7 @@ async function openVersions(provider: SwProvider) {
   versionsLoading.value = true;
   versionsList.value = [];
   try {
-    versionsList.value = await softwareVersions(provider.id === undefined ? provider.id : provider.id);
+    versionsList.value = await libraryVersions(provider.id);
   } catch (e) {
     message.error((e as Error)?.message ?? "版本清单加载失败");
   } finally {
@@ -154,7 +154,7 @@ async function openVersions(provider: SwProvider) {
 function versionsTitle(): string {
   const src = versionsOf.value;
   if (!src) return "动态库版本";
-  return `${src.displayName || src.name || "动态库"} · 版本`;
+  return `${displayName(src.name, "动态库")} · 版本`;
 }
 
 async function doDownload(version: SwVersion) {
@@ -190,7 +190,7 @@ async function removeVersionFile(version: SwVersion) {
 async function refreshVersions() {
   if (!versionsVisible.value || !versionsOf.value) return;
   try {
-    versionsList.value = await softwareVersions(versionsOf.value.id);
+    versionsList.value = await libraryVersions(versionsOf.value.id);
   } catch {
     // 版本清单刷新失败不打断下载流程，保留当前列表
   }
@@ -306,7 +306,7 @@ onMounted(() => {
         <ul v-else class="sw-provider-list">
           <li v-for="provider in online" :key="provider.id" class="sw-provider-row">
             <div class="sw-provider-row__main">
-              <b class="sw-provider-row__name">{{ provider.displayName || provider.name || "提供商信息不可用" }}</b>
+              <b class="sw-provider-row__name">{{ displayName(provider.name, "提供商信息不可用") }}</b>
               <span class="sw-provider-row__meta">
                 <ReTag size="small" type="primary">库</ReTag>
                 <span class="sw-dim">{{ provider.note || "在线动态库" }}</span>
@@ -325,7 +325,7 @@ onMounted(() => {
     <!-- 版本弹窗 -->
     <ReDialog v-model="versionsVisible" :title="versionsTitle()" width="860" footer-hidden>
       <div v-if="versionsLoading" class="sw-settings-loading">正在加载版本…</div>
-      <ReErrorState v-else-if="versionsVisible && !versionsList.length" :description="'该动态库还没有版本记录，请先在列表点「检查」生成版本清单。'" @retry="versionsOf && openVersions(versionsOf)" />
+      <div v-else-if="!versionsList.length" class="sw-empty">该动态库还没有版本记录，请先在列表点「检查」生成版本清单，再下载到库目录。</div>
       <div v-else class="sw-lib-table">
         <div class="sw-lib-row sw-lib-row--head">
           <span class="sw-lib-version">版本</span>

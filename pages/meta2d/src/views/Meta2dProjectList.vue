@@ -79,8 +79,14 @@
         <ReInput v-model="form.meta2dProjectCategory" placeholder="分类（可空，如 scada）" />
         <ReInput v-model="form.meta2dProjectRemark" placeholder="备注（可空）" />
         <div class="m2d-form__row">
-          <ReInputNumber v-model="form.meta2dProjectWidth" label="画布宽" />
-          <ReInputNumber v-model="form.meta2dProjectHeight" label="画布高" />
+          <label class="m2d-form__field">
+            <span>画布宽</span>
+            <ReInputNumber v-model="form.meta2dProjectWidth" />
+          </label>
+          <label class="m2d-form__field">
+            <span>画布高</span>
+            <ReInputNumber v-model="form.meta2dProjectHeight" />
+          </label>
         </div>
         <p class="m2d-form__tip">数据源决定设计器里能读到哪一路遥测；创建后可再改。</p>
       </div>
@@ -105,7 +111,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { RePageResult, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
+import type { ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import {
   datasourceOptions,
@@ -423,6 +429,25 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.m2d-form__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m2d-form__field > span {
+  flex: 0 0 48px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.m2d-form__field :deep(.el-input),
+.m2d-form__field :deep(.rm-number) {
+  width: 100%;
+  min-width: 0;
 }
 
 .m2d-form__wide {

@@ -152,10 +152,22 @@
             <ReInput v-model="penDraft.text" placeholder="显示文本" class="m2d-field" @change="commitPenText" />
             <ReInput v-model="penDraft.name" placeholder="图元名称" class="m2d-field" />
             <div class="m2d-prop-grid">
-              <ReInputNumber v-model="penDraft.x" label="X" class="m2d-field" @change="commitPenGeometry" />
-              <ReInputNumber v-model="penDraft.y" label="Y" class="m2d-field" @change="commitPenGeometry" />
-              <ReInputNumber v-model="penDraft.width" label="宽" class="m2d-field" @change="commitPenGeometry" />
-              <ReInputNumber v-model="penDraft.height" label="高" class="m2d-field" @change="commitPenGeometry" />
+              <label class="m2d-prop">
+                <span>X</span>
+                <ReInputNumber v-model="penDraft.x" @change="commitPenGeometry" />
+              </label>
+              <label class="m2d-prop">
+                <span>Y</span>
+                <ReInputNumber v-model="penDraft.y" @change="commitPenGeometry" />
+              </label>
+              <label class="m2d-prop">
+                <span>宽</span>
+                <ReInputNumber v-model="penDraft.width" @change="commitPenGeometry" />
+              </label>
+              <label class="m2d-prop">
+                <span>高</span>
+                <ReInputNumber v-model="penDraft.height" @change="commitPenGeometry" />
+              </label>
             </div>
           </template>
         </ReCard>
@@ -1026,6 +1038,25 @@ watch(
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
+}
+
+.m2d-prop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m2d-prop > span {
+  flex: 0 0 22px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.m2d-prop :deep(.el-input),
+.m2d-prop :deep(.rm-number) {
+  width: 100%;
+  min-width: 0;
 }
 
 .m2d-tele__toolbar {
