@@ -1,0 +1,459 @@
+<script setup lang="ts">
+/**
+ * Sink 管理（`/datalake/sinks`）· 被动 / 主动 Sink 盘点。
+ *
+ * Sink 由宿主 SPI 装配（`Sink` 提供 EngineDataSource 为存储型 = 被动；
+ * `AccessSink` 为广播 / 访问型 = 主动，如 realtime / log / statistic），页面不改注册表，
+ * 只做只读盘点：已注册 / 未注册、被哪些管线编排引用、主动 Sink 下游有哪些订阅客户端，
+ * 以及跳转到「服务管理 → 服务配置」的编排配置里新增或调整 Sink。
+ */
+import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElInput, ElOption, ElSelect } from "element-plus";
+import { getConfig } from "@repo/config";
+import ReButton from "@repo/ui/re-button";
+import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
+import { readPipelineSinks } from "../utils/pipelineForm";
+import type { DatalakePipeline, DatalakeSink, DlService, DlSpiItem, DlSubscription } from "../types/datalake";
+
+defineOptions({ name: "DatalakeSinkManage" });
+const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
+const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
+const router = useRouter();
+
+/** 已知 Sink 类型的说明（未收录的实现按分类给通用说明，不编造能力） */
+const SINK_DESCRIPTIONS: Record<string, string> = {
+  realtime: "实时广播：把管线事件广播给已登记的订阅客户端（SSE / Socket），是订阅注册表的数据来源。",
+  log: "日志输出：把投递事件写入宿主日志，联调排查用。",
+  statistic: "统计计数：累计每条管线的投递条数与吞吐，驾驶舱趋势与管线计数来自这里。",
+  jdbc: "JDBC 写入：按编排参数把事件写入目标数据库表，入库后可供查询引擎读取。",
+  http: "HTTP 推送：按编排参数把事件推送到远端 HTTP 端点。",
+  kafka: "Kafka 投递：按编排参数把事件写入 Kafka 主题。",
+  redis: "Redis 写入：按编排参数把事件写入 Redis。",
+  elasticsearch: "Elasticsearch 写入：按编排参数把事件写入索引。",
+};
+/** 主动 Sink（AccessSink）兜底名单：SPI 目录里出现、但运行时未注册时用于归类 */
+const ACTIVE_FALLBACK_TYPES = new Set(["realtime", "log", "statistic", "http-callback", "webhook", "sse", "socket"]);
+
+interface SinkUsage {
+  pipelineId: string;
+  detail: string;
+  raw: Record<string, unknown>;
+}
+interface SinkCard {
+  type: string;
+  /** true = 被动（存储型 DataSink）；false = 主动（AccessSink 广播 / 访问型） */
+  passive: boolean;
+  registered: boolean;
+  described: boolean;
+  note: string;
+  source: string;
+  usages: SinkUsage[];
+}
+
+const registeredSinks = ref<DatalakeSink[]>([]);
+const spiSinks = ref<DlSpiItem[]>([]);
+const pipelines = ref<DatalakePipeline[]>([]);
+const subscriptions = ref<DlSubscription[]>([]);
+const services = ref<DlService[]>([]);
+
+const loading = ref(false);
+const bootstrapped = ref(false);
+const loadError = ref("");
+const notEnabled = ref(false);
+
+type KindFilter = "all" | "passive" | "active";
+const kindFilter = ref<KindFilter>("all");
+const keyword = ref("");
+const pipelineFilter = ref("");
+
+function parseObj(text?: string): Record<string, unknown> {
+  if (!text) return {};
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  } catch { return {}; }
+}
+
+/** 每类 Sink 被哪些管线引用（读各管线 DSL 的 stages.default.sink） */
+const usageMap = computed<Record<string, SinkUsage[]>>(() => {
+  const map: Record<string, SinkUsage[]> = {};
+  pipelines.value.forEach((pipeline) => {
+    readPipelineSinks(parseObj(pipeline.dsl)).forEach((sink) => {
+      if (!sink.type) return;
+      const raw = { ...sink.config };
+      delete raw.type;
+      const detailKeys = Object.keys(raw).filter((key) => raw[key] !== "" && raw[key] !== null && raw[key] !== undefined);
+      const detail = detailKeys.length
+        ? detailKeys.slice(0, 3).map((key) => `${key}=${typeof raw[key] === "object" ? JSON.stringify(raw[key]) : String(raw[key])}`).join(" · ")
+        : "默认参数";
+      const list = map[sink.type] ?? [];
+      if (!list.some((item) => item.pipelineId === pipeline.id)) list.push({ pipelineId: pipeline.id, detail, raw });
+      map[sink.type] = list;
+    });
+  });
+  return map;
+});
+
+/** 合并「运行时已注册」与「SPI 目录」两份来源，分类以 hasDataSource 为准 */
+const sinkCards = computed<SinkCard[]>(() => {
+  const cards: SinkCard[] = [];
+  const seen = new Set<string>();
+  registeredSinks.value.forEach((sink) => {
+    seen.add(sink.type);
+    const usages = usageMap.value[sink.type] ?? [];
+    const described = sink.type in SINK_DESCRIPTIONS;
+    cards.push({
+      type: sink.type,
+      passive: sink.hasDataSource === true,
+      registered: true,
+      described,
+      note: SINK_DESCRIPTIONS[sink.type] ?? (sink.hasDataSource
+        ? "存储 / 写入型 Sink（提供 EngineDataSource，可被查询引擎读取）；具体参数以编排配置为准。"
+        : "访问 / 广播型 Sink（不提供数据源）；具体行为以宿主 SPI 实现为准。"),
+      source: spiSinks.value.find((item) => item.name === sink.type)?.source ?? "",
+      usages,
+    });
+  });
+  spiSinks.value.forEach((item) => {
+    if (seen.has(item.name)) return;
+    seen.add(item.name);
+    cards.push({
+      type: item.name,
+      passive: !ACTIVE_FALLBACK_TYPES.has(item.name.toLowerCase()),
+      registered: false,
+      described: item.name in SINK_DESCRIPTIONS,
+      note: item.note || "SPI 目录已发现但运行时未注册到 Sink 注册表；引用它的编排在运行时不会被投递。",
+      source: item.source ?? "",
+      usages: usageMap.value[item.name] ?? [],
+    });
+  });
+  const weight = (card: SinkCard): number => (card.passive ? 0 : 1);
+  return cards.sort((a, b) => weight(a) - weight(b) || Number(b.registered) - Number(a.registered) || a.type.localeCompare(b.type));
+});
+
+const passiveCards = computed(() => sinkCards.value.filter((card) => card.passive));
+const activeCards = computed(() => sinkCards.value.filter((card) => !card.passive));
+
+const visibleCards = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return sinkCards.value.filter((card) => {
+    if (kindFilter.value === "passive" && !card.passive) return false;
+    if (kindFilter.value === "active" && card.passive) return false;
+    if (pipelineFilter.value && !card.usages.some((usage) => usage.pipelineId === pipelineFilter.value)) return false;
+    if (kw) {
+      const haystack = `${card.type} ${card.note} ${card.usages.map((usage) => `${usage.pipelineId} ${usage.detail}`).join(" ")}`.toLowerCase();
+      if (!haystack.includes(kw)) return false;
+    }
+    return true;
+  });
+});
+
+const pipelineOptions = computed(() => pipelines.value.map((item) => item.id));
+const usedPipelineCount = computed(() => new Set(sinkCards.value.flatMap((card) => card.usages.map((usage) => usage.pipelineId))).size);
+const activeSubscriberCount = computed(() => subscriptions.value.length);
+/** 绑定了「引用了 Sink 的管线」的服务数（只读统计） */
+const boundServiceCount = computed(() => {
+  const usedPipelines = new Set(sinkCards.value.flatMap((card) => card.usages.map((usage) => usage.pipelineId)));
+  return services.value.filter((svc) => usedPipelines.has(svc.pipelineId) || svc.runtime?.pipelineId && usedPipelines.has(svc.runtime.pipelineId)).length;
+});
+
+function subscribersOf(card: SinkCard): DlSubscription[] {
+  return card.type === "realtime" && card.registered ? subscriptions.value : [];
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function load(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  loadError.value = "";
+  try {
+    const results = await Promise.allSettled([
+      api.listSinks(),
+      api.getSpi("sink"),
+      api.listPipelines(),
+      api.listSubscriptions(),
+      api.listServices(),
+    ]);
+    const [sinkRes, spiRes, pipeRes, subRes, svcRes] = results;
+    const coreRejected = [sinkRes, pipeRes].find((item): item is PromiseRejectedResult => item.status === "rejected");
+    if (coreRejected) {
+      const reason = coreRejected.reason;
+      if (reason instanceof DatalakeError && reason.status === 404) { notEnabled.value = true; return; }
+      loadError.value = errorText(reason);
+    }
+    notEnabled.value = false;
+    registeredSinks.value = sinkRes.status === "fulfilled" ? sinkRes.value : [];
+    spiSinks.value = spiRes.status === "fulfilled" ? (spiRes.value.sinks ?? []) : [];
+    pipelines.value = pipeRes.status === "fulfilled" ? pipeRes.value : [];
+    subscriptions.value = subRes.status === "fulfilled" ? subRes.value : [];
+    services.value = svcRes.status === "fulfilled" ? svcRes.value : [];
+  } finally {
+    loading.value = false;
+    bootstrapped.value = true;
+  }
+}
+
+function goServices(): void { void router.push("/datalake/services"); }
+function goSubscriptions(): void { void router.push("/datalake/subscriptions"); }
+
+onMounted(() => { void load(); });
+</script>
+
+<template>
+  <div class="dl-sinks data-workspace data-console dl-page" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <!-- 主视觉 -->
+    <section class="dl-hero dl-enter">
+      <div class="dl-hero__main">
+        <span class="dl-eyebrow">
+          <i class="dl-eyebrow__dot" :class="notEnabled ? 'is-idle' : 'is-live'" />
+          Sinks · Passive Storage &amp; Active Access
+        </span>
+        <h2 class="dl-hero__title">Sink <em>管理</em></h2>
+        <p class="dl-hero__sub">
+          数据湖的投递出口分两类：被动 Sink 提供数据源、负责把事件落库落盘（如 JDBC）；主动 Sink 不落存储、负责把事件广播或推给下游（如 realtime / log / statistic）。Sink 由宿主 SPI 装配，本页只读盘点注册与引用情况，增删改在「服务管理 → 服务配置 → 编排配置」完成。
+        </p>
+        <div class="dl-hero__meta">
+          <span class="dl-pill dl-pill--brand"><i />已注册 {{ registeredSinks.length }} 个 Sink</span>
+          <span class="dl-pill dl-pill--muted">被动 {{ passiveCards.length }} · 主动 {{ activeCards.length }}</span>
+          <span v-if="!bootstrapped" class="dl-pill dl-pill--muted">读取中…</span>
+        </div>
+      </div>
+      <div class="dl-hero__side">
+        <div class="dl-hero__actions">
+          <ReButton size="small" icon="Refresh" tip="重新读取 Sink 注册表与引用关系" show-text :loading="loading" @click="load">刷新</ReButton>
+          <ReButton size="small" icon="SetUp" tip="到服务管理 → 服务配置的编排配置里新增 / 调整 Sink" show-text @click="goServices">去服务配置编排</ReButton>
+        </div>
+        <div class="dl-hero__metrics">
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">被动 Sink</span>
+            <span class="dl-hero-stat__value">{{ bootstrapped ? passiveCards.length : "—" }}</span>
+            <span class="dl-hero-stat__hint">存储型 · 提供数据源</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">主动 Sink</span>
+            <span class="dl-hero-stat__value is-brand">{{ bootstrapped ? activeCards.length : "—" }}</span>
+            <span class="dl-hero-stat__hint">广播 / 访问型 · 无数据源</span>
+          </div>
+          <div class="dl-hero-stat">
+            <span class="dl-hero-stat__label">被引用管线</span>
+            <span class="dl-hero-stat__value">{{ bootstrapped ? usedPipelineCount : "—" }}</span>
+            <span class="dl-hero-stat__hint">关联服务 {{ boundServiceCount }} 个 · 订阅客户端 {{ activeSubscriberCount }} 个</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 未启用 -->
+    <section v-if="notEnabled" class="dl-empty dl-enter">
+      <span class="dl-empty__icon" aria-hidden="true">!</span>
+      <h3 class="dl-empty__title">数据中台未启用</h3>
+      <p class="dl-empty__desc">宿主未装配数据湖 Sink 注册表接口（<code>/v2/datalake/sinks</code> 返回 404）。</p>
+    </section>
+
+    <template v-else>
+      <!-- 筛选条 -->
+      <section class="dl-card dl-sinks-bar dl-enter" aria-label="Sink 筛选">
+        <div class="dl-seg" role="group" aria-label="Sink 分类">
+          <button type="button" class="dl-seg__item" :class="{ on: kindFilter === 'all' }" :aria-pressed="kindFilter === 'all'" @click="kindFilter = 'all'">全部 · {{ sinkCards.length }}</button>
+          <button type="button" class="dl-seg__item" :class="{ on: kindFilter === 'passive' }" :aria-pressed="kindFilter === 'passive'" @click="kindFilter = 'passive'">被动 Sink · {{ passiveCards.length }}</button>
+          <button type="button" class="dl-seg__item" :class="{ on: kindFilter === 'active' }" :aria-pressed="kindFilter === 'active'" @click="kindFilter = 'active'">主动 Sink · {{ activeCards.length }}</button>
+        </div>
+        <ElSelect v-model="pipelineFilter" style="width: 190px" aria-label="按管线筛选 Sink">
+          <ElOption label="全部管线" value="" />
+          <ElOption v-for="item in pipelineOptions" :key="item" :label="item" :value="item" />
+        </ElSelect>
+        <ElInput v-model="keyword" clearable placeholder="搜索 Sink 类型 / 说明 / 使用它的管线" style="width: 280px" aria-label="搜索 Sink" />
+        <span class="dl-card__spacer" />
+        <span class="dl-sinks-bar__count">显示 {{ visibleCards.length }} / {{ sinkCards.length }} 个 Sink</span>
+      </section>
+
+      <!-- 加载骨架 -->
+      <section v-if="!bootstrapped" class="dl-sinks-grid" role="status" aria-busy="true" aria-label="Sink 清单加载中">
+        <div v-for="n in 4" :key="n" class="dl-card dl-sink dl-sink--skeleton">
+          <div class="dl-skel dl-sink-skel-line is-title"></div>
+          <div class="dl-skel dl-sink-skel-line"></div>
+          <div class="dl-skel dl-sink-skel-line is-short"></div>
+          <div class="dl-skel dl-sink-skel-line is-chip"></div>
+        </div>
+      </section>
+
+      <!-- 加载失败 -->
+      <section v-else-if="loadError" class="dl-empty dl-sinks-empty">
+        <span class="dl-empty__icon" aria-hidden="true">!</span>
+        <h3 class="dl-empty__title">Sink 清单暂时不可用</h3>
+        <p class="dl-empty__desc">{{ loadError }}</p>
+        <ReButton size="small" type="primary" icon="Refresh" show-text @click="load">重试</ReButton>
+      </section>
+
+      <!-- 空态 -->
+      <section v-else-if="!visibleCards.length" class="dl-empty dl-sinks-empty">
+        <span class="dl-empty__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11l4 5-4 5H4z" /><path d="M9 12h11" /></svg>
+        </span>
+        <h3 class="dl-empty__title">{{ sinkCards.length ? "没有符合筛选条件的 Sink" : "宿主还没有注册任何 Sink" }}</h3>
+        <p class="dl-empty__desc">{{ sinkCards.length ? "调整分类、管线或关键字后再看。" : "确认宿主已装配数据湖 Sink 实现（如 realtime / log / statistic / jdbc），或在服务配置的编排里新增 Sink。" }}</p>
+      </section>
+
+      <!-- Sink 卡片 -->
+      <section v-else class="dl-sinks-grid" aria-label="Sink 清单">
+        <article
+          v-for="card in visibleCards"
+          :key="card.type"
+          class="dl-card dl-sink"
+          :class="[card.passive ? 'is-passive' : 'is-active', { 'is-unregistered': !card.registered }]"
+          :data-sink="card.type"
+        >
+          <header class="dl-sink__head">
+            <span class="dl-sink__kind" :class="card.passive ? 'is-passive' : 'is-active'">{{ card.passive ? "被动 Sink" : "主动 Sink" }}</span>
+            <strong class="dl-sink__type dl-mono">{{ card.type }}</strong>
+            <span class="dl-sink__tag" :class="card.registered ? 'is-ok' : 'is-off'">{{ card.registered ? "已注册" : "SPI 已发现 · 未注册" }}</span>
+            <span class="dl-card__spacer" />
+            <span class="dl-sink__source" :title="card.source || '无实现来源信息'">{{ card.source.split(".").pop() || (card.passive ? "DataSink" : "AccessSink") }}</span>
+          </header>
+          <p class="dl-sink__desc">{{ card.note }}</p>
+
+          <div class="dl-sink__meta">
+            <div class="dl-sink__row">
+              <span class="dl-sink__label">引用管线</span>
+              <div v-if="card.usages.length" class="dl-sink__chips">
+                <span v-for="usage in card.usages" :key="usage.pipelineId" class="dl-sink__usage" :title="usage.detail">
+                  <b class="dl-mono">{{ usage.pipelineId }}</b>
+                  <small>{{ usage.detail }}</small>
+                </span>
+              </div>
+              <span v-else class="dl-sink__none">还没有管线引用它{{ card.registered ? "，可在服务配置的编排里新增" : "" }}</span>
+            </div>
+
+            <div v-if="!card.passive && card.type === 'realtime'" class="dl-sink__row">
+              <span class="dl-sink__label">订阅客户端</span>
+              <div v-if="subscribersOf(card).length" class="dl-sink__chips">
+                <span v-for="sub in subscribersOf(card)" :key="sub.subscriberId" class="dl-sink__sub" :class="{ 'is-off': !sub.enabled }">
+                  <i />{{ sub.subscriberId }}<small>{{ sub.enabled ? "启用" : "已禁用" }}<template v-if="(sub.topics ?? []).length"> · {{ (sub.topics ?? []).join(",") }}</template></small>
+                </span>
+              </div>
+              <span v-else class="dl-sink__none">暂无订阅客户端，实时广播没有下游消费者</span>
+            </div>
+          </div>
+
+          <footer class="dl-sink__foot">
+            <span class="dl-sink__foot-hint">{{ card.passive ? "数据落入该 Sink 后可供查询与历史回溯" : "数据经该 Sink 广播或推送，不落存储" }}</span>
+            <span class="dl-card__spacer" />
+            <ReButton v-if="!card.passive && card.type === 'realtime'" size="small" icon="Bell" tip="查看订阅客户端注册表" show-text @click="goSubscriptions">订阅注册表</ReButton>
+            <ReButton v-if="card.usages.length" size="small" icon="Share" tip="回到服务管理（编排入口已并入服务配置）" show-text @click="goServices">服务管理</ReButton>
+            <ReButton v-else size="small" icon="Plus" tip="到服务配置的编排配置里给管线新增 Sink" show-text @click="goServices">去新增</ReButton>
+          </footer>
+        </article>
+      </section>
+
+      <!-- 主动 Sink 下游：订阅客户端 -->
+      <section v-if="bootstrapped && !loadError" class="dl-card dl-sinks-subs dl-enter" aria-label="订阅客户端">
+        <header class="dl-sink__head dl-sinks-subs__head">
+          <span class="dl-sink__kind is-active">主动 Sink 下游</span>
+          <strong class="dl-sinks-subs__title">订阅客户端 <small>{{ subscriptions.length }} 个</small></strong>
+          <span class="dl-card__spacer" />
+          <span class="dl-sink__none">realtime Sink 把事件广播给这些客户端；订阅注册表只读，启用 / 禁用与区间重放在订阅注册表页操作。</span>
+          <ReButton size="small" icon="Bell" tip="打开订阅注册表" show-text @click="goSubscriptions">管理订阅</ReButton>
+        </header>
+        <div v-if="!subscriptions.length" class="dl-sinks-subs__empty">
+          <span class="dl-sink__none">还没有客户端向数据湖登记订阅；客户端接入后会自动出现在这里。</span>
+        </div>
+        <div v-else class="dl-sinks-subs__list">
+          <div v-for="sub in subscriptions" :key="sub.subscriberId" class="dl-sinks-subs__item">
+            <i :class="{ 'is-off': !sub.enabled }" />
+            <b class="dl-mono">{{ sub.subscriberId }}</b>
+            <span class="dl-sink__tag" :class="sub.enabled ? 'is-ok' : 'is-off'">{{ sub.enabled ? "启用" : "已禁用" }}</span>
+            <span class="dl-sinks-subs__topics">{{ (sub.topics ?? []).length ? (sub.topics ?? []).join(" · ") : "全部主题" }}</span>
+            <span class="dl-card__spacer" />
+            <span class="dl-sinks-subs__offset">位点 {{ sub.offset ?? 0 }}</span>
+          </div>
+        </div>
+      </section>
+
+      <p class="dl-sinks-note">
+        Sink 注册表来自 <code>GET /v2/datalake/sinks</code>（<code>hasDataSource=true</code> 归为被动存储型，<code>false</code> 归为主动广播 / 访问型），引用关系来自各管线 DSL 的 <code>stages.default.sink</code>，订阅客户端来自 <code>GET /v2/datalake/subscriptions</code>。
+      </p>
+    </template>
+  </div>
+</template>
+
+<style src="../styles/console.css"></style>
+<style scoped>
+.dl-sinks { height: 100%; min-height: 0; overflow: auto; }
+
+/* 筛选条 */
+.dl-sinks-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
+.dl-sinks-bar__count { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+/* Sink 卡片 */
+.dl-sinks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-items: stretch; }
+.dl-sink { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--duration-fast) var(--ease-out); }
+.dl-sink::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand-400); }
+.dl-sink.is-passive::before { background: var(--brand-500); }
+.dl-sink.is-active::before { background: var(--status-warning); }
+.dl-sink:hover { border-color: var(--brand-300); }
+.dl-sink.is-unregistered { background: var(--bg-fill); }
+.dl-sink.is-unregistered::before { background: var(--text-tertiary); }
+.dl-sink__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dl-sink__kind { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); }
+.dl-sink__kind.is-active { border-color: var(--status-warning); background: var(--bg-container); color: var(--status-warning); }
+.dl-sink__type { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
+.dl-sink__tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 10.5px; font-weight: 650; white-space: nowrap; border: 1px solid var(--border-subtle); background: var(--bg-fill); color: var(--text-tertiary); }
+.dl-sink__tag.is-ok { border-color: var(--pulse-online); color: var(--pulse-online); background: var(--bg-container); }
+.dl-sink__tag.is-off { border-style: dashed; color: var(--text-tertiary); }
+.dl-sink__source { font-family: var(--font-family-mono); font-size: 10.5px; color: var(--text-tertiary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sink__desc { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--text-secondary); }
+.dl-sink__meta { display: flex; flex-direction: column; gap: 10px; padding: 11px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-fill); }
+.dl-sink__row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dl-sink__label { font-size: 10.5px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); }
+.dl-sink__chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.dl-sink__usage { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); font-size: 11px; }
+.dl-sink__usage b { font-weight: 700; white-space: nowrap; }
+.dl-sink__usage small { font-size: 10.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dl-sink__sub { display: inline-flex; align-items: center; gap: 6px; height: 24px; max-width: 100%; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-family: var(--font-family-mono); font-size: 11px; font-weight: 600; }
+.dl-sink__sub i { width: 6px; height: 6px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
+.dl-sink__sub.is-off { border-style: dashed; color: var(--text-tertiary); }
+.dl-sink__sub.is-off i { background: var(--text-tertiary); }
+.dl-sink__sub small { font-family: var(--font-family-base); font-weight: 500; color: var(--text-tertiary); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sink__none { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.5; }
+.dl-sink__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.dl-sink__foot-hint { font-size: 11px; color: var(--text-tertiary); }
+
+/* 骨架与空态 */
+.dl-sink--skeleton { gap: 10px; }
+.dl-sink-skel-line { height: 14px; border-radius: 6px; }
+.dl-sink-skel-line.is-title { height: 22px; width: 55%; }
+.dl-sink-skel-line.is-short { width: 72%; }
+.dl-sink-skel-line.is-chip { height: 40px; width: 100%; }
+.dl-sinks-empty { border: 1px dashed var(--border-default); }
+
+/* 主动 Sink 下游 */
+.dl-sinks-subs { display: flex; flex-direction: column; overflow: hidden; }
+.dl-sinks-subs__head { padding: 13px 16px; border-bottom: 1px solid var(--border-subtle); }
+.dl-sinks-subs__title { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+.dl-sinks-subs__title small { font-size: 11px; font-weight: 600; color: var(--text-tertiary); margin-left: 4px; }
+.dl-sinks-subs__head .dl-sink__none { flex: 1 1 220px; text-align: right; }
+.dl-sinks-subs__empty { padding: 16px; }
+.dl-sinks-subs__list { display: flex; flex-direction: column; }
+.dl-sinks-subs__item { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 10px 16px; font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); }
+.dl-sinks-subs__item:first-child { border-top: none; }
+.dl-sinks-subs__item > i { width: 7px; height: 7px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
+.dl-sinks-subs__item > i.is-off { background: var(--text-tertiary); }
+.dl-sinks-subs__item b { font-size: 12px; font-weight: 700; color: var(--text-primary); }
+.dl-sinks-subs__topics { font-size: 11.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.dl-sinks-subs__offset { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+.dl-sinks-note { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--text-tertiary); padding: 0 2px; }
+.dl-sinks-note code { font-family: var(--font-family-mono); color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  .dl-sinks-grid { grid-template-columns: minmax(0, 1fr); }
+  .dl-sinks-subs__head .dl-sink__none { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-sink { transition: none; }
+}
+</style>
