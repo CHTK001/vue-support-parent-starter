@@ -37,6 +37,7 @@
     "@pages/trace": "workspace:*",
     "@pages/lowcode": "workspace:*",
     "@pages/monitor": "workspace:*",
+    "@pages/meta2d": "workspace:*",
     "@pages/oauth": "workspace:*",
     "@pages/osgi": "workspace:*",
     "@pages/policy": "workspace:*",

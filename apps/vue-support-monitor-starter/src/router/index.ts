@@ -66,6 +66,8 @@ import { createMonitorRoutes, createMonitorManageRoutes } from "@pages/monitor/s
 // 房间是服务侧的一种能力，由「服务管理」页在工作区里以页签打开。
 // 设备远程控制（@pages/control）：WebRTC 信令 + 桌面视频 + 键鼠控制。
 import { createControlRoutes } from "@pages/control/src/routes";
+// IoT 组态（@pages/meta2d）：Meta2D 自由布局组态设计器，接口 /v2/meta2d/**。
+import { createMeta2dRoutes } from "@pages/meta2d/src/routes";
 // Actuator 观测（@pages/actuator）：一个菜单入口 + 11 个端点页签，
 // 页面路由由 @pages/actuator/src/routes 产出（视图、API、路由同源）。
 // 深导入 src/routes：包根 index.ts 会求值卡片贡献项，本文件只需要路由。
@@ -470,6 +472,11 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 它本质上是「服务管理」里的一个服务（ROOM 协议节点 + 信令地址），不是独立业务入口，
   // 所以路由保留（工作台等处仍可 push 过去）但不出现在侧边栏菜单里。
   ...createControlRoutes({ showLink: false }),
+
+  // ==================== IoT 组态（Meta2D） ====================
+  // 分组「IoT 组态」+ 组态工程 / 组态数据源两叶，设计器页隐藏（需工程 ID）。
+  // 后端 = spring-api-support-common-meta2d-starter（/v2/meta2d/**）。
+  ...createMeta2dRoutes(),
 
   // ==================== 账号管理 ====================
   // 统一账号（设备密钥 / 邮箱 / 短信）是「设备资产」的凭据来源，但与设备不是同一种资产：

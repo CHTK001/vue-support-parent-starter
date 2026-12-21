@@ -112,9 +112,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { ReButton, ReCard, ReDialog, ReInput, ReSegmented, ReSelect, ReTable, ReTag } from "@repo/ui";
+import ReButton from "@repo/ui/re-button";
+import ReCard from "@repo/ui/re-card";
+import ReDialog from "@repo/ui/re-dialog";
+import ReInput from "@repo/ui/re-input";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReSelect from "@repo/ui/re-select";
+import ReTable from "@repo/ui/re-table";
+import ReTag from "@repo/ui/re-tag";
+import type { RePageResult, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
-import type { RePageResult, ReTableLoadParams } from "@repo/ui";
 import { datasourceTypes, pageDatasources, removeDatasource, saveDatasource } from "../api/meta2dApi";
 import type { Meta2dDatasource, Meta2dDatasourceType } from "../api/types";
 

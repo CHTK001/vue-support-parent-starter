@@ -26,6 +26,7 @@
       :breadcrumb="dbmBreadcrumb"
       :status-items="dbmStatusItems"
       :popout-query="{ datasourceId: currentDatasourceId }"
+      :feature-panel="wincF"
     >
       <!-- 侧栏头业务动作（折叠开关由 DsWincWorkbench 自带；原 .dbm-explorer-head 的标题改由 explorer-head 承载） -->
       <template #explorer-actions>
@@ -292,7 +293,7 @@
   <div class="dbm-toolbar re-surface re-surface--dense">
     <!-- IDE 活动图标行：位置对齐 VSCode「活动栏置顶」的截图。
          每个图标都绑定既有动作，不新增业务能力。 -->
-    <div class="dbm-ide-actions" role="toolbar" aria-label="控制台快捷入口">
+    <div v-if="wincF.isOn('ide-actions')" class="dbm-ide-actions" role="toolbar" aria-label="控制台快捷入口">
       <ReButton
         layout="square"
         size="small"
@@ -346,13 +347,13 @@
           （.dbm-table-toolbar 下的按钮选择器）继续命中这簇控件；分页器在
           右侧簇的 .dbm-pager-bar 里，套件按其自身作用域选择，不走本锚类。 -->
     <template v-if="activeTabObj && activeTabObj.type === 'table'">
-      <div class="dbm-toolbar-left dbm-table-toolbar">
+      <div v-if="wincF.isOn('table-hero')" class="dbm-toolbar-left dbm-table-toolbar">
         <span class="dbm-crumbs" data-testid="dbm-crumbs">
           <span class="dbm-crumb">{{ currentDatasourceName }}</span>
           <span class="dbm-crumb-sep" aria-hidden="true">›</span>
           <span class="dbm-table-name dbm-crumb dbm-crumb--current">{{ qualified(activeTabObj) }}</span>
         </span>
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-find')"
           layout="square"
           icon="ZoomIn"
           tip="在当前页查找（Ctrl+F）"
@@ -362,7 +363,7 @@
         <!-- 过滤入口：WHERE / 全表搜索 / 高级筛选整体收进抽屉（原网格上方的过滤横条已移除，
              数据区因此多出一整行）。过滤是否生效改由这枚按钮表达 —— 激活态描边 +
              条件计数徽标，数据被筛过这件事仍摆在明面上。 -->
-        <button
+        <button v-if="wincF.isOn('btn-filter')"
           type="button"
           class="dbm-filter-trigger"
           :class="{ 'is-active': filterActive }"
@@ -378,7 +379,7 @@
              顶栏只留表名与动作，数据区多出一整行高度。 -->
         <span class="dbm-spacer" />
         <ReButton v-if="!isCurrentFileTable" layout="square" type="primary" icon="Plus" tip="新增行" @click="openAddRowDialog" />
-        <ReButton
+        <ReButton v-if="wincF.isOn('btn-export')"
           layout="square"
           icon="Download"
           :tip="isCurrentFileTable ? '导出只读 CSV' : '导出数据'"
@@ -386,7 +387,7 @@
         />
         <ReButton layout="square" icon="Refresh" tip="刷新数据" @click="refreshTableData" />
         <ReButton
-          v-if="!isCurrentFileTable"
+          v-if="!isCurrentFileTable && wincF.isOn('btn-truncate')"
           layout="square"
           type="danger"
           plain
@@ -422,7 +423,7 @@
     <div class="dbm-toolbar-right">
       <!-- 刷新连接树必须保持 DOM 第一位：套件用 .dbm-toolbar-right .rs-btn :first 命中它 -->
       <ReButton layout="square" icon="Refresh" tip="刷新连接树" data-testid="dsm-btn-refresh" @click="refreshTree" />
-      <ReButton
+      <ReButton v-if="wincF.isOn('btn-credential')"
         layout="square"
         :icon="dbCredentials ? 'FilterFilled' : 'Filter'"
         :tip="dbCredentials ? `按 Bean ${dbBeanId} / 账号 ${dbCredentials.username || '默认账号'} 筛选可见库` : '按数据源 Bean 与数据库账号筛选可见库'"
@@ -439,7 +440,7 @@
         data-testid="dbm-toggle-sidebar"
         @click="showSidebar = !showSidebar"
       />
-      <ReButton
+      <ReButton v-if="wincF.isOn('btn-layout')"
         layout="square"
         :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
         :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
@@ -449,8 +450,8 @@
       />
       <!-- 单元格编辑撤销 / 重做：只对当前页签生效（切页签即清栈）。
            键盘 Ctrl+Z / Ctrl+Y 走同一个入口，按钮是为了可发现。 -->
-      <span v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable" class="dbm-toolbar-sep" />
-      <template v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable">
+      <span v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable && wincF.isOn('btn-undo-redo')" class="dbm-toolbar-sep" />
+      <template v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable && wincF.isOn('btn-undo-redo')">
         <ReButton
           layout="square"
           icon="RefreshLeft"
@@ -474,7 +475,7 @@
            每页条数不在这里选：它是分页模式的一部分，收在「分页模式」面板里，
            同一件事只有一个入口，不会出现「翻页器改成 50、面板里还写着 20」。 -->
       <template v-if="activeTabObj && activeTabObj.type === 'table'">
-        <div class="dbm-pager-bar">
+        <div v-if="wincF.isOn('pager')" class="dbm-pager-bar">
           <RePagination
             v-if="showTotal"
             v-model:current-page="tableData.page"
@@ -508,7 +509,7 @@
         </div>
       </template>
       <!-- 表视图设置簇：与 .dbm-table-view 同一 v-if 条件，表页签激活才出现 -->
-      <template v-if="activeTabObj && activeTabObj.type === 'table'">
+      <template v-if="activeTabObj && activeTabObj.type === 'table' && wincF.isOn('btn-table-view')">
         <!-- 分页模式：把「统计总数」「每页条数」收进一个面板，而不是在顶栏摆一排开关。
              注意这不是「启用分页」的开关 —— 分页始终存在，能切的只有「怎么翻」：
              统计总数（COUNT，换来总页数）与每页条数。 -->
@@ -566,8 +567,7 @@
       </span>
       <!-- 数据源切换：切换后写回地址栏（加密），刷新不再需要重新点一次。
            内嵌模式下数据源由宿主持有，仍显示只读 chip；data-testid 沿用 dbm-ds-chip。 -->
-      <ReSelect
-        v-if="!embedded"
+      <ReSelect v-if="!embedded && wincF.isOn('btn-ds-select')"
         class="dbm-ds-select"
         data-testid="dbm-ds-chip"
         size="small"
@@ -1266,7 +1266,7 @@
     </div>
       </div>
 
-      <template #panel>
+      <template v-if="outlineVisible" #panel>
         <div v-if="outlineTab" class="dbm-outline">
           <ReTree
             :data="outlineNodes"
@@ -2585,6 +2585,7 @@ import ReSearch from "@repo/ui/re-search";
 import ReSelect from "@repo/ui/re-select";
 import ReTree from "@repo/ui/re-tree";
 import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import ReSwitch from "../../components/console/ConsoleSwitch.vue";
 import BooleanSegmented from "../../components/console/BooleanSegmented.vue";
 import DesignColumnGrid from "../../components/console/DesignColumnGrid.vue";
@@ -3666,6 +3667,29 @@ const showRowComments = ref(viewPref.showRowComments);
 const showSidebar = ref(viewPref.showSidebar);
 /** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
 const layoutOrientation = ref<'horizontal' | 'vertical'>('horizontal');
+
+/**
+ * JDBC 控制台「功能面板」：面板 / 按钮逐项开关，按「当前用户 + dbm」持久化。
+ * 模板里统一用 wincF.isOn("<id>") 判断，未登记的 id 默认开启。
+ */
+const wincF = useWincFeatures("dbm", [
+  { id: "ide-actions", label: "活动图标行", hint: "资源管理器 / 搜索 / 新建查询 / 刷新 / 列显示设置", group: "panel" },
+  { id: "table-hero", label: "表上下文动作条", hint: "面包屑 / 查找 / 过滤 / 新增行 / 导出 / 刷新数据 / 清空表", group: "panel" },
+  { id: "pager", label: "分页条", hint: "页码 / 上一页 / 下一页 / 行数 · 耗时", group: "panel" },
+  { id: "outline", label: "大纲面板", hint: "当前表的字段清单（仅表页签且已取到字段时出现）", group: "panel" },
+  { id: "btn-find", label: "表内查找", hint: "Ctrl+F 在当前页查找", group: "button" },
+  { id: "btn-filter", label: "过滤", hint: "WHERE / 全表搜索 / 高级筛选抽屉", group: "button" },
+  { id: "btn-export", label: "导出数据", hint: "导出当前表数据（文件表导出只读 CSV）", group: "button" },
+  { id: "btn-truncate", label: "清空表", hint: "危险操作，二次确认后执行", group: "button" },
+  { id: "btn-table-view", label: "表视图设置", hint: "分页模式 / 列显示设置 / 恢复默认设置", group: "button" },
+  { id: "btn-undo-redo", label: "撤销 / 重做", hint: "单元格编辑撤销栈（Ctrl+Z / Ctrl+Y）", group: "button" },
+  { id: "btn-credential", label: "凭据筛选", hint: "按数据源 Bean 与数据库账号筛选可见库", group: "button" },
+  { id: "btn-layout", label: "分屏方向切换", hint: "左右分栏 / 上下分屏", group: "button" },
+  { id: "btn-ds-select", label: "数据源切换", hint: "关闭后只读展示当前数据源", group: "button" },
+]);
+
+/** 大纲面板只在「表页签激活 + 取到字段 + 功能开启」时渲染；否则 ReLayout 不出现底部面板与拖拽条 */
+const outlineVisible = computed(() => !!outlineTab.value && outlineNodes.value.length > 0 && wincF.isOn("outline"));
 
 /** Winc 顶栏连接状态：连接中 / 连接失败 / 就绪（沿用状态栏原有的同一份判定） */
 const wincStatusText = computed(() => (bootError.value ? "连接失败" : bootLoading.value ? "连接中" : "就绪"));
@@ -13319,10 +13343,11 @@ onBeforeUnmount(() => {
 .dbm {
   gap: 0;
   padding: 0;
-  background: var(--bg-container);
+  /* 与 Winc 画布同底（--ws-card），避免底部/网格区域仍是纯白 --bg-container 的色差 */
+  background: var(--ws-card, var(--bg-elevated));
   color: var(--text-primary);
   /* vxe 只读 --vxe-ui-* 变量；在 .dbm 上声明后，表格按最近祖先解析到 koi 值 */
-  --vxe-ui-layout-background-color: var(--bg-elevated);
+  --vxe-ui-layout-background-color: var(--ws-card, var(--bg-elevated));
   --vxe-ui-font-color: var(--text-primary);
   --vxe-ui-font-primary-color: var(--text-primary);
   --vxe-ui-font-lighten-color: var(--text-secondary);
@@ -13331,7 +13356,7 @@ onBeforeUnmount(() => {
   --vxe-ui-input-border-color: var(--border-default);
   --vxe-ui-base-popup-border-color: var(--border-default);
   --vxe-ui-table-border-color: var(--border-default);
-  --vxe-ui-table-header-background-color: var(--bg-container);
+  --vxe-ui-table-header-background-color: var(--ws-card, var(--bg-elevated));
   --vxe-ui-table-header-font-color: var(--text-primary);
   --vxe-ui-table-row-hover-background-color: var(--bg-hover);
   --vxe-ui-table-row-striped-background-color: color-mix(in srgb, var(--text-primary) 3%, var(--bg-elevated));
@@ -13698,6 +13723,7 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 /* ---------- 底部状态栏 ---------- */
@@ -13765,8 +13791,8 @@ onBeforeUnmount(() => {
 }
 
 .dbm-outline-empty {
-  margin: 18px 12px;
-  color: var(--text-tertiary);
+  margin: 8px 14px;
+  color: var(--ws-text-dim, var(--text-tertiary));
   font-size: 12px;
   line-height: 1.6;
 }

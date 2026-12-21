@@ -2,7 +2,7 @@
 /**
  * 时间回溯查看页（`/datalake/travel`）· 差异驾驶舱。
  *
- * 结构：主视觉指标带 → 变更日历（含 24 小时落库分布）→ 热点洞察（热点表 / 热点行）
+ * 结构：主视觉指标带 → 变更趋势与操作分布 → 热点洞察（热点表 / 热点行）
  * → 差异台账（字段级前后对比）→ 详情/版本链/回滚/分片/清理/捕获抽屉。
  * 数据全部来自 `/v2/travel/**`；回滚只做预览，不在页面执行；捕获启停走真实写端点。
  */
@@ -1095,7 +1095,7 @@ onMounted(() => {
 
       <!-- 统计卡：统一使用 @repo/ui 的 ReStatsCard，卡片内 sparkline 与真实每日统计同源。 -->
       <section class="dl-tv-stats" aria-label="时间回溯统计">
-        <ReStatsCard :list="statCards" columns="auto" :duration="520" />
+        <ReStatsCard :list="statCards" columns="auto" :duration="520" :clickable="false" />
       </section>
 
       <!-- 趋势与分布：使用统一图表封装，避免页面级 SVG 与主题颜色分裂。 -->

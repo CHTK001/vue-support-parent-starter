@@ -19,13 +19,14 @@
       :workspace="source?.name || 'Nginx 控制台'"
       :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
       :status-items="workspaceStatusItems"
+      :feature-panel="wincF"
       @update:model-value="onWorkspaceTabChange"
       @refresh="reloadOverview"
     >
       <template #toolbar>
-        <ReButtonGroup v-model="mode" :options="usageModes" ariaLabel="使用模式" density="compact" />
+        <ReButtonGroup v-if="wincF.isOn('btn-mode')" v-model="mode" :options="usageModes" ariaLabel="使用模式" density="compact" />
 
-        <div class="dsm-db-select">
+        <div v-if="wincF.isOn('btn-select')" class="dsm-db-select">
           <ReSelect
             :model-value="datasourceId"
             placeholder="选择实例"
@@ -40,9 +41,10 @@
           </ReSelect>
         </div>
 
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
 
         <NginxLifecycleBar
+          v-if="wincF.isOn('btn-lifecycle')"
           :datasource-id="datasourceId"
           :running="overview?.running"
           @changed="onLifecycleChanged"
@@ -134,6 +136,7 @@ import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vu
 import NginxGatewayPanel from "../../components/console/nginx/NginxGatewayPanel.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import NginxLifecycleBar from "../../components/console/NginxLifecycleBar.vue";
 import NginxOverviewPanel from "../../components/console/NginxOverviewPanel.vue";
 import NginxSitePanel from "../../components/console/NginxSitePanel.vue";
@@ -160,6 +163,23 @@ const usageModes = [
 const isNewbie = computed(() => mode.value === "newbie");
 
 /**
+ * Nginx 控制台「功能面板」：按钮 / 页签逐项开关，按「当前用户 + nginx」持久化。
+ * 页签类功能 id 统一为 `tab-<name>`，未列出的核心页签（总览 / 站点 / 配置 / 日志）始终显示。
+ */
+const wincF = useWincFeatures("nginx", [
+  { id: "btn-mode", label: "使用模式", hint: "标准 / 新人", group: "button" },
+  { id: "btn-select", label: "实例选择", hint: "切换 Nginx 数据源", group: "button" },
+  { id: "btn-auto", label: "自动刷新", group: "button" },
+  { id: "btn-lifecycle", label: "生命周期操作", hint: "校验 / 重载 / 重启 / 停止", group: "button" },
+  { id: "tab-gateway", label: "页签 · 上游与证书", hint: "upstream / 四层转发 / SSL 证书 / ACME 托管", group: "feature" },
+  { id: "tab-backup", label: "页签 · 备份", hint: "配置备份与回滚", group: "feature" },
+  { id: "tab-template", label: "页签 · 模板库", hint: "常用站点 / 反向代理模板", group: "feature" },
+  { id: "tab-layout", label: "页签 · 自定义布局", hint: "看板卡片排布", group: "feature" },
+]);
+/** 可在功能面板里关闭的页签（feature id = `tab-<name>`）；其余核心页签始终显示 */
+const OPTIONAL_TABS = new Set(["gateway", "backup", "template", "layout"]);
+
+/**
  * 左侧资源管理器分区条目（同时驱动 ReLayout 页签条）。
  * `gateway`（上游与证书）为参考 nginx-ui 新增：负载均衡上游 / 四层转发 / SSL 证书。
  */
@@ -176,13 +196,22 @@ const tabs = computed(() => [
 
 type NginxTabName = "overview" | "site" | "gateway" | "config" | "log" | "backup" | "template" | "layout";
 
+/** 当前功能面板下可见的页签（可关闭页签受 wincF 控制） */
+const visibleTabs = computed(() => tabs.value.filter((t) => !OPTIONAL_TABS.has(t.name) || wincF.isOn(`tab-${t.name}`)));
+
 /** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `ngm-tab-${t.name}` })),
+  visibleTabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `ngm-tab-${t.name}` })),
 );
-const activeTabLabel = computed(() => tabs.value.find((t) => t.name === activeTab.value)?.label || "");
+const activeTabLabel = computed(() => visibleTabs.value.find((t) => t.name === activeTab.value)?.label || "");
 
 const activeTab = ref("overview");
+/** 功能面板关闭了当前所在页签时，自动回到第一个仍可见的页签 */
+watch(visibleTabs, (list) => {
+  if (!list.some((t) => t.name === activeTab.value)) {
+    activeTab.value = list[0]?.name || "overview";
+  }
+});
 const sources = ref<Awaited<ReturnType<typeof fetchNginxSources>>>([]);
 const overview = ref<NginxOverview | null>(null);
 const overviewLoading = ref(false);

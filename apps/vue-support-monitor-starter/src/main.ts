@@ -91,6 +91,7 @@ import { datasourceWidgets } from "@pages/datasource/src/widgets/datasourceWidge
 import installAccountCommands from "@pages/account/src/install";
 import installActuatorCommands from "@pages/actuator/src/install";
 import installControlCommands from "@pages/control/src/install";
+import installMeta2dCommands from "@pages/meta2d/src/install";
 import installDatasourceCommands from "@pages/datasource/src/install";
 import installDatasourceHubCommands from "@pages/datasource-hub/src/install";
 import installDebugCommands from "@pages/debug/src/install";
@@ -177,6 +178,7 @@ const app = await createContextApp({
     installActuatorCommands,
     installColabbookCommands,
     installControlCommands,
+    installMeta2dCommands,
     installDatasourceCommands,
     installDatasourceHubCommands,
     installDebugCommands,

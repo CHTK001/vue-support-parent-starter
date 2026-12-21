@@ -574,6 +574,8 @@ export default createVite({
     "@pages/actuator": "pages/actuator",
     // 远程控制(@pages/control):WebRTC 桌面共享 + 键鼠遥控
     "@pages/control": "pages/control",
+    // IoT 组态（@pages/meta2d）：Meta2D 自由布局组态设计器，接口 /v2/meta2d/**。
+    "@pages/meta2d": "pages/meta2d",
     // 渠道管理页：直接复用 @pages/channel 的完整页面（品牌表 / 绑定 SSE / 模型开关 /
     // ChatClient / 文生图），宿主不再自建 api/channel.ts 与绑定逻辑。
     // createVite 的 REPO_ALIAS 把 @pages/channel 指到 pages/channel/src，与这里的

@@ -4,8 +4,11 @@
     <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + 底部面板 + Winc 状态栏 -->
     <DsWincWorkbench
       v-model:orientation="layoutOrientation"
-      v-model:show-bottom-panel="bottomPanelVisible"
+      :show-bottom-panel="bottomPanelVisible && wincF.isOn('panel-bottom')"
+      @update:show-bottom-panel="onBottomPanelVisible"
       v-model:bottom-active="bottomPanelTab"
+      :show-sidebar="wincF.isOn('panel-sidebar')"
+      :feature-panel="wincF"
       title="Redis 缓存管理"
       icon="Coin"
       badge="RD"
@@ -35,7 +38,7 @@
       @refresh="refresh"
     >
       <template #toolbar>
-        <div class="dsm-db-select" data-testid="dsm-db-select">
+        <div v-if="wincF.isOn('btn-db')" class="dsm-db-select" data-testid="dsm-db-select">
           <ReSelect
             v-model="activeDb"
             :options="dbOptions"
@@ -45,9 +48,10 @@
             @change="onDbChange"
           />
         </div>
-        <ReButton layout="square" icon="Connection" tip="测试连接" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-        <ReButton layout="square" icon="InfoFilled" tip="服务器信息" data-testid="dsm-btn-info" :disabled="!source" @click="openInfo" />
-                <ReButton
+        <ReButton v-if="wincF.isOn('btn-test')" layout="square" icon="Connection" tip="测试连接" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
+        <ReButton v-if="wincF.isOn('btn-info')" layout="square" icon="InfoFilled" tip="服务器信息" data-testid="dsm-btn-info" :disabled="!source" @click="openInfo" />
+        <ReButton
+          v-if="wincF.isOn('btn-layout')"
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
           :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
@@ -55,8 +59,8 @@
           data-testid="dsm-layout-toggle"
           @click="toggleLayoutOrientation"
         />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-        <ReButton layout="square" type="primary" icon="Plus" tip="新建键" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
+        <DsAutoRefreshSwitch v-if="wincF.isOn('btn-auto')" v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+        <ReButton v-if="wincF.isOn('btn-create')" layout="square" type="primary" icon="Plus" tip="新建键" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
               
       </template>
 
@@ -482,6 +486,7 @@ import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
+import { useWincFeatures } from "../../composables/useWincFeatures";
 import { copyToClipboard } from "../../utils/clipboard";
 import DbSqlEditor from "../../components/console/DbSqlEditor.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
@@ -519,6 +524,25 @@ defineOptions({ name: "RedisManageView" });
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 /** RedisManageView: standalone /full route -> pure-component immersive mode */
 const { isFullscreen } = useConsoleFullscreen();
+
+/**
+ * Redis 控制台「功能面板」：面板 / 按钮逐项开关，按「当前用户 + redis」持久化。
+ */
+const wincF = useWincFeatures("redis", [
+  { id: "panel-sidebar", label: "资源管理器", hint: "键列表 / 模式筛选 / SCAN 扫描", group: "panel" },
+  { id: "panel-bottom", label: "底部命令输出面板", hint: "CLI 命令控制台与执行结果", group: "panel" },
+  { id: "btn-db", label: "逻辑库选择", hint: "db0…dbN 切换", group: "button" },
+  { id: "btn-test", label: "测试连接", group: "button" },
+  { id: "btn-info", label: "服务器信息", hint: "INFO 概览弹窗", group: "button" },
+  { id: "btn-layout", label: "分屏方向切换", hint: "左右分栏 / 上下分屏", group: "button" },
+  { id: "btn-auto", label: "自动刷新", hint: "按档位定时重扫键列表", group: "button" },
+  { id: "btn-create", label: "新建键", group: "button" },
+]);
+
+/** 底部面板显隐（功能面板关闭时强制隐藏，但不覆盖用户原来的开关状态） */
+function onBottomPanelVisible(value: boolean): void {
+  bottomPanelVisible.value = value;
+}
 
 /** 可新建的键类型（STREAM 需先有键，不提供空建） */
 const KEY_TYPES = ["STRING", "HASH", "LIST", "SET", "ZSET"];

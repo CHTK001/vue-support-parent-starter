@@ -10,6 +10,9 @@
   overflow: hidden;
 }
 
+/* LoggerLayout 仅供历史独立入口使用；嵌入 Koi 的路由不会渲染它。保留类定义以兼容
+   旧入口，但不把它的 100vh/固定侧栏规则施加到页面包根节点。 */
+
 .logger-aside {
   width: 216px;
   flex: none;
@@ -417,6 +420,125 @@
   flex: 1;
   min-height: 0;
   gap: 12px;
+}
+
+/* 页面包嵌入 Koi 的 .main-content：不再按独立应用视口计算高度，也不叠加外侧壳。
+   Koi 主内容区已经负责 padding、背景和滚动；页面根只吃掉当前路由剩余高度。 */
+.main-content .trace-view,
+.main-content .search-view,
+.main-content .apps-view,
+.main-content .stats-view {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* Koi 宿主窄到 1280px 后，工具条字段允许缩小，操作按钮独占一行并右对齐；
+   不让日期控件、TraceId 输入框把整个页面撑出横向滚动。 */
+.main-content .trace-toolbar {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.main-content .trace-toolbar .toolbar-field {
+  min-width: 0;
+}
+
+.main-content .trace-toolbar .toolbar-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+@media (max-width: 1280px) {
+  .main-content .trace-toolbar {
+    gap: 8px 10px;
+  }
+
+  .main-content .trace-toolbar .tf-app,
+  .main-content .trace-toolbar .tf-traceid,
+  .main-content .trace-toolbar .tf-status,
+  .main-content .trace-toolbar .tf-limit,
+  .main-content .trace-toolbar .tf-range {
+    width: auto;
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .main-content .trace-toolbar .trace-quick-ranges {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  .main-content .trace-toolbar .toolbar-actions {
+    flex: 1 0 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 900px) {
+  .main-content .trace-toolbar .toolbar-field {
+    flex: 1 1 180px;
+  }
+
+  .main-content .trace-toolbar .trace-quick-ranges {
+    flex-basis: 100%;
+  }
+
+  .main-content .trace-toolbar .toolbar-actions {
+    gap: 6px;
+  }
+
+  .main-content .trace-toolbar .toolbar-actions > * {
+    flex: 0 1 auto;
+  }
+}
+
+/* 树模式是 Koi 主内容区里的唯一工作面板，必须填满工具条以下的剩余高度。 */
+.main-content .trace-tree-full {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.main-content .trace-tree-full > .trace-tree-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 树行的应用/实例标签保持整体，不再被 flex 压成单个字母。 */
+.main-content .trace-row-main,
+.main-content .trace-row-sub {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.main-content .trace-row-line .trace-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-content .trace-node-tags {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.main-content .node-chip {
+  flex: 0 1 132px;
+  min-width: 0;
 }
 
 .search-view {

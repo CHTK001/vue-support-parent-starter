@@ -319,7 +319,12 @@ const LANE_CATALOG: LaneDef[] = [
 const laneKeys = ref<string[]>(["cpu"]);
 const lanes = computed(() => laneKeys.value.map(k => LANE_CATALOG.find(d => d.key === k)).filter((d): d is LaneDef => !!d));
 
-function addLane(key: string): void { if (key && !laneKeys.value.includes(key)) laneKeys.value = [...laneKeys.value, key]; }
+function addLane(key: string): void {
+  if (!key || laneKeys.value.includes(key)) return;
+  laneKeys.value = [...laneKeys.value, key];
+  // 新增轨道与区间选择 / 点击图钉共用同一锁定入口：激活实时锁定（顶栏「实时 · 已锁定」/锁定按钮）
+  lockLive();
+}
 function removeLane(key: string): void { laneKeys.value = laneKeys.value.filter(k => k !== key); }
 /** 「+ 轨道」菜单（ReContextMenu，锚定在按钮下方） */
 const addOpen = ref(false);

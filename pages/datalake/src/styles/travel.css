@@ -1118,6 +1118,21 @@
   color: var(--text-primary);
 }
 
+.dl-tv-json-block :deep(.re-textarea),
+.dl-tv-opcard :deep(.re-textarea) {
+  width: 100%;
+}
+
+.dl-tv-json-block :deep(.el-textarea__inner),
+.dl-tv-opcard :deep(.el-textarea__inner) {
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  border-color: var(--border-default);
+}
+
 .dl-tv-json {
   margin: 0;
   padding: 10px 12px;

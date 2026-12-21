@@ -91,6 +91,7 @@ const spec = computed<HostSpec>(() => {
   return {
     cpuName: text(h.serverHostCpuName),
     cpuCores: positive(h.serverHostCpuCores),
+    cpuFreqGhz: whole.value?.cpuFreqMhz ? Math.round(whole.value.cpuFreqMhz / 100) / 10 : undefined,
     memTotalMb: positive(h.serverHostMemoryMb),
     memType: text(h.serverHostMemoryType),
     gpuModel: text(h.serverHostGpuModel),

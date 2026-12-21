@@ -1017,6 +1017,9 @@ importers:
       '@pages/lowcode':
         specifier: workspace:*
         version: link:../../pages/lowcode
+      '@pages/meta2d':
+        specifier: workspace:*
+        version: link:../../pages/meta2d
       '@pages/monitor':
         specifier: workspace:*
         version: link:../../pages/monitor
@@ -3298,6 +3301,9 @@ importers:
       '@repo/pinia':
         specifier: workspace:*
         version: link:../../packages/pinia
+      '@repo/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@repo/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -4036,6 +4042,9 @@ importers:
       '@repo/pinia':
         specifier: workspace:*
         version: link:../../packages/pinia
+      '@repo/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@repo/ui':
         specifier: workspace:*
         version: link:../../packages/ui
