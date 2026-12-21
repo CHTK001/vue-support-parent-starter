@@ -620,8 +620,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // ==================== 日志（已移除） ====================
   // 原「日志管理」分组（/grp-logs → /logs/sys、/logs/user）指向 @pages/system 的
   // SysLogManage / UserLogManage，后端是 /manage/**，monitor 没有 —— 同属本次移除的
-  // 系统域页面。主机侧真正的日志是「主机资产 → 某台服务器 → 日志」页签
-  // （ScHostLogs，读 journalctl / wevtutil），与本分组无关。
+  // 系统域页面。主机侧真正的事件/日志是「主机资产 → 某台服务器 → 系统事件」工作区页签
+  // （ArgusEvents：Windows 事件通道 / Linux journald 或 syslog / macOS 统一日志，只读、手动刷新），与本分组无关。
 
   // ==================== 日志中心 ====================
   // @pages/logger：视图 / API / 路由同源，宿主只做一行展开（与调试中心同款接法）。

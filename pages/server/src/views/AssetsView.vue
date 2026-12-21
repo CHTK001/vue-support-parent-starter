@@ -38,6 +38,8 @@ const ArgusFirewall = defineAsyncComponent(() => import("../components/profile/A
 const ArgusDevices = defineAsyncComponent(() => import("../components/profile/ArgusDevices.vue"));
 // 任务计划（主机自己的计划任务：Windows 任务计划程序 / Linux systemd timers + cron / macOS launchd）；只读、手动刷新
 const ArgusSchedule = defineAsyncComponent(() => import("../components/profile/ArgusSchedule.vue"));
+// 系统事件（主机事件/日志：Windows 事件通道 / Linux journald 或 syslog / macOS 统一日志）；只读、手动刷新；替代旧 ScHostLogs 文本页
+const ArgusEvents = defineAsyncComponent(() => import("../components/profile/ArgusEvents.vue"));
 const ScHostWorkbench = defineAsyncComponent(() => import("./ScHostWorkbench.vue"));
 const TerminalView = defineAsyncComponent(() => import("./TerminalView.vue"));
 // 虚拟桌面：SSH 模拟桌面壳（终端 / 文件 / 监控 / 命令），嵌在工作区页签里
@@ -51,10 +53,6 @@ const OpsMaintenanceTab = defineAsyncComponent(() => import("./ScMaintenancePlan
 const ScheduleTab = defineAsyncComponent(() => import("./ScScheduleTab.vue"));
 const HostAccountTab = defineAsyncComponent(() => import("./hostaccount/HostAccountView.vue"));
 const SoftwareTab = defineAsyncComponent(() => import("../components/lab/ScSoftwareManager.vue"));
-// 日志页：系统日志 / 登录日志 —— 读的是「这台服务器」自己的日志
-// （Linux：journalctl / /var/log；Windows：wevtutil），不是 @pages/system 里平台软件的
-// SysLogManage / UserLogManage。命令经主机通道下发，页签打开即带 hostId。
-const HostLogsTab = defineAsyncComponent(() => import("../components/lab/ScHostLogs.vue"));
 // 主机告警策略：从主机右键菜单打开，策略按 server_host_id 归属本机
 const HostAlarmPolicyTab = defineAsyncComponent(() => import("../components/lab/ScHostAlarmPolicy.vue"));
 
@@ -720,8 +718,7 @@ type TabKind =
   | "metrics"
   | "history"
   | "workbench"
-  | "sys-log"
-  | "user-log"
+  | "events"
   | "ops-sessions"
   | "ops-exec"
   | "ops-snippets"
@@ -762,8 +759,8 @@ const TAB_KINDS: Record<TabKind, TabKindMeta> = {
   metrics: { label: "指标监控", icon: "TrendCharts" },
   history: { label: "历史", icon: "Clock" },
   workbench: { label: "工作台", icon: "Box" },
-  "sys-log": { label: "系统日志", icon: "Tickets" },
-  "user-log": { label: "登录日志", icon: "Unlock" },
+  // 系统事件（主机事件/日志，只读）：由工作区里的 ArgusEvents 分支直接渲染，替代旧的系统日志/登录日志文本页
+  events: { label: "系统事件", icon: "Tickets" },
   "ops-sessions": { label: "会话审计", icon: "Document" },
   "ops-exec": { label: "批量作业", icon: "Promotion" },
   "ops-snippets": { label: "片段管理", icon: "DocumentCopy" },
@@ -1187,6 +1184,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "防火墙", icon: "Lock", command: "tab-firewall" },
       { label: "设备", icon: "Monitor", command: "tab-devices" },
       { label: "任务计划", icon: "Timer", command: "tab-scheduled-tasks" },
+      { label: "系统事件", icon: "Tickets", command: "tab-events" },
       { separator: true },
       { label: "已删除文件", icon: "Delete", command: "tab-deleted" },
       { separator: true },
@@ -1215,9 +1213,6 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: h.serverHostStatus === 1 ? "禁用主机" : "启用主机", icon: h.serverHostStatus === 1 ? "CircleClose" : "CircleCheck", command: "toggle-enabled", danger: h.serverHostStatus === 1 },
     ] },
     { label: "系统", icon: "Setting", children: [
-      { label: "系统日志", icon: "Tickets", command: "open-sys-log" },
-      { label: "登录日志", icon: "Unlock", command: "open-user-log" },
-      { separator: true },
       { label: "高亮规则", icon: "Brush", command: "highlight-rules" },
       { label: "系统设置", icon: "Setting", command: "system-settings" },
     ] },
@@ -1315,13 +1310,6 @@ function ctxCommand(cmd: string): void {
     openTab(h, "workbench", { startPanel: "docker" });
     return;
   }
-  if (cmd === "open-sys-log" || cmd === "open-user-log") {
-    // 日志页收进工作区页签（与软件管理同进 ReTabs），不再推单独的页面；
-    // 内容读的是这台服务器自身的日志（journalctl / /var/log / wevtutil），
-    // 不是 @pages/system 的平台软件操作日志，所以页签必须带主机上下文。
-    openTab(h, cmd === "open-sys-log" ? "sys-log" : "user-log");
-    return;
-  }
   const panelMap: Record<string, WorkbenchPanelKind> = {
     "tab-workbench": "screen",
     "tab-k8s": "k8s",
@@ -1361,7 +1349,7 @@ function ctxCommand(cmd: string): void {
     case "open-all-profile": {
       // 一次把画像分区全开出来：巡检某台机器时的批量动作
       ([
-        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks",
+        "ports", "processes", "services", "startup", "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks", "events",
         "sysconfig", "deleted",
       ] as TabKind[])
         .forEach(k => openTab(h, k));
@@ -1776,6 +1764,7 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
   "tab-firewall": "firewall",
   "tab-devices": "devices",
   "tab-scheduled-tasks": "scheduled-tasks",
+  "tab-events": "events",
   "tab-sysconfig": "sysconfig",
   "tab-deleted": "deleted",
 };
@@ -1788,8 +1777,8 @@ const CTX_TAB_CMDS: Record<string, TabKind> = {
  */
 const HOST_REACH_TABS = new Set<TabKind>([
   "remote", "desktop", "files", "workbench", "ports", "processes", "services", "startup",
-  "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks", "sysconfig", "deleted",
-  "sys-log", "user-log", "software", "software-instance",
+  "disks", "mounts", "network", "env", "firewall", "devices", "scheduled-tasks", "events", "sysconfig", "deleted",
+  "software", "software-instance",
 ]);
 
 /** 走远程终端通道的页签：除主机启用外，还要求「远控入口」开启 */
@@ -2226,10 +2215,6 @@ function lazyTabOf(name: string): Component | null {
       return SoftwareTab;
     case "software-instance":
       return ScHostSoftwareInstances;
-    case "sys-log":
-    case "user-log":
-      // 日志页有专属分支（要额外传 kind=sys|login），不走通用懒加载映射
-      return null;
     default:
       return null;
   }
@@ -3089,15 +3074,13 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 :host-name="hostNameOf(tabHostIdOf(tab.name))"
                 @open-panel="onWorkbenchOpenPanel"
               />
-              <!-- 目标主机日志页签：系统日志 / 登录日志读的是这台服务器自身（journalctl / wevtutil），
-                   与「运维台 / 软件管理」的通用懒加载区分开，额外传 kind=sys|login -->
-              <HostLogsTab
-                v-else-if="tabKindOf(tab.name) === 'sys-log' || tabKindOf(tab.name) === 'user-log'"
+              <!-- 系统事件：主机自己的事件/日志（Windows 事件通道 / Linux journald 或 syslog / macOS 统一日志），只读、手动刷新 -->
+              <ArgusEvents
+                v-else-if="tabKindOf(tab.name) === 'events'"
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
                 :host-id="tabHostIdOf(tab.name)"
                 :host-name="hostNameOf(tabHostIdOf(tab.name))"
-                :platform="platformOf(tabHostIdOf(tab.name))"
-                :kind="tabKindOf(tab.name) === 'user-log' ? 'login' : 'sys'"
+                :platform="hostOsTypeOf(tabHostIdOf(tab.name))"
               />
               <!-- 运维台四页 + 主机账号 + 软件管理：懒加载页面收进工作区页签 -->
               <component

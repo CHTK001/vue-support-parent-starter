@@ -217,7 +217,29 @@
             </label>
 
             <div class="field">
-              <span>模板正文（{{ editing.templateKind === 'EMAIL' ? '邮件' : '短信' }}，支持 &#123;&#123;变量&#125;&#125; 占位）</span>
+              <span class="field__label">
+                模板正文（{{ editing.templateKind === 'EMAIL' ? '邮件' : '短信' }}）
+                <el-tooltip placement="top" effect="dark">
+                  <template #content>
+                    <div class="tpl-var-tip">
+                      <div class="tpl-var-tip__title">可用变量（点击插入到光标处）</div>
+                      <div class="tpl-var-tip__list">
+                        <button
+                          v-for="name in variables"
+                          :key="name"
+                          type="button"
+                          class="tpl-var-tip__item"
+                          @click="insertVariable(name)"
+                        >
+                          <code>&#123;&#123;{{ name }}&#125;&#125;</code>
+                          <span v-if="builtInVariableDescriptions[name]">{{ builtInVariableDescriptions[name] }}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </template>
+                  <el-icon class="field__tip"><InfoFilled /></el-icon>
+                </el-tooltip>
+              </span>
               <ReTextarea
                 ref="contentRef"
                 v-model="editing.templateContent"
@@ -226,19 +248,8 @@
                 :draft-id="draftId"
                 :rows="10"
                 :min-height="210"
-                placeholder="支持 {{变量}}：输入 @ 或按 Ctrl+/ 选择变量，Ctrl+Enter 保存"
+                placeholder="输入 @ 或按 Ctrl+/ 选择变量，Ctrl+Enter 保存"
               />
-            </div>
-
-            <div class="edit-form__vars">
-              <span class="edit-form__vars-label">插入变量</span>
-              <button
-                v-for="name in variables"
-                :key="name"
-                type="button"
-                class="var"
-                @click="insertVariable(name)"
-              >{{ name }}</button>
             </div>
 
             <div class="edit-form__toggle">
@@ -417,6 +428,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { InfoFilled } from '@element-plus/icons-vue'
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'

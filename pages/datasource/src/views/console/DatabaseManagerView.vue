@@ -13671,7 +13671,8 @@ onBeforeUnmount(() => {
   --rt-padding: 0;
   --rt-radius: 0;
   --rt-radius-md: 0;
-  background: var(--bg-elevated);
+  /* 与画布同底：el-card 变量（亮色 #fbfbff / 暗色 #141414），不再写死 --bg-elevated（暗色偏亮） */
+  background: var(--el-card-bg-color, var(--ws-card));
 }
 .dbm :deep(.vxe-table) {
   font-size: 12px;

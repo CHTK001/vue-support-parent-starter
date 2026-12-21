@@ -529,6 +529,26 @@ export const fetchDevices = (hostId?: number) =>
     .timeout(90_000)
     .then(r => unwrap<DeviceInfo[]>(r));
 
+/** 主机系统事件 / 日志行（Windows 事件通道 / Linux journald 或 syslog / macOS 统一日志；只读） */
+export interface SystemEventRow {
+  time?: string;
+  /** 归一化级别：critical / error / warning / info / verbose */
+  level?: string;
+  source?: string;
+  channel?: string;
+  eventId?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
+/** 获取主机系统事件（主机资产「系统事件」页签；只读，手动刷新） */
+export const fetchSystemEvents = (hostId?: number) =>
+  http()
+    .get("/ms/system/system-events")
+    .query(hostId ? { hostId } : {})
+    .timeout(90_000)
+    .then(r => unwrap<SystemEventRow[]>(r));
+
 /** 主机计划任务行（Windows 任务计划程序 / Linux systemd timers + cron / macOS launchd） */
 export interface ScheduledTaskRow {
   name?: string;
