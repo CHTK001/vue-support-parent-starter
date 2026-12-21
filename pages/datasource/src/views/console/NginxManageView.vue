@@ -1,20 +1,28 @@
 
 <template>
   <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
-    <!-- 顶栏：与 Redis/ZK/etcd 等控制台同款（左=图标+标题+运行状态；右=模式/实例/操作） -->
-    <!-- 顶部工具条：卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Connection" :size="18" class="dsm-title-icon dsm-nginx-icon" />
-        <span class="dsm-title">Nginx 服务管理</span>
-        <span class="ngm-state" :class="stateClass">
-          <i class="ngm-state-dot" />
-          {{ statusText }}
-        </span>
-        <span v-if="metaText" class="ngm-meta">{{ metaText }}</span>
-      </div>
-
-      <div class="dsm-toolbar-right">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 页签条 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      title="Nginx 服务管理"
+      icon="Connection"
+      badge="NG"
+      :status-text="statusText"
+      :status-tone="statusTone"
+      :meta="metaText"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      :show-sidebar="false"
+      :loading="overviewLoading"
+      refresh-tip="刷新总览"
+      refresh-test-id="ngm-btn-refresh"
+      language="Nginx"
+      :workspace="source?.name || 'Nginx 控制台'"
+      :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
+      :status-items="workspaceStatusItems"
+      @update:model-value="onWorkspaceTabChange"
+      @refresh="reloadOverview"
+    >
+      <template #toolbar>
         <ReButtonGroup v-model="mode" :options="usageModes" ariaLabel="使用模式" density="compact" />
 
         <div class="dsm-db-select">
@@ -32,14 +40,6 @@
           </ReSelect>
         </div>
 
-        <ReButton
-          layout="square"
-          icon="Refresh"
-          tip="刷新"
-          data-testid="ngm-btn-refresh"
-          :loading="overviewLoading"
-          @click="reloadOverview"
-        />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
 
         <NginxLifecycleBar
@@ -47,10 +47,7 @@
           :running="overview?.running"
           @changed="onLifecycleChanged"
         />
-        <!-- 弹出新页面：/nginx/full standalone 路由（纯组件沉浸式，带当前 datasourceId） -->
-        <ConsolePopoutButton />
-      </div>
-    </div>
+      </template>
 
     <!-- 新人模式引导条 -->
     <ReAlert v-if="isNewbie" type="success" class="ngm-guide">
@@ -78,40 +75,7 @@
          这类 gap 永远清不掉，按钮就是死的（与 etcd/neo4j/nacos/zk/redis/influx 对齐） -->
     <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
 
-    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏。
-         与 Redis / Prometheus / SkyWalking 等控制台同款 ReLayout 版式，不再手写侧栏 + 卡片壳。 -->
-    <ReLayout
-      v-else
-      class="dsm-body"
-      :title="source?.name || 'Nginx 控制台'"
-      icon="Connection"
-      storage-key="datasource.nginx.explorer.width.v1"
-      :sidebar-width="216"
-      :min-width="176"
-      :max-width="360"
-      :tabs="workspaceTabs"
-      :model-value="activeTab"
-      @update:model-value="onWorkspaceTabChange"
-    >
-      <template #sidebar>
-        <nav class="ngm-nav-list" aria-label="Nginx 控制台分区">
-          <button
-            v-for="t in tabs"
-            :key="t.name"
-            class="ngm-nav-item"
-            :class="{ active: activeTab === t.name }"
-            type="button"
-            :data-testid="`ngm-tab-${t.name}`"
-            @click="goTab(t.name)"
-          >
-            <ReIcon :name="t.icon" :size="14" class="ngm-nav-icon" />
-            <span>{{ t.label }}</span>
-            <span v-if="t.name === 'gateway'" class="ngm-nav-badge">nginx-ui</span>
-          </button>
-        </nav>
-      </template>
-
-      <section class="ngm-main">
+      <section v-else class="ngm-main">
         <NginxOverviewPanel
           v-if="activeTab === 'overview'"
           :loading="overviewLoading"
@@ -152,23 +116,7 @@
         />
         <NgxLayoutPanel v-else-if="activeTab === 'layout'" :datasource-id="datasourceId" />
       </section>
-
-      <template #status-left>
-        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
-        <span v-if="endpointText" class="re-layout__status-item">{{ endpointText }}</span>
-        <span v-if="overview?.configRoot" class="re-layout__status-item" :title="overview.configRoot">
-          配置目录 {{ overview.configRoot }}
-        </span>
-      </template>
-      <template #status-right>
-        <span v-if="overview?.listenPorts?.length" class="re-layout__status-item">
-          监听 {{ overview.listenPorts.map(p => `:${p}`).join(" ") }}
-        </span>
-        <span v-if="overview?.version?.version" class="re-layout__status-item">{{ overview.version.version }}</span>
-        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
-        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
-      </template>
-    </ReLayout>
+    </DsWincWorkbench>
   </div>
 </template>
 
@@ -176,15 +124,11 @@
 import { message } from "@repo/core";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 
-import ReButton from "@repo/ui/re-button";
 import ReButtonGroup from "@repo/ui/re-button-group";
-import ReIcon from "@repo/ui/re-icon";
-import ReLayout from "@repo/ui/re-layout";
-import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
-// 控制台 IDE 工作台皮肤（扁平画布 + 1px 分隔线 + --ws-* 令牌）由主题层 data-console-ide.css 统一提供
-import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import NginxGatewayPanel from "../../components/console/nginx/NginxGatewayPanel.vue";
@@ -234,7 +178,7 @@ type NginxTabName = "overview" | "site" | "gateway" | "config" | "log" | "backup
 
 /** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+  tabs.value.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `ngm-tab-${t.name}` })),
 );
 const activeTabLabel = computed(() => tabs.value.find((t) => t.name === activeTab.value)?.label || "");
 
@@ -271,6 +215,27 @@ const statusText = computed(() => {
     return "加载中";
   }
   return "状态未知";
+});
+
+/** 顶栏状态语义色（DsWincWorkbench statusTone） */
+const statusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  const r = overview.value?.running;
+  if (r === "RUNNING") return "running";
+  if (r === "STOPPED") return "stopped";
+  if (overviewError.value) return "error";
+  if (overviewLoading.value && !overview.value) return "loading";
+  return "unknown";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的实例地址 / 版本 / 监听端口 */
+const workspaceStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (endpointText.value) items.push({ id: "endpoint", label: endpointText.value, title: "实例地址" });
+  if (overview.value?.version?.version) items.push({ id: "version", label: overview.value.version.version, title: "Nginx 版本" });
+  if (overview.value?.listenPorts?.length) {
+    items.push({ id: "ports", label: `监听 ${overview.value.listenPorts.map((p) => `:${p}`).join(" ")}`, title: "监听端口" });
+  }
+  return items;
 });
 
 const stateClass = computed(() => {
@@ -567,17 +532,6 @@ onMounted(async () => {
   height: 100%;
   overflow: auto;
   background: var(--ws-card, var(--bg-elevated));
-}
-
-/* 侧栏里的「nginx-ui」来源小标：只作说明，不抢行高 */
-.ngm-nav-badge {
-  margin-left: auto;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 10px;
-  line-height: 16px;
-  color: var(--ws-text-dim, var(--text-tertiary));
-  background: var(--ws-group-bg, var(--bg-fill));
 }
 
 /* 各子面板是 .ngm-main 的直接子元素，自身按内容高度收缩。

@@ -545,6 +545,7 @@
     "@baklavajs/themes": "^2.8.1",
     "@element-plus/icons-vue": "catalog:",
     "@iconify/vue": "catalog:",
+    "kubai-icons-vue": "0.28.2",
     "@logicflow/core": "^2.2.5",
     "@logicflow/extension": "^2.3.1",
     "@lucasmarkes/hairline": "^0.5.1",

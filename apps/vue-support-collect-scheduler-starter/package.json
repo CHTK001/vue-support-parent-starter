@@ -26,7 +26,9 @@
     "@pages/datasource": "workspace:*",
     "@pages/datasource-hub": "workspace:*",
     "@pages/job": "workspace:*",
-    "@pages/osgi": "workspace:*"
+    "@pages/osgi": "workspace:*",
+    "@pages/acme": "workspace:*",
+    "@pages/server": "workspace:*"
   },
   "devDependencies": {
     "typescript": "catalog:",

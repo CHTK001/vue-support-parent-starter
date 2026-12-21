@@ -388,17 +388,28 @@ function deltaDirection(before: string, after: string): "up" | "down" | "" {
 }
 
 /**
- * 新增/删除整行摘要（最多展示 4 列）。
+ * 新增/删除整行的字段摘要（最多 6 列，渲染为键值胶囊）。
  *
- * @param row  记录
+ * @param row   记录
  * @param which 选取 before 还是 after
  */
-function rowSummary(row: TravelRecord, which: "before" | "after"): string {
+function rowEntries(row: TravelRecord, which: "before" | "after"): Array<{ key: string; value: string }> {
   const image = (which === "before" ? row.before : row.after) ?? {};
   return Object.entries(image)
-    .slice(0, 4)
-    .map(([key, value]) => `${key}=${textOf(value)}`)
-    .join(" · ");
+    .slice(0, 6)
+    .map(([key, value]) => ({ key, value: textOf(value) }));
+}
+
+/**
+ * 操作图标字符（自绘圆角方块内的单字）。
+ *
+ * @param value 操作/类型
+ */
+function opGlyph(value?: string): string {
+  if (value === "INSERT") return "增";
+  if (value === "UPDATE") return "改";
+  if (value === "DELETE") return "删";
+  return "事";
 }
 
 /**
@@ -1321,15 +1332,24 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 差异台账：工具条 + 记录列表 -->
+      <!-- 差异台账：现代化列表（分段筛选 + 搜索工具 + 卡片式记录 + 底部翻页） -->
       <section class="dl-card dl-tv-ledger">
-        <div class="dl-tv-bar">
-          <div class="dl-tv-bar__chips" role="group" aria-label="操作筛选">
+        <header class="dl-tv-ledger__head">
+          <div class="dl-tv-ledger__title">
+            <span class="dl-tv-ledger__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h10" /></svg>
+            </span>
+            <div class="dl-tv-ledger__titletext">
+              <h3>差异台账 <small>{{ total }} 条</small></h3>
+              <p>按位点倒序 · 字段级前后对比 · 点击库表或主键可下钻</p>
+            </div>
+          </div>
+          <div class="dl-seg dl-tv-seg" role="group" aria-label="操作筛选">
             <button
               v-for="item in FILTERS"
               :key="item.key"
               type="button"
-              class="dl-chip"
+              class="dl-seg__item"
               :class="{ on: kindFilter === item.key }"
               :aria-pressed="kindFilter === item.key"
               @click="pickFilter(item.key)"
@@ -1343,20 +1363,22 @@ onMounted(() => {
             </button>
           </div>
           <span class="dl-card__spacer" />
-          <div class="dl-tv-bar__actions">
+          <div class="dl-tv-ledger__tools">
+            <label class="dl-input dl-tv-search2">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
+              <input v-model="keyword" placeholder="关键字 / 载荷 / 行像" aria-label="关键字" @keyup.enter="query(true)" />
+            </label>
+            <ReButton size="small" type="primary" icon="Search" tip="查询" show-text @click="query(true)">查询</ReButton>
+            <ReButton size="small" layout="square" icon="RefreshLeft" tip="重置全部筛选" aria-label="重置全部筛选" @click="reset" />
+            <span class="dl-tv-toolsep" aria-hidden="true"></span>
             <ReButton size="small" layout="square" icon="Delete" tip="清理预览" aria-label="清理预览" @click="cleanOpen = true" />
-            <ReButton size="small" layout="square" icon="Download" tip="导出当前页" aria-label="导出" :loading="exporting" @click="exportCsv" />
+            <ReButton size="small" layout="square" icon="Download" tip="导出当前页 CSV" aria-label="导出当前页 CSV" :loading="exporting" @click="exportCsv" />
           </div>
-        </div>
+        </header>
 
-        <div class="dl-tv-bar dl-tv-bar--sub">
-          <label class="dl-tv-search">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
-            <input v-model="keyword" placeholder="关键字 / 载荷 / 行像" aria-label="关键字" @keyup.enter="query(true)" />
-          </label>
-          <ReButton size="small" type="primary" icon="Search" tip="查询" show-text @click="query(true)">查询</ReButton>
-          <ReButton size="small" icon="RefreshLeft" tip="重置全部筛选" show-text @click="reset">重置</ReButton>
-          <span v-if="activeFilters.length" class="dl-tv-active">
+        <div v-if="activeFilters.length" class="dl-tv-activebar">
+          <span class="dl-tv-activebar__label">已筛选</span>
+          <span class="dl-tv-active">
             <button
               v-for="item in activeFilters"
               :key="item.key"
@@ -1369,17 +1391,7 @@ onMounted(() => {
               <i aria-hidden="true">✕</i>
             </button>
           </span>
-          <span class="dl-card__spacer" />
-          <span class="dl-tv-pager">
-            <span class="dl-dim">{{ total }} 条 · 第 {{ pageNum }} / {{ totalPages || 1 }} 页</span>
-            <ReButton size="small" layout="square" icon="ArrowLeft" tip="上一页" aria-label="上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
-            <ReButton size="small" layout="square" icon="ArrowRight" tip="下一页" aria-label="下一页" :disabled="loading || !totalPages || pageNum >= totalPages" @click="onPageChange(pageNum + 1)" />
-            <label class="dl-tv-pagesize">每页
-              <select :value="pageSize" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
-                <option :value="10">10</option><option :value="20">20</option><option :value="50">50</option>
-              </select>
-            </label>
-          </span>
+          <button type="button" class="dl-tv-activebar__clear" @click="reset">清空全部</button>
         </div>
 
         <div v-if="bootstrapped && loadError" class="dl-tv-failed">
@@ -1402,66 +1414,94 @@ onMounted(() => {
           <p class="dl-empty__desc">可以切换操作类型、日期或清除下钻条件后再试。</p>
           <ReButton v-if="activeFilters.length || kindFilter || keyword" size="small" icon="RefreshLeft" show-text @click="reset">清空筛选条件</ReButton>
         </div>
-        <div v-else class="dl-tv-rec" :class="{ 'is-loading': loading }">
-          <template v-for="row in rows" :key="row.seq">
-            <article class="dl-tv-grp" :class="[opLabel(row).toLowerCase(), { on: detailRow?.seq === row.seq }]">
-              <div class="dl-tv-grp__seq" aria-hidden="true">{{ row.seq }}</div>
-              <div class="dl-tv-grp__who">
-                <span :class="opClass(opLabel(row))">{{ opLabel(row) }}</span>
-                <button
-                  v-if="row.kind !== 'datalake-event' && row.table"
-                  type="button"
-                  class="dl-tv-grp__table"
-                  :title="`按表 ${row.database || '—'}.${row.table} 过滤`"
-                  @click="pickTable({ database: row.database || '', table: row.table, count: 0, insert: 0, update: 0, delete: 0 })"
-                >{{ row.database || "—" }}.<b>{{ row.table }}</b></button>
-                <b v-else class="dl-tv-grp__table is-static">{{ row.kind === "datalake-event" ? row.tags?.pipelineId || "数据湖事件" : "—" }}</b>
-                <button
-                  v-if="row.pkHash"
-                  type="button"
-                  class="dl-pill dl-pill--muted dl-tv-grp__pk dl-mono"
-                  :title="`按主键指纹 ${row.pkHash} 过滤`"
-                  @click="pickHotRow({ database: row.database || '', table: row.table || '', pkHash: row.pkHash || '', changes: 0, insert: 0, update: 0, delete: 0 })"
-                >#{{ row.pkHash.slice(0, 8) }}</button>
-                <span v-else-if="row.tags?.traceId" class="dl-pill dl-pill--muted dl-mono">{{ row.tags.traceId }}</span>
-                <span v-if="changedList(row).length" class="dl-tv-grp__chg">{{ changedList(row).length }} 处变化</span>
-              </div>
-              <div class="dl-tv-grp__meta">
-                <span :title="formatTs(row.ingestTime)">{{ formatTime(row.ingestTime) }}</span>
+        <div v-else class="dl-tv-list" :class="{ 'is-loading': loading }">
+          <article
+            v-for="row in rows"
+            :key="row.seq"
+            class="dl-tv-item"
+            :class="[opLabel(row).toLowerCase(), { on: detailRow?.seq === row.seq }]"
+          >
+            <header class="dl-tv-item__head">
+              <span class="dl-tv-op" :class="`is-${opType(opLabel(row))}`" aria-hidden="true">{{ opGlyph(opLabel(row)) }}</span>
+              <span :class="opClass(opLabel(row))">{{ opLabel(row) }}</span>
+              <button
+                v-if="row.kind !== 'datalake-event' && row.table"
+                type="button"
+                class="dl-tv-item__table"
+                :title="`按表 ${row.database || '—'}.${row.table} 过滤`"
+                @click="pickTable({ database: row.database || '', table: row.table, count: 0, insert: 0, update: 0, delete: 0 })"
+              >{{ row.database || "—" }}.<b>{{ row.table }}</b></button>
+              <b v-else class="dl-tv-item__table is-static">{{ row.kind === "datalake-event" ? row.tags?.pipelineId || "数据湖事件" : "—" }}</b>
+              <button
+                v-if="row.pkHash"
+                type="button"
+                class="dl-tv-item__pk dl-mono"
+                :title="`按主键指纹 ${row.pkHash} 过滤`"
+                @click="pickHotRow({ database: row.database || '', table: row.table || '', pkHash: row.pkHash || '', changes: 0, insert: 0, update: 0, delete: 0 })"
+              >#{{ row.pkHash.slice(0, 8) }}</button>
+              <span v-else-if="row.tags?.traceId" class="dl-tv-item__pk is-static dl-mono">{{ row.tags.traceId }}</span>
+              <span v-if="changedList(row).length" class="dl-tv-item__count">{{ changedList(row).length }} 处变化</span>
+              <span class="dl-card__spacer" />
+              <span class="dl-tv-item__seq dl-mono" :title="`位点 ${row.seq}`">#{{ row.seq }}</span>
+              <time class="dl-tv-item__time" :title="formatTs(row.ingestTime)">{{ formatTime(row.ingestTime) }}</time>
+              <span class="dl-tv-item__acts">
                 <ReButton v-if="row.pkHash" size="small" layout="square" icon="Tickets" tip="行版本链" aria-label="行版本链" @click="openVersions(row)" />
                 <ReButton v-if="row.pkHash" size="small" layout="square" icon="RefreshLeft" tip="回滚预览" aria-label="回滚预览" @click="openRollback(row)" />
                 <ReButton size="small" layout="square" icon="View" tip="详情" aria-label="详情" @click="detailRow = row" />
-              </div>
-            </article>
+              </span>
+            </header>
 
-            <!-- 字段差异 -->
-            <div v-if="row.kind === 'datalake-event'" class="dl-tv-fields">
-              <div class="dl-tv-frow add"><span class="k">载荷</span><span class="a">{{ payloadSummary(row) }}</span></div>
-            </div>
-            <div v-else-if="row.op === 'INSERT'" class="dl-tv-fields">
-              <div class="dl-tv-frow add"><span class="k">新增整行</span><span class="a">{{ rowSummary(row, "after") }}</span></div>
-            </div>
-            <div v-else-if="row.op === 'DELETE'" class="dl-tv-fields">
-              <div class="dl-tv-frow del"><span class="k">整行前像</span><span class="o">{{ rowSummary(row, "before") }}</span></div>
-            </div>
-            <div v-else class="dl-tv-fields">
-              <div v-for="field in visibleChanges(row)" :key="`${row.seq}-${field.key}`" class="dl-tv-frow">
-                <span class="k">{{ field.key }}</span>
-                <span class="o">{{ field.before }}</span>
-                <span class="ar" aria-hidden="true">→</span>
-                <span class="a">
-                  {{ field.after }}
-                  <span v-if="deltaPercent(field.before, field.after)" class="delta" :class="deltaDirection(field.before, field.after)">
-                    {{ deltaPercent(field.before, field.after) }}
-                  </span>
+            <div class="dl-tv-item__body">
+              <div v-if="row.kind === 'datalake-event'" class="dl-tv-payload">
+                <span class="dl-tv-payload__tag">载荷</span>
+                <code>{{ payloadSummary(row) }}</code>
+              </div>
+              <div v-else-if="row.op === 'INSERT'" class="dl-tv-rownote is-add">
+                <span class="dl-tv-rownote__label">新增整行</span>
+                <span class="dl-tv-kvs">
+                  <span v-for="entry in rowEntries(row, 'after')" :key="entry.key" class="dl-tv-kv"><em>{{ entry.key }}</em><b>{{ entry.value }}</b></span>
                 </span>
               </div>
-              <button v-if="changedList(row).length > 3" type="button" class="dl-tv-more" @click="toggleExpand(row.seq)">
-                {{ expanded[row.seq] ? "收起差异" : `展开其余 ${changedList(row).length - 3} 处差异` }}
-              </button>
+              <div v-else-if="row.op === 'DELETE'" class="dl-tv-rownote is-del">
+                <span class="dl-tv-rownote__label">整行前像</span>
+                <span class="dl-tv-kvs">
+                  <span v-for="entry in rowEntries(row, 'before')" :key="entry.key" class="dl-tv-kv"><em>{{ entry.key }}</em><b>{{ entry.value }}</b></span>
+                </span>
+              </div>
+              <div v-else class="dl-tv-diff">
+                <div v-for="field in visibleChanges(row)" :key="`${row.seq}-${field.key}`" class="dl-tv-diff__row">
+                  <span class="dl-tv-diff__key" :title="field.key">{{ field.key }}</span>
+                  <span class="dl-tv-diff__old" :title="field.before">{{ field.before }}</span>
+                  <span class="dl-tv-diff__arrow" aria-hidden="true">→</span>
+                  <span class="dl-tv-diff__new">
+                    <span class="dl-tv-diff__val" :title="field.after">{{ field.after }}</span>
+                    <span v-if="deltaPercent(field.before, field.after)" class="delta" :class="deltaDirection(field.before, field.after)">
+                      {{ deltaPercent(field.before, field.after) }}
+                    </span>
+                  </span>
+                </div>
+                <button v-if="changedList(row).length > 3" type="button" class="dl-tv-expand" @click="toggleExpand(row.seq)">
+                  {{ expanded[row.seq] ? "收起差异" : `展开其余 ${changedList(row).length - 3} 处差异` }}
+                </button>
+              </div>
             </div>
-          </template>
+          </article>
         </div>
+
+        <footer v-if="bootstrapped && !loadError && rows.length" class="dl-tv-ledger__foot">
+          <span class="dl-tv-ledger__count">共 <b>{{ total }}</b> 条 · 第 <b>{{ pageNum }}</b> / {{ totalPages || 1 }} 页</span>
+          <span class="dl-card__spacer" />
+          <div class="dl-tv-pager2">
+            <ReButton size="small" layout="square" icon="ArrowLeft" tip="上一页" aria-label="上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
+            <span class="dl-tv-pager2__now">{{ pageNum }} / {{ totalPages || 1 }}</span>
+            <ReButton size="small" layout="square" icon="ArrowRight" tip="下一页" aria-label="下一页" :disabled="loading || !totalPages || pageNum >= totalPages" @click="onPageChange(pageNum + 1)" />
+            <label class="dl-select-wrap dl-tv-pagesize">
+              <select :value="pageSize" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
+                <option :value="10">10 条 / 页</option><option :value="20">20 条 / 页</option><option :value="50">50 条 / 页</option>
+              </select>
+            </label>
+          </div>
+        </footer>
       </section>
     </template>
 

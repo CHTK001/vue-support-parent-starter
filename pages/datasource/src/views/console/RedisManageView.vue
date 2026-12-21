@@ -1,12 +1,40 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Coin" :size="18" class="dsm-title-icon dsm-redis-icon" />
-        <span class="dsm-title">Redis 缓存管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + 底部面板 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      v-model:show-bottom-panel="bottomPanelVisible"
+      v-model:bottom-active="bottomPanelTab"
+      title="Redis 缓存管理"
+      icon="Coin"
+      badge="RD"
+      :status-text="gap ? '读取失败' : probed ? '正常' : '检测中'"
+      :status-tone="gap ? 'error' : probed ? 'running' : 'loading'"
+      :meta="source ? `${source.host || '127.0.0.1'}:${source.port || 6379}` : ''"
+      :tabs="workspaceTabs"
+      :model-value="consoleMode"
+      :menus="layoutMenus"
+      :bottom-tabs="bottomPanelTabs"
+      :bottom-panel-height="240"
+      sidebar-title="资源管理器"
+      sidebar-icon="Coin"
+      storage-key="redis.explorer.width.v1"
+      :sidebar-width="340"
+      :sidebar-min="260"
+      :sidebar-max="560"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="Redis"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', consoleMode === 'command' ? '命令控制台' : '键详情']"
+      :status-items="[{ id: 'db', label: 'db' + activeDb }, { id: 'keys', label: keys.length + (nextCursor !== '0' ? '+' : '') + ' 键' }]"
+      @update:model-value="onConsoleModeChange"
+      @menu-select="onLayoutMenuSelect"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <div class="dsm-db-select" data-testid="dsm-db-select">
           <ReSelect
             v-model="activeDb"
@@ -19,8 +47,7 @@
         </div>
         <ReButton layout="square" icon="Connection" tip="测试连接" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
         <ReButton layout="square" icon="InfoFilled" tip="服务器信息" data-testid="dsm-btn-info" :disabled="!source" @click="openInfo" />
-        <ReButton layout="square" icon="Refresh" tip="刷新" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
-        <ReButton
+                <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
           :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
@@ -30,32 +57,9 @@
         />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" type="primary" icon="Plus" tip="新建键" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
-      </div>
-    </div>
+              
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <!-- 工作区统一用 ReLayout：左资源管理器（键列表）| 右编辑区（键详情 / 命令控制台页签）+ 底部状态栏。
-         拖拽分栏、宽度记忆、页签与状态栏都由组件提供，页面不再手写 mousedown 拖拽。 -->
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :title="source ? source.name : 'Redis 键'"
-      icon="Coin"
-      storage-key="redis.explorer.width.v1"
-      :sidebar-width="340"
-      :min-width="260"
-      :max-width="560"
-      :tabs="workspaceTabs"
-      :model-value="consoleMode"
-      :menus="layoutMenus"
-      v-model:show-bottom-panel="bottomPanelVisible"
-      v-model:bottom-active="bottomPanelTab"
-      :bottom-tabs="bottomPanelTabs"
-      :bottom-panel-height="240"
-      @menu-select="onLayoutMenuSelect"
-      @update:model-value="onConsoleModeChange"
-    >
       <template #explorer-actions>
         <ReButton layout="square" size="small" icon="Refresh" tip="刷新" aria-label="刷新" :loading="loading" @click="refresh" />
         <ReButton layout="square" size="small" icon="Plus" tip="新建键" aria-label="新建键" :disabled="!source" @click="openCreate" />
@@ -159,242 +163,229 @@
         </div>
       </template>
 
-      <template #default>
-      <div class="dsm-content">
-        <!-- 工作区切换已上移到 ReLayout 页签条（键详情 / 命令控制台），内容区不再放分段按钮 -->
-        <!-- 命令控制台：任意 Redis 命令（JSON.GET / TS.RANGE / GEOSEARCH 等模块命令的通用通道） -->
-        <div v-if="consoleMode === 'command'" class="dsm-command-panel" data-testid="dsm-command-panel">
-          <div class="dsm-command-actions">
-            <ReButton type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" data-testid="dsm-btn-run-command" :disabled="!source || !commandText.trim()" :loading="commandRunning" @click="runCommand" />
-            <ReButton layout="square" icon="Delete" tip="清空编辑器" data-testid="dsm-btn-clear-command" :disabled="!commandText" @click="clearCommand" />
-            <span class="dsm-command-hint">支持任意命令：JSON.GET / TS.RANGE / GEOSEARCH 等；危险命令由服务端拒绝</span>
-          </div>
-          <DbSqlEditor v-model="commandText" language="redis" data-testid="dsm-redis-editor" @execute="runCommand" />
-          <!-- 服务端拒绝 / 网络错误 -->
-          <div v-if="commandError" class="dsm-command-error" data-testid="dsm-command-error">{{ commandError }}</div>
-          <!-- 结果区：按回复形态渲染（标量 / JSON 美化 / 键值表 / 通用表） -->
-          <div v-if="commandResult" class="dsm-command-result" data-testid="dsm-command-result">
-            <div class="dsm-data-title">
-              执行结果
-              <div class="dsm-section-actions">
-                <ReButton layout="square" icon="CopyDocument" tip="复制结果" data-testid="dsm-btn-copy-result" @click="copyResult" />
-              </div>
-            </div>
-            <pre v-if="resultView.kind === 'scalar'" class="dsm-reply-pre">{{ resultView.text }}</pre>
-            <pre v-else-if="resultView.kind === 'json'" class="dsm-reply-pre" data-testid="dsm-reply-json">{{ resultView.text }}</pre>
-            <div v-else-if="resultView.kind === 'nil'" class="dsm-reply-nil" data-testid="dsm-reply-nil">nil</div>
-            <div v-else class="dsm-table-wrap">
-              <ReTable :data="resultView.rows" :columns="resultView.columns" stripe border height="240px" :config="{ pagination: { enable: false } }"/>
-            </div>
-          </div>
-        </div>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
 
-        <!-- 键详情工作区 -->
-        <template v-else>
-        <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
-        <div class="dsm-info-card re-surface">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host || "127.0.0.1"}:${source.port || 6379}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">当前库</span><span class="dsm-info-value mono">db{{ activeDb }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">本批键数</span><span class="dsm-info-value mono">{{ keys.length }}{{ nextCursor !== "0" ? "（还有更多）" : "" }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
-          </div>
-          <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ info.redis_version || "未探测" }}</span></div>
+      <div v-else class="dsm-content">
+      <!-- 工作区切换已上移到 ReLayout 页签条（键详情 / 命令控制台），内容区不再放分段按钮 -->
+      <!-- 命令控制台：任意 Redis 命令（JSON.GET / TS.RANGE / GEOSEARCH 等模块命令的通用通道） -->
+      <div v-if="consoleMode === 'command'" class="dsm-command-panel" data-testid="dsm-command-panel">
+        <div class="dsm-command-actions">
+          <ReButton type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" data-testid="dsm-btn-run-command" :disabled="!source || !commandText.trim()" :loading="commandRunning" @click="runCommand" />
+          <ReButton layout="square" icon="Delete" tip="清空编辑器" data-testid="dsm-btn-clear-command" :disabled="!commandText" @click="clearCommand" />
+          <span class="dsm-command-hint">支持任意命令：JSON.GET / TS.RANGE / GEOSEARCH 等；危险命令由服务端拒绝</span>
         </div>
-
-        <!-- 未选择键：value 区空态（ReEmpty，与全局口径一致） -->
-        <div v-if="!activeKey" class="dsm-section dsm-value-empty" data-testid="dsm-value-empty">
-          <ReEmpty description="暂无数据" :image-size="72" />
-        </div>
-
-        <!-- 键详情 -->
-        <div v-if="activeKey" class="dsm-section">
-          <div class="dsm-section-title">
-            键详情 - {{ activeKey }}
+        <DbSqlEditor v-model="commandText" language="redis" data-testid="dsm-redis-editor" @execute="runCommand" />
+        <!-- 服务端拒绝 / 网络错误 -->
+        <div v-if="commandError" class="dsm-command-error" data-testid="dsm-command-error">{{ commandError }}</div>
+        <!-- 结果区：按回复形态渲染（标量 / JSON 美化 / 键值表 / 通用表） -->
+        <div v-if="commandResult" class="dsm-command-result" data-testid="dsm-command-result">
+          <div class="dsm-data-title">
+            执行结果
             <div class="dsm-section-actions">
-              <ReButton text @click="openExpire"><template #icon><ReIcon name="Timer" size="12" /></template>设置 TTL</ReButton>
+              <ReButton layout="square" icon="CopyDocument" tip="复制结果" data-testid="dsm-btn-copy-result" @click="copyResult" />
             </div>
           </div>
-          <template v-if="detail">
-            <div class="dsm-node-detail">
-              <div class="dsm-detail-row"><span class="dsm-detail-label">键名</span><span class="dsm-detail-value mono">{{ detail.key }}</span></div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">类型</span>
-                <ReTag :type="typeTagType(detail.type)">{{ detail.type }}</ReTag>
-              </div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">TTL</span><span class="dsm-detail-value mono" data-testid="dsm-detail-ttl">{{ ttlCountdown !== null ? `${ttlCountdown} 秒` : formatTtl(detail.ttl) }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">{{ detail.type === "STRING" ? "字符数" : "元素数" }}</span><span class="dsm-detail-value mono">{{ detail.size }}</span></div>
-            </div>
-
-            <!-- STRING -->
-            <div v-if="detail.type === 'STRING'" class="dsm-data-section">
-              <div class="dsm-data-title">
-                值
-                <div class="dsm-section-actions">
-                  <ReButtonGroup
-                    :model-value="stringView"
-                    :options="stringViews"
-                    ariaLabel="字符串值视图"
-                    density="compact"
-                    data-testid="dsm-string-views"
-                    notifyOnReselect
-                    @change="setStringView($event as 'text' | 'hex' | 'json')"
-                  />
-                  <!-- 保存：字符串 / JSON 可保存，HEX 为只读字节视图不可保存。本轮补 tip：
-                       与工具栏/行内 square 按钮同一契约（aria-label=保存值） -->
-                  <ReButton layout="square" icon="Check" tip="保存值" v-if="stringView !== 'hex'" type="primary" :loading="saving" data-testid="dsm-btn-save" @click="saveStringValue" />
-                </div>
-              </div>
-              <textarea
-                v-if="stringView === 'text'"
-                v-model="stringValue"
-                class="dsm-node-data dsm-fill"
-                rows="8"
-                placeholder="UTF-8 文本"
-                data-testid="dsm-input-string"
-              />
-              <pre v-else-if="stringView === 'hex'" class="dsm-data-content dsm-value-view dsm-fill" data-testid="dsm-value-hex">{{ hexViewText }}</pre>
-              <!-- JSON：高亮层（只读，pointer-events:none）+ 透明文字编辑层叠加，编辑与高亮同源 jsonEdit -->
-              <div v-else class="dsm-json-editor dsm-fill" data-testid="dsm-value-json">
-                <pre class="dsm-json-hl dsm-value-view" data-testid="dsm-json-hl" aria-hidden="true" v-html="jsonHtml" />
-                <textarea
-                  v-model="jsonEdit"
-                  class="dsm-node-data dsm-json-input"
-                  rows="8"
-                  spellcheck="false"
-                  data-testid="dsm-input-json"
-                  @scroll="syncJsonScroll"
-                />
-              </div>
-            </div>
-
-            <!-- HASH -->
-            <div v-else-if="detail.type === 'HASH'" class="dsm-data-section">
-              <div class="dsm-data-title">字段（{{ hashFields.length }}）</div>
-              <div class="dsm-add-row">
-                <ReInput v-model="newHashField" placeholder="字段名" />
-                <ReInput v-model="newHashValue" placeholder="值" />
-                <ReButton type="primary" :loading="saving" @click="addHashField"><template #icon><ReIcon name="Plus" size="12" /></template>添加字段</ReButton>
-              </div>
-              <div class="dsm-table-wrap">
-                <ReTable :data="hashFields" :columns="hashColumns" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-actions="{ row }">
-                    <div class="dsm-cell-actions">
-                      <ReButton layout="square" size="small" icon="Edit" tip="编辑字段" data-testid="dsm-cell-edit" @click="editHashField((row as RedisHashField).field, (row as RedisHashField).value)" />
-                      <ReButton layout="square" size="small" icon="Delete" tip="删除字段" data-testid="dsm-cell-del" @click="removeHashField((row as RedisHashField).field)" />
-                    </div>
-                  </template>
-                </ReTable>
-              </div>
-            </div>
-
-            <!-- LIST -->
-            <div v-else-if="detail.type === 'LIST'" class="dsm-data-section">
-              <div class="dsm-data-title">元素（{{ listRows.length }}）</div>
-              <div class="dsm-add-row">
-                <ReInput v-model="newListValue" placeholder="新元素" class="dsm-add-grow" />
-                <ReButton type="primary" :loading="saving" @click="pushListElement"><template #icon><ReIcon name="Plus" size="12" /></template>追加元素</ReButton>
-              </div>
-              <div class="dsm-table-wrap">
-                <ReTable :data="listRows" :columns="listColumns" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-actions="{ row }">
-                    <div class="dsm-cell-actions">
-                      <ReButton layout="square" size="small" icon="Edit" tip="编辑元素" data-testid="dsm-cell-edit" @click="editListElement((row as ListRow).index, (row as ListRow).value)" />
-                      <ReButton layout="square" size="small" icon="Delete" tip="删除元素" data-testid="dsm-cell-del" @click="removeListElement((row as ListRow).index)" />
-                    </div>
-                  </template>
-                </ReTable>
-              </div>
-            </div>
-
-            <!-- SET -->
-            <div v-else-if="detail.type === 'SET'" class="dsm-data-section">
-              <div class="dsm-data-title">成员（{{ setRows.length }}）</div>
-              <div class="dsm-add-row">
-                <ReInput v-model="newSetMember" placeholder="新成员" class="dsm-add-grow" />
-                <ReButton type="primary" :loading="saving" @click="addSetMember"><template #icon><ReIcon name="Plus" size="12" /></template>添加成员</ReButton>
-              </div>
-              <div class="dsm-table-wrap">
-                <ReTable :data="setRows" :columns="memberColumns" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-member="{ row }"><span class="mono">{{ (row as MemberRow).member }}</span></template>
-                  <template #col-actions="{ row }">
-                    <div class="dsm-cell-actions">
-                      <ReButton layout="square" size="small" icon="Edit" tip="编辑成员" data-testid="dsm-cell-edit" @click="editSetMember((row as MemberRow).member)" />
-                      <ReButton layout="square" size="small" icon="Delete" tip="删除成员" data-testid="dsm-cell-del" @click="removeSetMember((row as MemberRow).member)" />
-                    </div>
-                  </template>
-                </ReTable>
-              </div>
-            </div>
-
-            <!-- ZSET -->
-            <div v-else-if="detail.type === 'ZSET'" class="dsm-data-section">
-              <div class="dsm-data-title">成员（{{ zsetRows.length }}）</div>
-              <div class="dsm-add-row">
-                <ReInput v-model="newZsetMember" placeholder="成员" />
-                <ReInput v-model="newZsetScore" placeholder="分值，如 1" class="dsm-add-narrow" />
-                <ReButton type="primary" :loading="saving" @click="addZsetMember"><template #icon><ReIcon name="Plus" size="12" /></template>添加成员</ReButton>
-              </div>
-              <div class="dsm-table-wrap">
-                <ReTable :data="zsetRows" :columns="zsetColumns" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-score="{ row }"><span class="mono">{{ (row as MemberRow).score }}</span></template>
-                  <template #col-actions="{ row }">
-                    <div class="dsm-cell-actions">
-                      <ReButton layout="square" size="small" icon="Edit" tip="编辑分值" data-testid="dsm-cell-edit" @click="editZsetScore((row as MemberRow).member, (row as MemberRow).score ?? 0)" />
-                      <ReButton layout="square" size="small" icon="Delete" tip="删除成员" data-testid="dsm-cell-del" @click="removeZsetMember((row as MemberRow).member)" />
-                    </div>
-                  </template>
-                </ReTable>
-              </div>
-            </div>
-
-            <!-- STREAM -->
-            <div v-else-if="detail.type === 'STREAM'" class="dsm-data-section">
-              <div class="dsm-data-title">消息（{{ streamEntries.length }}）</div>
-              <div class="dsm-add-row">
-                <ReInput v-model="newStreamField" placeholder="字段名" />
-                <ReInput v-model="newStreamValue" placeholder="值" />
-                <ReButton type="primary" :loading="saving" @click="appendStreamEntry"><template #icon><ReIcon name="Plus" size="12" /></template>追加消息</ReButton>
-              </div>
-              <div class="dsm-table-wrap">
-                <ReTable :data="streamEntries" :columns="streamColumns" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-id="{ row }"><span class="mono">{{ (row as RedisStreamEntry).id }}</span></template>
-                  <template #col-fields="{ row }">
-                    <span v-for="(f, fi) in (row as RedisStreamEntry).fields" :key="fi" class="dsm-stream-field">
-                      <ReTag type="info">{{ f.field }}</ReTag>
-                      <span class="mono">{{ f.value }}</span>
-                    </span>
-                  </template>
-                </ReTable>
-              </div>
-            </div>
-
-            <!-- 其他类型 -->
-            <div v-else class="dsm-data-section">
-              <div class="dsm-data-title">值</div>
-              <pre class="dsm-data-content dsm-fill">{{ formatPlainValue(detail.value) }}</pre>
-            </div>
-          </template>
-          <div v-else class="dsm-empty-inline">正在读取…</div>
+          <pre v-if="resultView.kind === 'scalar'" class="dsm-reply-pre">{{ resultView.text }}</pre>
+          <pre v-else-if="resultView.kind === 'json'" class="dsm-reply-pre" data-testid="dsm-reply-json">{{ resultView.text }}</pre>
+          <div v-else-if="resultView.kind === 'nil'" class="dsm-reply-nil" data-testid="dsm-reply-nil">nil</div>
+          <div v-else class="dsm-table-wrap">
+            <ReTable :data="resultView.rows" :columns="resultView.columns" stripe border height="240px" :config="{ pagination: { enable: false } }"/>
+          </div>
         </div>
+      </div>
+
+      <!-- 键详情工作区 -->
+      <template v-else>
+      <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
+      <div class="dsm-info-card re-surface">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host || "127.0.0.1"}:${source.port || 6379}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">当前库</span><span class="dsm-info-value mono">db{{ activeDb }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">本批键数</span><span class="dsm-info-value mono">{{ keys.length }}{{ nextCursor !== "0" ? "（还有更多）" : "" }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
+        </div>
+        <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ info.redis_version || "未探测" }}</span></div>
+      </div>
+
+      <!-- 未选择键：value 区空态（ReEmpty，与全局口径一致） -->
+      <div v-if="!activeKey" class="dsm-section dsm-value-empty" data-testid="dsm-value-empty">
+        <ReEmpty description="暂无数据" :image-size="72" />
+      </div>
+
+      <!-- 键详情 -->
+      <div v-if="activeKey" class="dsm-section">
+        <div class="dsm-section-title">
+          键详情 - {{ activeKey }}
+          <div class="dsm-section-actions">
+            <ReButton text @click="openExpire"><template #icon><ReIcon name="Timer" size="12" /></template>设置 TTL</ReButton>
+          </div>
+        </div>
+        <template v-if="detail">
+          <div class="dsm-node-detail">
+            <div class="dsm-detail-row"><span class="dsm-detail-label">键名</span><span class="dsm-detail-value mono">{{ detail.key }}</span></div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">类型</span>
+              <ReTag :type="typeTagType(detail.type)">{{ detail.type }}</ReTag>
+            </div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">TTL</span><span class="dsm-detail-value mono" data-testid="dsm-detail-ttl">{{ ttlCountdown !== null ? `${ttlCountdown} 秒` : formatTtl(detail.ttl) }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">{{ detail.type === "STRING" ? "字符数" : "元素数" }}</span><span class="dsm-detail-value mono">{{ detail.size }}</span></div>
+          </div>
+
+          <!-- STRING -->
+          <div v-if="detail.type === 'STRING'" class="dsm-data-section">
+            <div class="dsm-data-title">
+              值
+              <div class="dsm-section-actions">
+                <ReButtonGroup
+                  :model-value="stringView"
+                  :options="stringViews"
+                  ariaLabel="字符串值视图"
+                  density="compact"
+                  data-testid="dsm-string-views"
+                  notifyOnReselect
+                  @change="setStringView($event as 'text' | 'hex' | 'json')"
+                />
+                <!-- 保存：字符串 / JSON 可保存，HEX 为只读字节视图不可保存。本轮补 tip：
+                     与工具栏/行内 square 按钮同一契约（aria-label=保存值） -->
+                <ReButton layout="square" icon="Check" tip="保存值" v-if="stringView !== 'hex'" type="primary" :loading="saving" data-testid="dsm-btn-save" @click="saveStringValue" />
+              </div>
+            </div>
+            <textarea
+              v-if="stringView === 'text'"
+              v-model="stringValue"
+              class="dsm-node-data dsm-fill"
+              rows="8"
+              placeholder="UTF-8 文本"
+              data-testid="dsm-input-string"
+            />
+            <pre v-else-if="stringView === 'hex'" class="dsm-data-content dsm-value-view dsm-fill" data-testid="dsm-value-hex">{{ hexViewText }}</pre>
+            <!-- JSON：高亮层（只读，pointer-events:none）+ 透明文字编辑层叠加，编辑与高亮同源 jsonEdit -->
+            <div v-else class="dsm-json-editor dsm-fill" data-testid="dsm-value-json">
+              <pre class="dsm-json-hl dsm-value-view" data-testid="dsm-json-hl" aria-hidden="true" v-html="jsonHtml" />
+              <textarea
+                v-model="jsonEdit"
+                class="dsm-node-data dsm-json-input"
+                rows="8"
+                spellcheck="false"
+                data-testid="dsm-input-json"
+                @scroll="syncJsonScroll"
+              />
+            </div>
+          </div>
+
+          <!-- HASH -->
+          <div v-else-if="detail.type === 'HASH'" class="dsm-data-section">
+            <div class="dsm-data-title">字段（{{ hashFields.length }}）</div>
+            <div class="dsm-add-row">
+              <ReInput v-model="newHashField" placeholder="字段名" />
+              <ReInput v-model="newHashValue" placeholder="值" />
+              <ReButton type="primary" :loading="saving" @click="addHashField"><template #icon><ReIcon name="Plus" size="12" /></template>添加字段</ReButton>
+            </div>
+            <div class="dsm-table-wrap">
+              <ReTable :data="hashFields" :columns="hashColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-actions="{ row }">
+                  <div class="dsm-cell-actions">
+                    <ReButton layout="square" size="small" icon="Edit" tip="编辑字段" data-testid="dsm-cell-edit" @click="editHashField((row as RedisHashField).field, (row as RedisHashField).value)" />
+                    <ReButton layout="square" size="small" icon="Delete" tip="删除字段" data-testid="dsm-cell-del" @click="removeHashField((row as RedisHashField).field)" />
+                  </div>
+                </template>
+              </ReTable>
+            </div>
+          </div>
+
+          <!-- LIST -->
+          <div v-else-if="detail.type === 'LIST'" class="dsm-data-section">
+            <div class="dsm-data-title">元素（{{ listRows.length }}）</div>
+            <div class="dsm-add-row">
+              <ReInput v-model="newListValue" placeholder="新元素" class="dsm-add-grow" />
+              <ReButton type="primary" :loading="saving" @click="pushListElement"><template #icon><ReIcon name="Plus" size="12" /></template>追加元素</ReButton>
+            </div>
+            <div class="dsm-table-wrap">
+              <ReTable :data="listRows" :columns="listColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-actions="{ row }">
+                  <div class="dsm-cell-actions">
+                    <ReButton layout="square" size="small" icon="Edit" tip="编辑元素" data-testid="dsm-cell-edit" @click="editListElement((row as ListRow).index, (row as ListRow).value)" />
+                    <ReButton layout="square" size="small" icon="Delete" tip="删除元素" data-testid="dsm-cell-del" @click="removeListElement((row as ListRow).index)" />
+                  </div>
+                </template>
+              </ReTable>
+            </div>
+          </div>
+
+          <!-- SET -->
+          <div v-else-if="detail.type === 'SET'" class="dsm-data-section">
+            <div class="dsm-data-title">成员（{{ setRows.length }}）</div>
+            <div class="dsm-add-row">
+              <ReInput v-model="newSetMember" placeholder="新成员" class="dsm-add-grow" />
+              <ReButton type="primary" :loading="saving" @click="addSetMember"><template #icon><ReIcon name="Plus" size="12" /></template>添加成员</ReButton>
+            </div>
+            <div class="dsm-table-wrap">
+              <ReTable :data="setRows" :columns="memberColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-member="{ row }"><span class="mono">{{ (row as MemberRow).member }}</span></template>
+                <template #col-actions="{ row }">
+                  <div class="dsm-cell-actions">
+                    <ReButton layout="square" size="small" icon="Edit" tip="编辑成员" data-testid="dsm-cell-edit" @click="editSetMember((row as MemberRow).member)" />
+                    <ReButton layout="square" size="small" icon="Delete" tip="删除成员" data-testid="dsm-cell-del" @click="removeSetMember((row as MemberRow).member)" />
+                  </div>
+                </template>
+              </ReTable>
+            </div>
+          </div>
+
+          <!-- ZSET -->
+          <div v-else-if="detail.type === 'ZSET'" class="dsm-data-section">
+            <div class="dsm-data-title">成员（{{ zsetRows.length }}）</div>
+            <div class="dsm-add-row">
+              <ReInput v-model="newZsetMember" placeholder="成员" />
+              <ReInput v-model="newZsetScore" placeholder="分值，如 1" class="dsm-add-narrow" />
+              <ReButton type="primary" :loading="saving" @click="addZsetMember"><template #icon><ReIcon name="Plus" size="12" /></template>添加成员</ReButton>
+            </div>
+            <div class="dsm-table-wrap">
+              <ReTable :data="zsetRows" :columns="zsetColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-score="{ row }"><span class="mono">{{ (row as MemberRow).score }}</span></template>
+                <template #col-actions="{ row }">
+                  <div class="dsm-cell-actions">
+                    <ReButton layout="square" size="small" icon="Edit" tip="编辑分值" data-testid="dsm-cell-edit" @click="editZsetScore((row as MemberRow).member, (row as MemberRow).score ?? 0)" />
+                    <ReButton layout="square" size="small" icon="Delete" tip="删除成员" data-testid="dsm-cell-del" @click="removeZsetMember((row as MemberRow).member)" />
+                  </div>
+                </template>
+              </ReTable>
+            </div>
+          </div>
+
+          <!-- STREAM -->
+          <div v-else-if="detail.type === 'STREAM'" class="dsm-data-section">
+            <div class="dsm-data-title">消息（{{ streamEntries.length }}）</div>
+            <div class="dsm-add-row">
+              <ReInput v-model="newStreamField" placeholder="字段名" />
+              <ReInput v-model="newStreamValue" placeholder="值" />
+              <ReButton type="primary" :loading="saving" @click="appendStreamEntry"><template #icon><ReIcon name="Plus" size="12" /></template>追加消息</ReButton>
+            </div>
+            <div class="dsm-table-wrap">
+              <ReTable :data="streamEntries" :columns="streamColumns" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-id="{ row }"><span class="mono">{{ (row as RedisStreamEntry).id }}</span></template>
+                <template #col-fields="{ row }">
+                  <span v-for="(f, fi) in (row as RedisStreamEntry).fields" :key="fi" class="dsm-stream-field">
+                    <ReTag type="info">{{ f.field }}</ReTag>
+                    <span class="mono">{{ f.value }}</span>
+                  </span>
+                </template>
+              </ReTable>
+            </div>
+          </div>
+
+          <!-- 其他类型 -->
+          <div v-else class="dsm-data-section">
+            <div class="dsm-data-title">值</div>
+            <pre class="dsm-data-content dsm-fill">{{ formatPlainValue(detail.value) }}</pre>
+          </div>
         </template>
+        <div v-else class="dsm-empty-inline">正在读取…</div>
       </div>
       </template>
-
-      <template #status-left>
-        <span class="re-layout__status-item">{{ source ? source.name : "未选择数据源" }}</span>
-        <span v-if="source" class="re-layout__status-item">{{ source.host || "127.0.0.1" }}:{{ source.port || 6379 }}</span>
-        <span class="re-layout__status-item">db{{ activeDb }}</span>
-      </template>
-      <template #status-right>
-        <span class="re-layout__status-item">{{ keys.length }}{{ nextCursor !== "0" ? "+" : "" }} 键</span>
-        <span class="re-layout__status-item">Redis {{ info.redis_version || "—" }}</span>
-        <span class="re-layout__status-item" :class="{ 'is-error': !!gap, 'is-warning': !gap && !probed }">
-          {{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}
-        </span>
-      </template>
+    </div>
       <template #bottom-panel>
         <div class="dsm-panel-output" data-testid="dsm-bottom-panel">
           <pre v-if="commandResult && resultView.text" class="dsm-panel-pre">{{ resultView.text }}</pre>
@@ -405,7 +396,7 @@
           <div v-else class="dsm-panel-empty">在「命令控制台」执行命令后，这里显示最近一次输出</div>
         </div>
       </template>
-    </ReLayout>
+    </DsWincWorkbench>
 
     <!-- 新建键弹窗 -->
     <ReDialog v-model="createVisible" title="新建键" width="620px">
@@ -481,15 +472,16 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
-import ReLayout from "@repo/ui/re-layout";
 import type { ReLayoutMenu, ReLayoutTab } from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
 import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import { copyToClipboard } from "../../utils/clipboard";
 import DbSqlEditor from "../../components/console/DbSqlEditor.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
@@ -525,6 +517,8 @@ import {
 defineOptions({ name: "RedisManageView" });
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** RedisManageView: standalone /full route -> pure-component immersive mode */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 可新建的键类型（STREAM 需先有键，不提供空建） */
 const KEY_TYPES = ["STRING", "HASH", "LIST", "SET", "ZSET"];

@@ -1,337 +1,42 @@
 
 <template>
   <div class="dbm data-workspace data-console" :class="{ 'is-embedded': embedded, 'dbm--fullscreen': isFullscreen }">
-    <!-- 顶部工具栏
-         页面级动作只留数据源切换与一个刷新：新建查询 / 新建库表 / 导入数据已下沉到右键菜单
-         （表 / 库 / 空白 三套），与 Navicat 的操作面一致。
-         表页签激活时把表名 / 模式 / 动作 / 分页全部挂到 hero：
-         左侧吃下表名 + 字段-注释-类型 + 数据模式 + 新增/导出/刷新/清空，
-         右侧在刷新树之后跟上分页条 —— 网格上方不再单独占行，数据区多出一整行。 -->
-    <div class="dbm-toolbar re-surface re-surface--dense">
-      <!-- IDE 活动图标行：位置对齐 VSCode「活动栏置顶」的截图。
-           每个图标都绑定既有动作，不新增业务能力。 -->
-      <div class="dbm-ide-actions" role="toolbar" aria-label="控制台快捷入口">
-        <ReButton
-          layout="square"
-          size="small"
-          icon="Coin"
-          tip="资源管理器"
-          aria-label="资源管理器"
-          :type="showSidebar ? 'primary' : ''"
-          data-testid="dbm-ide-explorer"
-          @click="showSidebar = !showSidebar"
-        />
-        <ReButton
-          layout="square"
-          size="small"
-          icon="Search"
-          tip="搜索表 / 视图 / 字段"
-          aria-label="搜索表 / 视图 / 字段"
-          data-testid="dbm-ide-search"
-          @click="focusTreeSearch"
-        />
-        <ReButton
-          layout="square"
-          size="small"
-          icon="EditPen"
-          tip="新建查询"
-          aria-label="新建查询"
-          data-testid="dbm-ide-new-query"
-          @click="openNewQuery"
-        />
-        <ReButton
-          layout="square"
-          size="small"
-          icon="Refresh"
-          tip="刷新连接树"
-          aria-label="刷新连接树"
-          data-testid="dbm-ide-refresh"
-          @click="refreshTree"
-        />
-        <span class="dbm-ide-actions__spacer" />
-        <ReButton
-          layout="square"
-          size="small"
-          icon="Setting"
-          tip="列显示设置"
-          aria-label="列显示设置"
-          data-testid="dbm-ide-columns"
-          @click="openColumnViewDialog"
-        />
-      </div>
-      <!-- 表数据视图的名字 / 模式 / 动作已上迁到这里：网格上方不再单独占一整行工具条，
-            数据区因此多出一整行。标记 dbm-table-toolbar 锚类是为了让验收套件
-            （.dbm-table-toolbar 下的按钮选择器）继续命中这簇控件；分页器在
-            右侧簇的 .dbm-pager-bar 里，套件按其自身作用域选择，不走本锚类。 -->
-      <template v-if="activeTabObj && activeTabObj.type === 'table'">
-        <div class="dbm-toolbar-left dbm-table-toolbar">
-          <span class="dbm-crumbs" data-testid="dbm-crumbs">
-            <span class="dbm-crumb">{{ currentDatasourceName }}</span>
-            <span class="dbm-crumb-sep" aria-hidden="true">›</span>
-            <span class="dbm-table-name dbm-crumb dbm-crumb--current">{{ qualified(activeTabObj) }}</span>
-          </span>
-          <ReButton
-            layout="square"
-            icon="ZoomIn"
-            tip="在当前页查找（Ctrl+F）"
-            data-testid="dbm-find-open"
-            @click="openFind"
-          />
-          <!-- 过滤入口：WHERE / 全表搜索 / 高级筛选整体收进抽屉（原网格上方的过滤横条已移除，
-               数据区因此多出一整行）。过滤是否生效改由这枚按钮表达 —— 激活态描边 +
-               条件计数徽标，数据被筛过这件事仍摆在明面上。 -->
-          <button
-            type="button"
-            class="dbm-filter-trigger"
-            :class="{ 'is-active': filterActive }"
-            data-testid="dbm-filter-open"
-            @click="openFilterDrawer"
-          >
-            <ReIcon name="Filter" :size="13" />
-            <span>过滤</span>
-            <span v-if="filterActive" class="dbm-filter-trigger__count" data-testid="dbm-filter-count">{{ filterConditionCount }}</span>
-          </button>
-          <!-- 显示模式不再在顶栏占一排胶囊：表头 / 行显示开关都收进「表头右键」菜单
-               （同一份状态源，不是两份实现）。
-               顶栏只留表名与动作，数据区多出一整行高度。 -->
-          <span class="dbm-spacer" />
-          <ReButton v-if="!isCurrentFileTable" layout="square" type="primary" icon="Plus" tip="新增行" @click="openAddRowDialog" />
-          <ReButton
-            layout="square"
-            icon="Download"
-            :tip="isCurrentFileTable ? '导出只读 CSV' : '导出数据'"
-            @click="openExportDialog(activeTabObj.tableName, activeTabObj.database)"
-          />
-          <ReButton layout="square" icon="Refresh" tip="刷新数据" @click="refreshTableData" />
-          <ReButton
-            v-if="!isCurrentFileTable"
-            layout="square"
-            type="danger"
-            plain
-            icon="Delete"
-            tip="清空表"
-            @click="confirmTruncate(activeTabObj.tableName, activeTabObj.database)"
-          />
-          <!-- 全空列折叠提示与行选择操作：原挂在网格上方的过滤条尾部，
-               过滤条移除后上收到顶栏（语义不变：徽标可点开列显示设置恢复）。 -->
-          <span
-            v-if="autoHiddenColumns.length"
-            class="dbm-filter-badge dbm-autohide-badge"
-            :title="`已自动折叠全空列：${autoHiddenColumns.join('、')}（点击恢复）`"
-            @click="openColumnViewDialog"
-          >空列折叠 {{ autoHiddenColumns.length }}</span>
-          <span v-if="selection.length" class="dbm-sel-count">已选 {{ selection.length }} 行</span>
-          <ReButton
-            v-if="selection.length && !isCurrentFileTable"
-            layout="square"
-            type="danger"
-            plain
-            icon="Delete"
-            :tip="`删除选中的 ${selection.length} 行`"
-            @click="deleteSelectedRows"
-          />
-        </div>
-      </template>
-      <template v-else>
-        <div class="dbm-toolbar-left">
-          <span class="dbm-toolbar-hint">右键表 / 库 / 空白处可执行新建、导入导出等操作</span>
-        </div>
-      </template>
-      <div class="dbm-toolbar-right">
-        <!-- 刷新连接树必须保持 DOM 第一位：套件用 .dbm-toolbar-right .rs-btn :first 命中它 -->
-        <ReButton layout="square" icon="Refresh" tip="刷新连接树" data-testid="dsm-btn-refresh" @click="refreshTree" />
-        <ReButton
-          layout="square"
-          :icon="dbCredentials ? 'FilterFilled' : 'Filter'"
-          :tip="dbCredentials ? `按 Bean ${dbBeanId} / 账号 ${dbCredentials.username || '默认账号'} 筛选可见库` : '按数据源 Bean 与数据库账号筛选可见库'"
-          data-testid="dbm-credential-filter"
-          @click="openCredentialFilter"
-        />
-        <!-- 隐藏 / 显示左侧连接树：300px 的树在宽表下吃掉近三分之一横向空间，
-             列一多就只能横向滚。开关状态与表头/行显示同级，落在 dbm-view-pref 里，
-             F5 后保持。放在刷新之后而不是之前 —— 上面的 .rs-btn :first 契约不能破。 -->
-        <ReButton
-          layout="square"
-          :icon="showSidebar ? 'Fold' : 'Expand'"
-          :tip="showSidebar ? '隐藏左侧树' : '显示左侧树'"
-          data-testid="dbm-toggle-sidebar"
-          @click="showSidebar = !showSidebar"
-        />
-        <ReButton
-          layout="square"
-          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
-          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
-          aria-label="切换左右或上下排布"
-          data-testid="dbm-layout-toggle"
-          @click="toggleLayoutOrientation"
-        />
-        <!-- 单元格编辑撤销 / 重做：只对当前页签生效（切页签即清栈）。
-             键盘 Ctrl+Z / Ctrl+Y 走同一个入口，按钮是为了可发现。 -->
-        <span v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable" class="dbm-toolbar-sep" />
-        <template v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable">
-          <ReButton
-            layout="square"
-            icon="RefreshLeft"
-            tip="撤销上一次单元格编辑（Ctrl+Z）"
-            :disabled="!canUndoCell"
-            data-testid="dbm-undo"
-            @click="undoCellEdit"
-          />
-          <ReButton
-            layout="square"
-            icon="RefreshRight"
-            tip="重做（Ctrl+Y / Ctrl+Shift+Z）"
-            :disabled="!canRedoCell"
-            data-testid="dbm-redo"
-            @click="redoCellEdit"
-          />
-        </template>
-        <!-- 表视图设置簇：与 .dbm-table-view 同一 v-if 条件，表页签激活才出现。
-             表名/模式/动作那簇已上迁到左侧（.dbm-table-toolbar 锚类），
-             翻页器也跟上来 —— 网格上方不再留任何工具条。
-             每页条数不在这里选：它是分页模式的一部分，收在「分页模式」面板里，
-             同一件事只有一个入口，不会出现「翻页器改成 50、面板里还写着 20」。 -->
-        <template v-if="activeTabObj && activeTabObj.type === 'table'">
-          <div class="dbm-pager-bar">
-            <RePagination
-              v-if="showTotal"
-              v-model:current-page="tableData.page"
-              :total="tableData.total"
-              :page-size="tableData.pageSize"
-              pagination-layout="total, prev, pager, next"
-              @current-change="onPageChange"
-            />
-            <span v-else class="dbm-simple-pager">
-              <ReButton
-                layout="square"
-                icon="ArrowLeft"
-                tip="上一页"
-                :disabled="tableData.page <= 1"
-                @click="onPageChange(tableData.page - 1)"
-              />
-              <span class="dbm-hint">第 {{ tableData.page }} 页（未统计总数）</span>
-              <ReButton
-                layout="square"
-                icon="ArrowRight"
-                tip="下一页"
-                :disabled="!tableHasNext"
-                @click="onPageChange(tableData.page + 1)"
-              />
-            </span>
-            <!-- 持久统计：当前页行数 + 本次加载耗时。行数按「后端实际返回」算，
-                 不按 pageSize 猜 —— 末页 / 过滤后行数本来就少于页容量。 -->
-            <span class="dbm-pager-stat" data-testid="dbm-pager-stat">
-              {{ tableData.rows.length }} 行 · {{ tableLoadElapsedMs }} ms
-            </span>
-          </div>
-        </template>
-        <!-- 表视图设置簇：与 .dbm-table-view 同一 v-if 条件，表页签激活才出现 -->
-        <template v-if="activeTabObj && activeTabObj.type === 'table'">
-          <!-- 分页模式：把「统计总数」「每页条数」收进一个面板，而不是在顶栏摆一排开关。
-               注意这不是「启用分页」的开关 —— 分页始终存在，能切的只有「怎么翻」：
-               统计总数（COUNT，换来总页数）与每页条数。 -->
-          <el-popover
-            v-model:visible="pagerPanelVisible"
-            placement="bottom-end"
-            :width="272"
-            trigger="click"
-            popper-class="dbm-pager-popper"
-          >
-            <template #reference>
-              <ReButton
-                layout="square"
-                icon="Sort"
-                :tip="`分页模式：${showTotal ? '统计总数' : '逐页翻（不统计总数）'} · 每页 ${tableData.pageSize} 条`"
-                data-testid="dbm-pager-mode"
-              />
-            </template>
-            <div class="dbm-pager-config">
-              <div class="dbm-pager-config__title">分页模式</div>
-              <div class="dbm-pager-config__row">
-                <span class="dbm-pager-config__label">统计总数</span>
-                <ReRadioGroup v-model="showTotalValue" :capsule="false" size="small" aria-label="统计总数">
-                  <ReRadioButton value="yes">是</ReRadioButton>
-                  <ReRadioButton value="no">否</ReRadioButton>
-                </ReRadioGroup>
-              </div>
-              <p class="dbm-pager-config__hint">
-                选「否」跳过 COUNT(*)，只保留上一页 / 下一页：大表翻页更快，代价是看不到总页数。
-              </p>
-              <div class="dbm-pager-config__row">
-                <span class="dbm-pager-config__label">每页条数</span>
-                <ReSelect :model-value="tableData.pageSize" style="width: 108px" @change="onPageSizeChange">
-                  <ReOption v-for="s in PAGER_SIZES" :key="s" :label="`${s} 条`" :value="s" />
-                </ReSelect>
-              </div>
-            </div>
-          </el-popover>
-          <ReButton layout="square" icon="Operation" tip="列显示设置（显示 / 固定列）" @click="openColumnViewDialog" />
-          <ReButton layout="square" icon="SetUp" tip="恢复默认设置（视图偏好与各表筛选条件）" @click="resetViewSettings" />
-        </template>
-        <!-- 数据源选择已删除：独立路由 /db-manager 由外层数据源中心带 datasourceId 进入，
-             页内再放一个下拉会和外层左栏的选择打架（两个可改同一个值）。
-             这里只读展示当前浏览的数据源，切换请回到外层列表。 -->
-        <!-- 未提交事务的常驻收尾入口。
-             事务不挂在页签上（它绑数据源 + 库），但提交/回滚原来只长在查询视图的工具条里：
-             用户切到表页签、或把查询页签关掉，那个事务就变成「后端还开着、界面上点不到」。
-             这里把状态与两个收尾动作提到顶栏，任何页签下都能看到并处理。
-             查询视图里那套按钮保留 —— 那里的上下文最直接，不该为了统一把它拆掉。 -->
-        <span v-if="txId" class="dbm-tx-chip" data-testid="dbm-tx-chip">
-          <ReIcon name="WarningFilled" :size="13" class="dbm-tx-chip__icon" />
-          <span class="dbm-tx-chip__text">未提交事务 · {{ txDatabase || "默认库" }}</span>
-          <ReButton layout="square" type="success" icon="Select" tip="提交事务" :disabled="txBusy || queryInFlight > 0" @click="commitTx" />
-          <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" :disabled="txBusy || queryInFlight > 0" @click="rollbackTx" />
-        </span>
-        <!-- 数据源切换：切换后写回地址栏（加密），刷新不再需要重新点一次。
-             内嵌模式下数据源由宿主持有，仍显示只读 chip；data-testid 沿用 dbm-ds-chip。 -->
-        <ReSelect
-          v-if="!embedded"
-          class="dbm-ds-select"
-          data-testid="dbm-ds-chip"
-          size="small"
-          :model-value="String(currentDatasourceId ?? 0)"
-          :placeholder="currentDatasourceName"
-          :loading="loadingDatasources"
-          :teleported="true"
-          @update:model-value="onDatasourcePick"
-        >
-          <ReOption v-for="ds in datasourceOptions" :key="'dsc' + ds.value" :label="ds.label" :value="ds.value" />
-        </ReSelect>
-        <span v-else class="dbm-ds-chip" data-testid="dbm-ds-chip">
-          <ReIcon name="Coin" :size="13" />
-          {{ currentDatasourceName }}
-        </span>
-      </div>
-    </div>
-
-    <!-- VS Code 式工作区：ReLayout 承担「资源管理器 | 编辑区」分栏，页签与状态栏仍由本页提供 -->
-    <ReLayout
+    <!-- Winc 工作台外壳：顶栏（JD 徽标 / 标题 / 连接状态 / 窗口动作）+ 连接树侧栏 + 编辑器动作工具条 + 页签编辑区 + 大纲 + Winc 状态栏 -->
+    <DsWincWorkbench
       v-model:orientation="layoutOrientation"
-      class="dbm-body"
-      :show-sidebar="showSidebar"
+      v-model:show-sidebar="showSidebar"
+      class="dbm-winc"
+      title="数据库管理"
+      icon="Coin"
+      badge="JD"
+      :status-text="wincStatusText"
+      :status-tone="wincStatusTone"
+      :meta="currentDatasourceName"
       :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
+      :sidebar-title="currentDatasourceName"
+      sidebar-icon="Coin"
       :sidebar-width="300"
-      :min-width="240"
-      :max-width="560"
+      :sidebar-min="240"
+      :sidebar-max="560"
       storage-key="dbm.explorer.width.v1"
       panel-title="大纲"
+      :loading="null"
+      language="SQL"
+      :workspace="currentDatasourceName"
+      :breadcrumb="dbmBreadcrumb"
+      :status-items="dbmStatusItems"
+      :popout-query="{ datasourceId: currentDatasourceId }"
     >
+      <!-- 侧栏头业务动作（折叠开关由 DsWincWorkbench 自带；原 .dbm-explorer-head 的标题改由 explorer-head 承载） -->
+      <template #explorer-actions>
+        <ReButton layout="square" size="small" icon="Plus" tip="新建查询" aria-label="新建查询" @click="openNewQuery" />
+        <ReButton layout="square" size="small" icon="Refresh" tip="刷新连接树" aria-label="刷新连接树" @click="refreshTree" />
+      </template>
+
       <template #sidebar>
       <!-- 左侧连接树 -->
       <!-- v-show 而非 v-if：保留树的展开状态与滚动位置，切回来不用重新点开 -->
       <div class="dbm-sidebar" @contextmenu.prevent="onSidebarContextMenu">
-        <!-- 资源管理器标题行：与 VSCode 的 EXPLORER 标题同位置，
-             右侧动作只在 hover 时显形，避免和树里的图标抢注意力。 -->
-        <div class="dbm-explorer-head">
-          <span class="dbm-explorer-title" :title="currentDatasourceName">{{ currentDatasourceName }}</span>
-          <div class="dbm-explorer-actions">
-            <ReButton layout="square" size="small" icon="Plus" tip="新建查询" aria-label="新建查询" @click="openNewQuery" />
-            <ReButton layout="square" size="small" icon="Refresh" tip="刷新连接树" aria-label="刷新连接树" @click="refreshTree" />
-            <ReButton layout="square" size="small" icon="Fold" tip="收起左侧树" aria-label="收起左侧树" @click="showSidebar = false" />
-          </div>
-        </div>
         <!-- 树头部：搜索 + 计数。层级 / 右键菜单 / 懒加载都沿用原实现，
              搜索只做过滤与自动展开，清空后回到原来的展开状态。 -->
         <div class="dbm-tree-head">
@@ -576,533 +281,866 @@
       </div>
       </template>
 
-      <template #default>
-      <!-- 右侧内容区 -->
-      <div class="dbm-content" @contextmenu="onContentBlankContextMenu">
-        <!-- 标签页（第九批：支持右键关闭当前/其他/全部） -->
-        <div class="dbm-tabs" @contextmenu.prevent>
-          <div
-            v-for="tab in tabs"
-            :key="tab.id"
-            class="dbm-tab"
-            :class="{ active: activeTab === tab.id }"
-            @click="selectTab(tab.id)"
-            @contextmenu.prevent="onTabContextMenu($event, tab.id)"
-          >
-            <ReIcon
-              :name="tab.type === 'query' ? 'Edit' : tab.type === 'object'
-                ? (DB_OBJECT_CATEGORIES.find(c => c.value === tab.objectCategory)?.icon ?? 'Document')
-                : tab.type === 'users' ? 'User' : 'Grid'"
-              size="12"
-            />
-            <span class="dbm-tab-title" :title="tab.title">{{ tab.title }}</span>
-            <ReIcon name="Close" size="12" class="dbm-tab-close" @click.stop="closeTab(tab.id)" />
-          </div>
-          <!-- 页签条常驻 + 号：与 VSCode 的新建标签位置一致，动作复用「新建查询」 -->
-          <ReButton
-            layout="square"
-            size="small"
-            icon="Plus"
-            tip="新建查询"
-            aria-label="新建查询"
-            class="dbm-tab-add"
-            data-testid="dbm-tab-add"
-            @click="openNewQuery"
+      <!-- 数据库工作区：原 dbm-toolbar 降为编辑器动作工具条（表名/查找/过滤/新增/导出/分页/数据源切换），其下为页签编辑器 -->
+      <div class="dbm-main">
+  <!-- 顶部工具栏
+       页面级动作只留数据源切换与一个刷新：新建查询 / 新建库表 / 导入数据已下沉到右键菜单
+       （表 / 库 / 空白 三套），与 Navicat 的操作面一致。
+       表页签激活时把表名 / 模式 / 动作 / 分页全部挂到 hero：
+       左侧吃下表名 + 字段-注释-类型 + 数据模式 + 新增/导出/刷新/清空，
+       右侧在刷新树之后跟上分页条 —— 网格上方不再单独占行，数据区多出一整行。 -->
+  <div class="dbm-toolbar re-surface re-surface--dense">
+    <!-- IDE 活动图标行：位置对齐 VSCode「活动栏置顶」的截图。
+         每个图标都绑定既有动作，不新增业务能力。 -->
+    <div class="dbm-ide-actions" role="toolbar" aria-label="控制台快捷入口">
+      <ReButton
+        layout="square"
+        size="small"
+        icon="Coin"
+        tip="资源管理器"
+        aria-label="资源管理器"
+        :type="showSidebar ? 'primary' : ''"
+        data-testid="dbm-ide-explorer"
+        @click="showSidebar = !showSidebar"
+      />
+      <ReButton
+        layout="square"
+        size="small"
+        icon="Search"
+        tip="搜索表 / 视图 / 字段"
+        aria-label="搜索表 / 视图 / 字段"
+        data-testid="dbm-ide-search"
+        @click="focusTreeSearch"
+      />
+      <ReButton
+        layout="square"
+        size="small"
+        icon="EditPen"
+        tip="新建查询"
+        aria-label="新建查询"
+        data-testid="dbm-ide-new-query"
+        @click="openNewQuery"
+      />
+      <ReButton
+        layout="square"
+        size="small"
+        icon="Refresh"
+        tip="刷新连接树"
+        aria-label="刷新连接树"
+        data-testid="dbm-ide-refresh"
+        @click="refreshTree"
+      />
+      <span class="dbm-ide-actions__spacer" />
+      <ReButton
+        layout="square"
+        size="small"
+        icon="Setting"
+        tip="列显示设置"
+        aria-label="列显示设置"
+        data-testid="dbm-ide-columns"
+        @click="openColumnViewDialog"
+      />
+    </div>
+    <!-- 表数据视图的名字 / 模式 / 动作已上迁到这里：网格上方不再单独占一整行工具条，
+          数据区因此多出一整行。标记 dbm-table-toolbar 锚类是为了让验收套件
+          （.dbm-table-toolbar 下的按钮选择器）继续命中这簇控件；分页器在
+          右侧簇的 .dbm-pager-bar 里，套件按其自身作用域选择，不走本锚类。 -->
+    <template v-if="activeTabObj && activeTabObj.type === 'table'">
+      <div class="dbm-toolbar-left dbm-table-toolbar">
+        <span class="dbm-crumbs" data-testid="dbm-crumbs">
+          <span class="dbm-crumb">{{ currentDatasourceName }}</span>
+          <span class="dbm-crumb-sep" aria-hidden="true">›</span>
+          <span class="dbm-table-name dbm-crumb dbm-crumb--current">{{ qualified(activeTabObj) }}</span>
+        </span>
+        <ReButton
+          layout="square"
+          icon="ZoomIn"
+          tip="在当前页查找（Ctrl+F）"
+          data-testid="dbm-find-open"
+          @click="openFind"
+        />
+        <!-- 过滤入口：WHERE / 全表搜索 / 高级筛选整体收进抽屉（原网格上方的过滤横条已移除，
+             数据区因此多出一整行）。过滤是否生效改由这枚按钮表达 —— 激活态描边 +
+             条件计数徽标，数据被筛过这件事仍摆在明面上。 -->
+        <button
+          type="button"
+          class="dbm-filter-trigger"
+          :class="{ 'is-active': filterActive }"
+          data-testid="dbm-filter-open"
+          @click="openFilterDrawer"
+        >
+          <ReIcon name="Filter" :size="13" />
+          <span>过滤</span>
+          <span v-if="filterActive" class="dbm-filter-trigger__count" data-testid="dbm-filter-count">{{ filterConditionCount }}</span>
+        </button>
+        <!-- 显示模式不再在顶栏占一排胶囊：表头 / 行显示开关都收进「表头右键」菜单
+             （同一份状态源，不是两份实现）。
+             顶栏只留表名与动作，数据区多出一整行高度。 -->
+        <span class="dbm-spacer" />
+        <ReButton v-if="!isCurrentFileTable" layout="square" type="primary" icon="Plus" tip="新增行" @click="openAddRowDialog" />
+        <ReButton
+          layout="square"
+          icon="Download"
+          :tip="isCurrentFileTable ? '导出只读 CSV' : '导出数据'"
+          @click="openExportDialog(activeTabObj.tableName, activeTabObj.database)"
+        />
+        <ReButton layout="square" icon="Refresh" tip="刷新数据" @click="refreshTableData" />
+        <ReButton
+          v-if="!isCurrentFileTable"
+          layout="square"
+          type="danger"
+          plain
+          icon="Delete"
+          tip="清空表"
+          @click="confirmTruncate(activeTabObj.tableName, activeTabObj.database)"
+        />
+        <!-- 全空列折叠提示与行选择操作：原挂在网格上方的过滤条尾部，
+             过滤条移除后上收到顶栏（语义不变：徽标可点开列显示设置恢复）。 -->
+        <span
+          v-if="autoHiddenColumns.length"
+          class="dbm-filter-badge dbm-autohide-badge"
+          :title="`已自动折叠全空列：${autoHiddenColumns.join('、')}（点击恢复）`"
+          @click="openColumnViewDialog"
+        >空列折叠 {{ autoHiddenColumns.length }}</span>
+        <span v-if="selection.length" class="dbm-sel-count">已选 {{ selection.length }} 行</span>
+        <ReButton
+          v-if="selection.length && !isCurrentFileTable"
+          layout="square"
+          type="danger"
+          plain
+          icon="Delete"
+          :tip="`删除选中的 ${selection.length} 行`"
+          @click="deleteSelectedRows"
+        />
+      </div>
+    </template>
+    <template v-else>
+      <div class="dbm-toolbar-left">
+        <span class="dbm-toolbar-hint">右键表 / 库 / 空白处可执行新建、导入导出等操作</span>
+      </div>
+    </template>
+    <div class="dbm-toolbar-right">
+      <!-- 刷新连接树必须保持 DOM 第一位：套件用 .dbm-toolbar-right .rs-btn :first 命中它 -->
+      <ReButton layout="square" icon="Refresh" tip="刷新连接树" data-testid="dsm-btn-refresh" @click="refreshTree" />
+      <ReButton
+        layout="square"
+        :icon="dbCredentials ? 'FilterFilled' : 'Filter'"
+        :tip="dbCredentials ? `按 Bean ${dbBeanId} / 账号 ${dbCredentials.username || '默认账号'} 筛选可见库` : '按数据源 Bean 与数据库账号筛选可见库'"
+        data-testid="dbm-credential-filter"
+        @click="openCredentialFilter"
+      />
+      <!-- 隐藏 / 显示左侧连接树：300px 的树在宽表下吃掉近三分之一横向空间，
+           列一多就只能横向滚。开关状态与表头/行显示同级，落在 dbm-view-pref 里，
+           F5 后保持。放在刷新之后而不是之前 —— 上面的 .rs-btn :first 契约不能破。 -->
+      <ReButton
+        layout="square"
+        :icon="showSidebar ? 'Fold' : 'Expand'"
+        :tip="showSidebar ? '隐藏左侧树' : '显示左侧树'"
+        data-testid="dbm-toggle-sidebar"
+        @click="showSidebar = !showSidebar"
+      />
+      <ReButton
+        layout="square"
+        :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+        :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+        aria-label="切换左右或上下排布"
+        data-testid="dbm-layout-toggle"
+        @click="toggleLayoutOrientation"
+      />
+      <!-- 单元格编辑撤销 / 重做：只对当前页签生效（切页签即清栈）。
+           键盘 Ctrl+Z / Ctrl+Y 走同一个入口，按钮是为了可发现。 -->
+      <span v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable" class="dbm-toolbar-sep" />
+      <template v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable">
+        <ReButton
+          layout="square"
+          icon="RefreshLeft"
+          tip="撤销上一次单元格编辑（Ctrl+Z）"
+          :disabled="!canUndoCell"
+          data-testid="dbm-undo"
+          @click="undoCellEdit"
+        />
+        <ReButton
+          layout="square"
+          icon="RefreshRight"
+          tip="重做（Ctrl+Y / Ctrl+Shift+Z）"
+          :disabled="!canRedoCell"
+          data-testid="dbm-redo"
+          @click="redoCellEdit"
+        />
+      </template>
+      <!-- 表视图设置簇：与 .dbm-table-view 同一 v-if 条件，表页签激活才出现。
+           表名/模式/动作那簇已上迁到左侧（.dbm-table-toolbar 锚类），
+           翻页器也跟上来 —— 网格上方不再留任何工具条。
+           每页条数不在这里选：它是分页模式的一部分，收在「分页模式」面板里，
+           同一件事只有一个入口，不会出现「翻页器改成 50、面板里还写着 20」。 -->
+      <template v-if="activeTabObj && activeTabObj.type === 'table'">
+        <div class="dbm-pager-bar">
+          <RePagination
+            v-if="showTotal"
+            v-model:current-page="tableData.page"
+            :total="tableData.total"
+            :page-size="tableData.pageSize"
+            pagination-layout="total, prev, pager, next"
+            @current-change="onPageChange"
           />
+          <span v-else class="dbm-simple-pager">
+            <ReButton
+              layout="square"
+              icon="ArrowLeft"
+              tip="上一页"
+              :disabled="tableData.page <= 1"
+              @click="onPageChange(tableData.page - 1)"
+            />
+            <span class="dbm-hint">第 {{ tableData.page }} 页（未统计总数）</span>
+            <ReButton
+              layout="square"
+              icon="ArrowRight"
+              tip="下一页"
+              :disabled="!tableHasNext"
+              @click="onPageChange(tableData.page + 1)"
+            />
+          </span>
+          <!-- 持久统计：当前页行数 + 本次加载耗时。行数按「后端实际返回」算，
+               不按 pageSize 猜 —— 末页 / 过滤后行数本来就少于页容量。 -->
+          <span class="dbm-pager-stat" data-testid="dbm-pager-stat">
+            {{ tableData.rows.length }} 行 · {{ tableLoadElapsedMs }} ms
+          </span>
         </div>
+      </template>
+      <!-- 表视图设置簇：与 .dbm-table-view 同一 v-if 条件，表页签激活才出现 -->
+      <template v-if="activeTabObj && activeTabObj.type === 'table'">
+        <!-- 分页模式：把「统计总数」「每页条数」收进一个面板，而不是在顶栏摆一排开关。
+             注意这不是「启用分页」的开关 —— 分页始终存在，能切的只有「怎么翻」：
+             统计总数（COUNT，换来总页数）与每页条数。 -->
+        <el-popover
+          v-model:visible="pagerPanelVisible"
+          placement="bottom-end"
+          :width="272"
+          trigger="click"
+          popper-class="dbm-pager-popper"
+        >
+          <template #reference>
+            <ReButton
+              layout="square"
+              icon="Sort"
+              :tip="`分页模式：${showTotal ? '统计总数' : '逐页翻（不统计总数）'} · 每页 ${tableData.pageSize} 条`"
+              data-testid="dbm-pager-mode"
+            />
+          </template>
+          <div class="dbm-pager-config">
+            <div class="dbm-pager-config__title">分页模式</div>
+            <div class="dbm-pager-config__row">
+              <span class="dbm-pager-config__label">统计总数</span>
+              <ReRadioGroup v-model="showTotalValue" :capsule="false" size="small" aria-label="统计总数">
+                <ReRadioButton value="yes">是</ReRadioButton>
+                <ReRadioButton value="no">否</ReRadioButton>
+              </ReRadioGroup>
+            </div>
+            <p class="dbm-pager-config__hint">
+              选「否」跳过 COUNT(*)，只保留上一页 / 下一页：大表翻页更快，代价是看不到总页数。
+            </p>
+            <div class="dbm-pager-config__row">
+              <span class="dbm-pager-config__label">每页条数</span>
+              <ReSelect :model-value="tableData.pageSize" style="width: 108px" @change="onPageSizeChange">
+                <ReOption v-for="s in PAGER_SIZES" :key="s" :label="`${s} 条`" :value="s" />
+              </ReSelect>
+            </div>
+          </div>
+        </el-popover>
+        <ReButton layout="square" icon="Operation" tip="列显示设置（显示 / 固定列）" @click="openColumnViewDialog" />
+        <ReButton layout="square" icon="SetUp" tip="恢复默认设置（视图偏好与各表筛选条件）" @click="resetViewSettings" />
+      </template>
+      <!-- 数据源选择已删除：独立路由 /db-manager 由外层数据源中心带 datasourceId 进入，
+           页内再放一个下拉会和外层左栏的选择打架（两个可改同一个值）。
+           这里只读展示当前浏览的数据源，切换请回到外层列表。 -->
+      <!-- 未提交事务的常驻收尾入口。
+           事务不挂在页签上（它绑数据源 + 库），但提交/回滚原来只长在查询视图的工具条里：
+           用户切到表页签、或把查询页签关掉，那个事务就变成「后端还开着、界面上点不到」。
+           这里把状态与两个收尾动作提到顶栏，任何页签下都能看到并处理。
+           查询视图里那套按钮保留 —— 那里的上下文最直接，不该为了统一把它拆掉。 -->
+      <span v-if="txId" class="dbm-tx-chip" data-testid="dbm-tx-chip">
+        <ReIcon name="WarningFilled" :size="13" class="dbm-tx-chip__icon" />
+        <span class="dbm-tx-chip__text">未提交事务 · {{ txDatabase || "默认库" }}</span>
+        <ReButton layout="square" type="success" icon="Select" tip="提交事务" :disabled="txBusy || queryInFlight > 0" @click="commitTx" />
+        <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" :disabled="txBusy || queryInFlight > 0" @click="rollbackTx" />
+      </span>
+      <!-- 数据源切换：切换后写回地址栏（加密），刷新不再需要重新点一次。
+           内嵌模式下数据源由宿主持有，仍显示只读 chip；data-testid 沿用 dbm-ds-chip。 -->
+      <ReSelect
+        v-if="!embedded"
+        class="dbm-ds-select"
+        data-testid="dbm-ds-chip"
+        size="small"
+        :model-value="String(currentDatasourceId ?? 0)"
+        :placeholder="currentDatasourceName"
+        :loading="loadingDatasources"
+        :teleported="true"
+        @update:model-value="onDatasourcePick"
+      >
+        <ReOption v-for="ds in datasourceOptions" :key="'dsc' + ds.value" :label="ds.label" :value="ds.value" />
+      </ReSelect>
+      <span v-else class="dbm-ds-chip" data-testid="dbm-ds-chip">
+        <ReIcon name="Coin" :size="13" />
+        {{ currentDatasourceName }}
+      </span>
+</div>
+  </div>
+    <!-- 右侧内容区 -->
+    <div class="dbm-content" @contextmenu="onContentBlankContextMenu">
+      <!-- 标签页（第九批：支持右键关闭当前/其他/全部） -->
+      <div class="dbm-tabs" @contextmenu.prevent>
+        <div
+          v-for="tab in tabs"
+          :key="tab.id"
+          class="dbm-tab"
+          :class="{ active: activeTab === tab.id }"
+          @click="selectTab(tab.id)"
+          @contextmenu.prevent="onTabContextMenu($event, tab.id)"
+        >
+          <ReIcon
+            :name="tab.type === 'query' ? 'Edit' : tab.type === 'object'
+              ? (DB_OBJECT_CATEGORIES.find(c => c.value === tab.objectCategory)?.icon ?? 'Document')
+              : tab.type === 'users' ? 'User' : 'Grid'"
+            size="12"
+          />
+          <span class="dbm-tab-title" :title="tab.title">{{ tab.title }}</span>
+          <ReIcon name="Close" size="12" class="dbm-tab-close" @click.stop="closeTab(tab.id)" />
+        </div>
+        <!-- 页签条常驻 + 号：与 VSCode 的新建标签位置一致，动作复用「新建查询」 -->
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Plus"
+          tip="新建查询"
+          aria-label="新建查询"
+          class="dbm-tab-add"
+          data-testid="dbm-tab-add"
+          @click="openNewQuery"
+        />
+      </div>
 
-        <!-- 表数据视图：表名/模式/动作/分页已全部上迁到顶部工具条（要求 1），
-              过滤收进顶栏「过滤」按钮的抽屉；这里只剩可选的当前页查找条 + 表格本身。 -->
-        <div v-if="activeTabObj && activeTabObj.type === 'table'" class="dbm-table-view">
-          <!-- 过滤条已移除：WHERE / 全表搜索 / 高级筛选收进顶栏「过滤」按钮的数据过滤抽屉，
-               网格上方只剩可选的当前页查找条，数据区多出一整行。 -->
-          <!-- 当前页查找：只搜已加载的这一页，不改服务端过滤条件。
-               Enter 下一个、Shift+Enter 上一个、Esc 关闭。 -->
-          <ReSearch
-            v-if="findOpen"
-            class="dbm-find-bar"
-            data-testid="dbm-find-bar"
-            title="当前页查找"
-            :show-search-btn="false"
-            :show-reset-btn="false"
-            padding="0"
-            :bordered="false"
-          >
-            <template #default>
-              <span class="dbm-find-input-wrap">
-                <ReIcon name="ZoomIn" :size="13" class="dbm-find-icon" />
+      <!-- 表数据视图：表名/模式/动作/分页已全部上迁到顶部工具条（要求 1），
+            过滤收进顶栏「过滤」按钮的抽屉；这里只剩可选的当前页查找条 + 表格本身。 -->
+      <div v-if="activeTabObj && activeTabObj.type === 'table'" class="dbm-table-view">
+        <!-- 过滤条已移除：WHERE / 全表搜索 / 高级筛选收进顶栏「过滤」按钮的数据过滤抽屉，
+             网格上方只剩可选的当前页查找条，数据区多出一整行。 -->
+        <!-- 当前页查找：只搜已加载的这一页，不改服务端过滤条件。
+             Enter 下一个、Shift+Enter 上一个、Esc 关闭。 -->
+        <ReSearch
+          v-if="findOpen"
+          class="dbm-find-bar"
+          data-testid="dbm-find-bar"
+          title="当前页查找"
+          :show-search-btn="false"
+          :show-reset-btn="false"
+          padding="0"
+          :bordered="false"
+        >
+          <template #default>
+            <span class="dbm-find-input-wrap">
+              <ReIcon name="ZoomIn" :size="13" class="dbm-find-icon" />
+              <ReInput
+                v-model="findQuery"
+                data-testid="dbm-find-input"
+                class="dbm-filter-input"
+                placeholder="在当前页查找（Enter 下一个 / Esc 关闭）"
+                aria-label="在当前页查找"
+                clearable
+                @keyup.enter="onFindEnter"
+                @keyup.esc="closeFind"
+              />
+            </span>
+          </template>
+          <template #actions>
+            <span class="dbm-find-count" data-testid="dbm-find-count" aria-live="polite">
+              {{ findMatches.length ? `${findCursor + 1}/${findMatches.length}` : "0/0" }}
+            </span>
+            <ReButton layout="square" icon="ArrowUp" tip="上一个（Shift+Enter）" aria-label="查找上一个" @click="stepFind(-1)" />
+            <ReButton layout="square" icon="ArrowDown" tip="下一个（Enter）" aria-label="查找下一个" @click="stepFind(1)" />
+            <ReButton layout="square" icon="Close" tip="关闭（Esc）" aria-label="关闭当前页查找" @click="closeFind" />
+          </template>
+        </ReSearch>
+        <!-- 行/单元格操作走右键菜单（无操作列）；列可拖拽调序 —— ReTable 默认关闭，控制台这里开 -->
+        <!-- 表头右键用 ReTable 的 @header-contextmenu 事件（不是原生 @contextmenu）：
+             它把「右键的是哪一列」一起给出来，「设置列宽…」「调整列宽以适应内容」
+             都需要知道目标列；而且两套引擎（vxe / element）都会走到同一个事件上。
+             ReTable 自己不 preventDefault，浏览器默认菜单要在这里拦。
+             单元格区域不受影响 —— ReTable 自己的 .re-ctx-menu 照旧走 context-menu-select。 -->
+        <!-- 高度：不开查找时吃满视图；开查找时让出查找条（32px 高 + 4px 下边距 + 10px gap = 46px）。
+             过滤条已移除进抽屉，网格上方只剩这一条可选的查找栏。 -->
+        <ReTable
+          ref="dataGridRef"
+          :data="tableData.rows"
+          :columns="tableColumns"
+          :row-key="gridRowKey"
+          :loading="tableLoading"
+          :pagination="false"
+          :border="true"
+          column-draggable
+          :table-id="tableGridId"
+          :header-show-overflow-tooltip="true"
+          show-selection
+          show-index
+          index-label="#"
+          index-width="46"
+          index-align="center"
+          index-fixed="left"
+          stripe
+          size="mini"
+          :height="findOpen ? 'calc(100% - 46px)' : '100%'"
+          :context-menu="isCurrentFileTable ? undefined : gridMenuItems"
+          area-select
+          :area-clip="false"
+          @header-contextmenu="onGridHeaderContextMenu"
+          @selection-change="onSelectionChange"
+          @sort-change="onSortChange"
+          @context-menu-select="onGridMenuSelect"
+        >
+          <template v-for="col in tableData.columns" :key="'cell-' + col" #[`col-${col}`]="{ row, value }">
+            <div v-if="editingCell && editingCell.row === row && editingCell.column === col" class="dbm-cell-edit" @click.stop>
+              <!-- 日期 / 时间列：弹选择器、选完即存（autoCommit）。
+                   以前这里一律是文本框，DATETIME / TIME 得手敲 "2026-10-26 12:00:00"，
+                   格式敲错就直接写进库或报错。 -->
+              <DbTemporalEditor
+                v-if="temporalKindOf(col, editingCell.value)"
+                :type="columnTypes.get(col)"
+                :model-value="editingCell.value"
+                size="small"
+                autofocus
+                auto-commit
+                @update:model-value="setEditingCellValue"
+                @commit="saveCell(row, col)"
+                @cancel="cancelCell"
+              />
+              <div v-else class="dbm-cell-edit__row">
                 <ReInput
-                  v-model="findQuery"
-                  data-testid="dbm-find-input"
-                  class="dbm-filter-input"
-                  placeholder="在当前页查找（Enter 下一个 / Esc 关闭）"
-                  aria-label="在当前页查找"
-                  clearable
-                  @keyup.enter="onFindEnter"
-                  @keyup.esc="closeFind"
-                />
-              </span>
-            </template>
-            <template #actions>
-              <span class="dbm-find-count" data-testid="dbm-find-count" aria-live="polite">
-                {{ findMatches.length ? `${findCursor + 1}/${findMatches.length}` : "0/0" }}
-              </span>
-              <ReButton layout="square" icon="ArrowUp" tip="上一个（Shift+Enter）" aria-label="查找上一个" @click="stepFind(-1)" />
-              <ReButton layout="square" icon="ArrowDown" tip="下一个（Enter）" aria-label="查找下一个" @click="stepFind(1)" />
-              <ReButton layout="square" icon="Close" tip="关闭（Esc）" aria-label="关闭当前页查找" @click="closeFind" />
-            </template>
-          </ReSearch>
-          <!-- 行/单元格操作走右键菜单（无操作列）；列可拖拽调序 —— ReTable 默认关闭，控制台这里开 -->
-          <!-- 表头右键用 ReTable 的 @header-contextmenu 事件（不是原生 @contextmenu）：
-               它把「右键的是哪一列」一起给出来，「设置列宽…」「调整列宽以适应内容」
-               都需要知道目标列；而且两套引擎（vxe / element）都会走到同一个事件上。
-               ReTable 自己不 preventDefault，浏览器默认菜单要在这里拦。
-               单元格区域不受影响 —— ReTable 自己的 .re-ctx-menu 照旧走 context-menu-select。 -->
-          <!-- 高度：不开查找时吃满视图；开查找时让出查找条（32px 高 + 4px 下边距 + 10px gap = 46px）。
-               过滤条已移除进抽屉，网格上方只剩这一条可选的查找栏。 -->
-          <ReTable
-            ref="dataGridRef"
-            :data="tableData.rows"
-            :columns="tableColumns"
-            :row-key="gridRowKey"
-            :loading="tableLoading"
-            :pagination="false"
-            :border="true"
-            column-draggable
-            :table-id="tableGridId"
-            :header-show-overflow-tooltip="true"
-            show-selection
-            show-index
-            index-label="#"
-            index-width="46"
-            index-align="center"
-            index-fixed="left"
-            stripe
-            size="mini"
-            :height="findOpen ? 'calc(100% - 46px)' : '100%'"
-            :context-menu="isCurrentFileTable ? undefined : gridMenuItems"
-            area-select
-            :area-clip="false"
-            @header-contextmenu="onGridHeaderContextMenu"
-            @selection-change="onSelectionChange"
-            @sort-change="onSortChange"
-            @context-menu-select="onGridMenuSelect"
-          >
-            <template v-for="col in tableData.columns" :key="'cell-' + col" #[`col-${col}`]="{ row, value }">
-              <div v-if="editingCell && editingCell.row === row && editingCell.column === col" class="dbm-cell-edit" @click.stop>
-                <!-- 日期 / 时间列：弹选择器、选完即存（autoCommit）。
-                     以前这里一律是文本框，DATETIME / TIME 得手敲 "2026-10-26 12:00:00"，
-                     格式敲错就直接写进库或报错。 -->
-                <DbTemporalEditor
-                  v-if="temporalKindOf(col, editingCell.value)"
-                  :type="columnTypes.get(col)"
                   :model-value="editingCell.value"
-                  size="small"
                   autofocus
-                  auto-commit
+                  focus-right
+                  type="text"
                   @update:model-value="setEditingCellValue"
-                  @commit="saveCell(row, col)"
-                  @cancel="cancelCell"
+                  @keyup.enter="onCellEnter($event, row, col)"
+                  @keyup.esc="cancelCell"
+                  @blur="onEditBlur(row, col)"
                 />
-                <div v-else class="dbm-cell-edit__row">
-                  <ReInput
-                    :model-value="editingCell.value"
-                    autofocus
-                    focus-right
-                    type="text"
-                    @update:model-value="setEditingCellValue"
-                    @keyup.enter="onCellEnter($event, row, col)"
-                    @keyup.esc="cancelCell"
-                    @blur="onEditBlur(row, col)"
-                  />
-                  <!-- 显式确认：✓ 保存 / × 取消。失焦与 Enter 已经能提交，
-                       但「改完想确认」没有可见落点，用户只能凭手感赌 blur 会提交；
-                       这两个按钮把保存 / 取消变成显式动作。
-                       @mousedown.prevent 同 NULL 按钮：不让按下瞬间先触发 blur 提交。 -->
-                  <button
-                    type="button"
-                    class="dbm-cell-null-btn dbm-cell-save-btn"
-                    title="保存（Enter）"
-                    data-testid="dbm-cell-save"
-                    @mousedown.prevent
-                    @click.stop="saveCell(row, col)"
-                  >✓</button>
-                  <button
-                    type="button"
-                    class="dbm-cell-null-btn dbm-cell-cancel-btn"
-                    title="取消（Esc）"
-                    data-testid="dbm-cell-cancel"
-                    @mousedown.prevent
-                    @click.stop="cancelCell"
-                  >×</button>
-                  <!-- 显式写 NULL：清空输入框保存的是空串（所见即所得），
-                       NULL 变成一个需要明确点一下的动作，不再靠「清空」去猜。
-                       数字列没有空串语义，空就是 NULL，不需要这个按钮；
-                       主键列通常 NOT NULL，给了按钮也是点了必报错，直接不渲染。
-                       @mousedown.prevent 必须加：否则按下瞬间输入框先 blur 提交，
-                       等 click 到达时编辑器已经关了。 -->
-                  <button
-                    v-if="!isNumericCol(col) && !pkColumns.has(col)"
-                    type="button"
-                    class="dbm-cell-null-btn"
-                    title="写入 NULL（清空输入框则保存为空字符串）"
-                    data-testid="dbm-cell-null"
-                    @mousedown.prevent
-                    @click.stop="saveCellNull(row, col)"
-                  >NULL</button>
-                </div>
-              </div>
-              <!-- 二进制 / 长文本：不进格内编辑，走 Blob Viewer -->
-              <div
-                v-else-if="isBinaryCol(col) || isLongTextCol(col)"
-                class="dbm-cell-box"
-              >
+                <!-- 显式确认：✓ 保存 / × 取消。失焦与 Enter 已经能提交，
+                     但「改完想确认」没有可见落点，用户只能凭手感赌 blur 会提交；
+                     这两个按钮把保存 / 取消变成显式动作。
+                     @mousedown.prevent 同 NULL 按钮：不让按下瞬间先触发 blur 提交。 -->
                 <button
                   type="button"
-                  class="dbm-cell-blob"
-                  :aria-label="`打开 ${col} 的内容查看器`"
-                  @click.stop="openBlobViewer(row, col, value)"
-                >
-                  <ReIcon :name="blobIcon(col, value)" :size="12" />
-                  <span class="dbm-cell-blob-text">{{ blobSummary(col, value) }}</span>
-                </button>
+                  class="dbm-cell-null-btn dbm-cell-save-btn"
+                  title="保存（Enter）"
+                  data-testid="dbm-cell-save"
+                  @mousedown.prevent
+                  @click.stop="saveCell(row, col)"
+                >✓</button>
+                <button
+                  type="button"
+                  class="dbm-cell-null-btn dbm-cell-cancel-btn"
+                  title="取消（Esc）"
+                  data-testid="dbm-cell-cancel"
+                  @mousedown.prevent
+                  @click.stop="cancelCell"
+                >×</button>
+                <!-- 显式写 NULL：清空输入框保存的是空串（所见即所得），
+                     NULL 变成一个需要明确点一下的动作，不再靠「清空」去猜。
+                     数字列没有空串语义，空就是 NULL，不需要这个按钮；
+                     主键列通常 NOT NULL，给了按钮也是点了必报错，直接不渲染。
+                     @mousedown.prevent 必须加：否则按下瞬间输入框先 blur 提交，
+                     等 click 到达时编辑器已经关了。 -->
+                <button
+                  v-if="!isNumericCol(col) && !pkColumns.has(col)"
+                  type="button"
+                  class="dbm-cell-null-btn"
+                  title="写入 NULL（清空输入框则保存为空字符串）"
+                  data-testid="dbm-cell-null"
+                  @mousedown.prevent
+                  @click.stop="saveCellNull(row, col)"
+                >NULL</button>
               </div>
-              <div v-else class="dbm-cell-box">
-                <span
-                  class="dbm-cell-value"
-                  :class="{
-                    'dbm-cell-pk': pkColumns.has(col),
-                    'dbm-cell-null': isNullCell(value),
-                    'dbm-cell-empty': isEmptyStringCell(value),
-                    'dbm-cell-hit': findHit?.row === row && findHit?.column === col,
-                  }"
-                  :title="cellTitles.get(col) || ''"
-                  @click="isCurrentFileTable ? undefined : startEditCell(row, col, value)"
-                >{{ formatCellValue(value) }}</span>
-                <span v-if="showRowComments && columnComment(col)" class="dbm-cell-comment">{{ columnComment(col) }}</span>
-              </div>
+            </div>
+            <!-- 二进制 / 长文本：不进格内编辑，走 Blob Viewer -->
+            <div
+              v-else-if="isBinaryCol(col) || isLongTextCol(col)"
+              class="dbm-cell-box"
+            >
+              <button
+                type="button"
+                class="dbm-cell-blob"
+                :aria-label="`打开 ${col} 的内容查看器`"
+                @click.stop="openBlobViewer(row, col, value)"
+              >
+                <ReIcon :name="blobIcon(col, value)" :size="12" />
+                <span class="dbm-cell-blob-text">{{ blobSummary(col, value) }}</span>
+              </button>
+            </div>
+            <div v-else class="dbm-cell-box">
+              <span
+                class="dbm-cell-value"
+                :class="{
+                  'dbm-cell-pk': pkColumns.has(col),
+                  'dbm-cell-null': isNullCell(value),
+                  'dbm-cell-empty': isEmptyStringCell(value),
+                  'dbm-cell-hit': findHit?.row === row && findHit?.column === col,
+                }"
+                :title="cellTitles.get(col) || ''"
+                @click="isCurrentFileTable ? undefined : startEditCell(row, col, value)"
+              >{{ formatCellValue(value) }}</span>
+              <span v-if="showRowComments && columnComment(col)" class="dbm-cell-comment">{{ columnComment(col) }}</span>
+            </div>
+          </template>
+          <template v-for="col in tableData.columns" :key="'hdr-' + col" #[`header-${col}`]>
+            <div class="dbm-header-main" :title="headerTip(col)">
+              <span class="dbm-header-label">{{ headerLabel(col) }}</span>
+              <!-- 排序指示常驻：未排序时不可见但**占位**，hover 才淡显 ——
+                   否则「能不能排」得先点一下才知道（用户反馈：hover 表头看不到排序图标）。
+                   用 opacity 而不是 v-if，是因为 v-if 会让图标在排序切换的瞬间
+                   增删节点，列宽随之抖动；占位写法列宽恒定。 -->
+              <span
+                class="dbm-sort-icon"
+                :class="{
+                  'is-idle': sortState.prop !== col || !sortState.order,
+                  'is-desc': sortState.prop === col && sortState.order === 'DESC',
+                }"
+                aria-hidden="true"
+              >{{ sortState.prop === col && sortState.order === "DESC" ? "▼" : "▲" }}</span>
+            </div>
+            <!-- 注释 / 类型是补充行，不是字段名的替代：两个开关各自独立，可同时显示 -->
+            <div v-if="showHeaderComments && columnComment(col)" class="dbm-header-sub">
+              {{ columnComment(col) }}
+            </div>
+            <div v-if="showHeaderTypes && columnTypeLabel(col)" class="dbm-header-sub dbm-header-type">
+              {{ columnTypeLabel(col) }}
+            </div>
+          </template>
+        </ReTable>
+      </div>
+      <!-- 表设计视图
+           表名 + 子页签 + 动作合成**一行**：此前是「工具条」与「动作条」两行，
+           且两个「刷新」按钮指向同一个动作。主内容区因此少掉约 36px。 -->
+      <div v-if="activeTabObj && activeTabObj.type === 'design'" class="dbm-design-view">
+        <div v-if="isCurrentFileTable" class="dbm-col-hint">表格文件数据源仅支持只读浏览：表结构由文件表头决定，不支持设计与 DDL。请关闭此页签。</div>
+        <div class="dbm-design-toolbar">
+          <span class="dbm-table-name">{{ qualified(activeTabObj) }}</span>
+          <div class="dbm-subtabs">
+            <span class="dbm-subtab" :class="{ active: designSubTab === 'columns' }" @click="designSubTab = 'columns'">表结构</span>
+            <span class="dbm-subtab" :class="{ active: designSubTab === 'indexes' }" @click="openIndexes">索引</span>
+            <span class="dbm-subtab" :class="{ active: designSubTab === 'foreignKeys' }" @click="openForeignKeys">外键</span>
+            <span class="dbm-subtab" :class="{ active: designSubTab === 'versions' }" @click="designSubTab = 'versions'">版本</span>
+          </div>
+          <div class="dbm-col-actions">
+            <template v-if="designSubTab === 'columns'">
+              <ReButton layout="square" type="primary" icon="Plus" tip="新增列" @click="openColumnDialog('add')" />
+              <ReButton
+                layout="square"
+                type="primary"
+                plain
+                icon="Check"
+                :tip="designDirtyCount > 0 ? `保存 ${designDirtyCount} 处改动` : '保存（无改动）'"
+                :disabled="designDirtyCount === 0"
+                @click="saveDesignAll"
+              />
+              <ReButton layout="square" icon="Setting" tip="表属性" @click="openTableOptionsDialog" />
+              <ReButton layout="square" icon="Key" tip="设置主键" @click="openPkDialog" />
             </template>
-            <template v-for="col in tableData.columns" :key="'hdr-' + col" #[`header-${col}`]>
-              <div class="dbm-header-main" :title="headerTip(col)">
-                <span class="dbm-header-label">{{ headerLabel(col) }}</span>
-                <!-- 排序指示常驻：未排序时不可见但**占位**，hover 才淡显 ——
-                     否则「能不能排」得先点一下才知道（用户反馈：hover 表头看不到排序图标）。
-                     用 opacity 而不是 v-if，是因为 v-if 会让图标在排序切换的瞬间
-                     增删节点，列宽随之抖动；占位写法列宽恒定。 -->
-                <span
-                  class="dbm-sort-icon"
-                  :class="{
-                    'is-idle': sortState.prop !== col || !sortState.order,
-                    'is-desc': sortState.prop === col && sortState.order === 'DESC',
-                  }"
-                  aria-hidden="true"
-                >{{ sortState.prop === col && sortState.order === "DESC" ? "▼" : "▲" }}</span>
-              </div>
-              <!-- 注释 / 类型是补充行，不是字段名的替代：两个开关各自独立，可同时显示 -->
-              <div v-if="showHeaderComments && columnComment(col)" class="dbm-header-sub">
-                {{ columnComment(col) }}
-              </div>
-              <div v-if="showHeaderTypes && columnTypeLabel(col)" class="dbm-header-sub dbm-header-type">
-                {{ columnTypeLabel(col) }}
-              </div>
+            <template v-else-if="designSubTab === 'indexes'">
+              <ReButton layout="square" type="primary" icon="Plus" tip="新建索引" @click="openIndexDialog" />
+            </template>
+            <template v-else-if="designSubTab === 'versions'">
+              <ReButton layout="square" type="primary" icon="Plus" tip="拍快照" @click="openDbSchemaVersion" />
+            </template>
+            <template v-else>
+              <ReButton layout="square" type="primary" icon="Plus" tip="新增外键" @click="openAddForeignKey" />
+            </template>
+            <ReButton layout="square" icon="Refresh" tip="刷新" @click="reloadDesignArea" />
+          </div>
+        </div>
+
+        <template v-if="designSubTab === 'columns'">
+          <div class="dbm-col-hint">单元格可直接编辑，改动行高亮，保存后生效</div>
+          <!-- 表结构网格：与「新建表（设计表）」共用同一个 DesignColumnGrid，
+               列清单只在组件里维护一份（此前这里是手写 flex 网格，缺小数位且与弹窗各自为政）。 -->
+          <DesignColumnGrid
+            :rows="designRows"
+            mode="existing"
+            :loading="designLoading"
+            :is-dirty="isDesignDirty"
+            :max-height="designGridHeight"
+            empty-text="暂无字段"
+            @save-row="saveDesignRow"
+            @remove-row="row => removeColumn(row as never)"
+            @open-column="row => openColumnDialog('edit', row)"
+            @reorder="onDesignReorder"
+          />
+        </template>
+
+        <template v-else-if="designSubTab === 'indexes'">
+          <div class="dbm-col-hint">索引与主键都是真实约束，创建后立即对写入与查询计划生效</div>
+          <ReTable
+            :data="indexes"
+            :columns="indexColumnDefs"
+            :loading="indexLoading"
+            :pagination="false"
+            stripe
+            border
+            size="mini"
+            column-draggable
+            height="calc(100% - 70px)"
+          >
+            <template #col-actions="{ row }">
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除索引" @click="removeIndex(row)" />
             </template>
           </ReTable>
-        </div>
-        <!-- 表设计视图
-             表名 + 子页签 + 动作合成**一行**：此前是「工具条」与「动作条」两行，
-             且两个「刷新」按钮指向同一个动作。主内容区因此少掉约 36px。 -->
-        <div v-if="activeTabObj && activeTabObj.type === 'design'" class="dbm-design-view">
-          <div v-if="isCurrentFileTable" class="dbm-col-hint">表格文件数据源仅支持只读浏览：表结构由文件表头决定，不支持设计与 DDL。请关闭此页签。</div>
-          <div class="dbm-design-toolbar">
-            <span class="dbm-table-name">{{ qualified(activeTabObj) }}</span>
-            <div class="dbm-subtabs">
-              <span class="dbm-subtab" :class="{ active: designSubTab === 'columns' }" @click="designSubTab = 'columns'">表结构</span>
-              <span class="dbm-subtab" :class="{ active: designSubTab === 'indexes' }" @click="openIndexes">索引</span>
-              <span class="dbm-subtab" :class="{ active: designSubTab === 'foreignKeys' }" @click="openForeignKeys">外键</span>
-              <span class="dbm-subtab" :class="{ active: designSubTab === 'versions' }" @click="designSubTab = 'versions'">版本</span>
-            </div>
-            <div class="dbm-col-actions">
-              <template v-if="designSubTab === 'columns'">
-                <ReButton layout="square" type="primary" icon="Plus" tip="新增列" @click="openColumnDialog('add')" />
-                <ReButton
-                  layout="square"
-                  type="primary"
-                  plain
-                  icon="Check"
-                  :tip="designDirtyCount > 0 ? `保存 ${designDirtyCount} 处改动` : '保存（无改动）'"
-                  :disabled="designDirtyCount === 0"
-                  @click="saveDesignAll"
-                />
-                <ReButton layout="square" icon="Setting" tip="表属性" @click="openTableOptionsDialog" />
-                <ReButton layout="square" icon="Key" tip="设置主键" @click="openPkDialog" />
-              </template>
-              <template v-else-if="designSubTab === 'indexes'">
-                <ReButton layout="square" type="primary" icon="Plus" tip="新建索引" @click="openIndexDialog" />
-              </template>
-              <template v-else-if="designSubTab === 'versions'">
-                <ReButton layout="square" type="primary" icon="Plus" tip="拍快照" @click="openDbSchemaVersion" />
-              </template>
-              <template v-else>
-                <ReButton layout="square" type="primary" icon="Plus" tip="新增外键" @click="openAddForeignKey" />
-              </template>
-              <ReButton layout="square" icon="Refresh" tip="刷新" @click="reloadDesignArea" />
-            </div>
-          </div>
+        </template>
 
-          <template v-if="designSubTab === 'columns'">
-            <div class="dbm-col-hint">单元格可直接编辑，改动行高亮，保存后生效</div>
-            <!-- 表结构网格：与「新建表（设计表）」共用同一个 DesignColumnGrid，
-                 列清单只在组件里维护一份（此前这里是手写 flex 网格，缺小数位且与弹窗各自为政）。 -->
-            <DesignColumnGrid
-              :rows="designRows"
-              mode="existing"
-              :loading="designLoading"
-              :is-dirty="isDesignDirty"
-              :max-height="designGridHeight"
-              empty-text="暂无字段"
-              @save-row="saveDesignRow"
-              @remove-row="row => removeColumn(row as never)"
-              @open-column="row => openColumnDialog('edit', row)"
-              @reorder="onDesignReorder"
+        <!-- 版本（DDL 结构快照 / 回滚） -->
+        <template v-else-if="designSubTab === 'versions'">
+          <DbSchemaVersionPanel
+            v-if="activeTabObj"
+            :table-name="activeTabObj.tableName ?? ''"
+            :database="activeTabObj.database"
+            :datasource-id="currentDatasourceId"
+          />
+        </template>
+
+        <!-- 外键（可增删，Navicat 外键页签） -->
+        <template v-else>
+          <div class="dbm-col-hint">外键是真实约束，新增后立即对写入生效</div>
+          <ReTable
+            :data="foreignKeys"
+            :columns="foreignKeyColumnDefs"
+            :loading="fkLoading"
+            :pagination="false"
+            stripe
+            border
+            size="mini"
+            column-draggable
+            height="calc(100% - 70px)"
+          >
+            <template #col-fk-actions="{ row }">
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除外键" @click="removeForeignKey(row)" />
+            </template>
+          </ReTable>
+        </template>
+      </div>
+
+      <!-- SQL 查询视图 -->
+      <div v-if="activeTabObj && activeTabObj.type === 'query'" class="dbm-query-view">
+        <div class="dbm-query-editor">
+          <div class="dbm-query-toolbar">
+            <ReButton layout="square" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" :disabled="activeQueryRunning" @click="executeQuery" />
+            <ReButton v-if="!isCurrentFileTable" layout="square" icon="Files" tip="执行脚本（逐条出结果）" :disabled="activeQueryRunning" @click="executeScript" />
+            <ReButton v-if="!isCurrentFileTable" layout="square" icon="Tickets" tip="执行计划" :disabled="activeQueryRunning" @click="executeExplain" />
+            <ReButton layout="square" icon="Operation" tip="查询参数" @click="openParamDialog" />
+            <!-- 事务开关：关着时一切照旧（各自独立自动提交），
+                 开着时执行会挂进一个未提交的事务，由「提交/回滚」收尾 -->
+            <label v-if="!isCurrentFileTable" class="dbm-switch dbm-tx-switch" :class="{ on: txWanted || !!txId }">
+              <ReSwitch v-model="txWanted" aria-label="事务" />
+              <span>事务</span>
+            </label>
+            <template v-if="txId">
+              <ReButton layout="square" type="success" icon="Select" tip="提交事务" @click="commitTx" />
+              <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" @click="rollbackTx" />
+            </template>
+            <ReButton
+              v-else-if="txBusy"
+              layout="square"
+              icon="Loading"
+              tip="正在开启事务"
+              disabled
             />
-          </template>
-
-          <template v-else-if="designSubTab === 'indexes'">
-            <div class="dbm-col-hint">索引与主键都是真实约束，创建后立即对写入与查询计划生效</div>
-            <ReTable
-              :data="indexes"
-              :columns="indexColumnDefs"
-              :loading="indexLoading"
-              :pagination="false"
-              stripe
-              border
-              size="mini"
-              column-draggable
-              height="calc(100% - 70px)"
-            >
-              <template #col-actions="{ row }">
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除索引" @click="removeIndex(row)" />
-              </template>
-            </ReTable>
-          </template>
-
-          <!-- 版本（DDL 结构快照 / 回滚） -->
-          <template v-else-if="designSubTab === 'versions'">
-            <DbSchemaVersionPanel
-              v-if="activeTabObj"
-              :table-name="activeTabObj.tableName ?? ''"
-              :database="activeTabObj.database"
-              :datasource-id="currentDatasourceId"
+            <span class="dbm-spacer" />
+            <ReButton layout="square" icon="MagicStick" tip="格式化 SQL" @click="formatSql" />
+            <ReButton layout="square" icon="Download" tip="保存为 SQL 文件" @click="saveSqlFile" />
+            <ReButton layout="square" icon="Upload" tip="打开 SQL 文件" @click="openSqlFile" />
+            <ReButton layout="square" icon="Clock" tip="查询历史" @click="toggleHistory" />
+            <!-- 第九批 7.2：SQL 模板（保存/回填，落 localStorage）；
+                 text2sql 入口按后端探测结果 available 显示（有整个功能才出现） -->
+            <ReButton layout="square" icon="DocumentAdd" tip="保存为 SQL 模板" @click="saveSqlTemplate" />
+            <ReButton layout="square" icon="Collection" tip="SQL 模板列表" @click="toggleTemplates" />
+            <ReButton
+              v-if="dbAi.available"
+              layout="square"
+              icon="ChatDotSquare"
+              tip="AI 生成 SQL（text2sql）"
+              @click="openAiDialog"
             />
-          </template>
-
-          <!-- 外键（可增删，Navicat 外键页签） -->
-          <template v-else>
-            <div class="dbm-col-hint">外键是真实约束，新增后立即对写入生效</div>
-            <ReTable
-              :data="foreignKeys"
-              :columns="foreignKeyColumnDefs"
-              :loading="fkLoading"
-              :pagination="false"
-              stripe
-              border
-              size="mini"
-              column-draggable
-              height="calc(100% - 70px)"
-            >
-              <template #col-fk-actions="{ row }">
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除外键" @click="removeForeignKey(row)" />
-              </template>
-            </ReTable>
-          </template>
-        </div>
-
-        <!-- SQL 查询视图 -->
-        <div v-if="activeTabObj && activeTabObj.type === 'query'" class="dbm-query-view">
-          <div class="dbm-query-editor">
-            <div class="dbm-query-toolbar">
-              <ReButton layout="square" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" :disabled="activeQueryRunning" @click="executeQuery" />
-              <ReButton v-if="!isCurrentFileTable" layout="square" icon="Files" tip="执行脚本（逐条出结果）" :disabled="activeQueryRunning" @click="executeScript" />
-              <ReButton v-if="!isCurrentFileTable" layout="square" icon="Tickets" tip="执行计划" :disabled="activeQueryRunning" @click="executeExplain" />
-              <ReButton layout="square" icon="Operation" tip="查询参数" @click="openParamDialog" />
-              <!-- 事务开关：关着时一切照旧（各自独立自动提交），
-                   开着时执行会挂进一个未提交的事务，由「提交/回滚」收尾 -->
-              <label v-if="!isCurrentFileTable" class="dbm-switch dbm-tx-switch" :class="{ on: txWanted || !!txId }">
-                <ReSwitch v-model="txWanted" aria-label="事务" />
-                <span>事务</span>
-              </label>
-              <template v-if="txId">
-                <ReButton layout="square" type="success" icon="Select" tip="提交事务" @click="commitTx" />
-                <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" @click="rollbackTx" />
-              </template>
-              <ReButton
-                v-else-if="txBusy"
-                layout="square"
-                icon="Loading"
-                tip="正在开启事务"
-                disabled
-              />
-              <span class="dbm-spacer" />
-              <ReButton layout="square" icon="MagicStick" tip="格式化 SQL" @click="formatSql" />
-              <ReButton layout="square" icon="Download" tip="保存为 SQL 文件" @click="saveSqlFile" />
-              <ReButton layout="square" icon="Upload" tip="打开 SQL 文件" @click="openSqlFile" />
-              <ReButton layout="square" icon="Clock" tip="查询历史" @click="toggleHistory" />
-              <!-- 第九批 7.2：SQL 模板（保存/回填，落 localStorage）；
-                   text2sql 入口按后端探测结果 available 显示（有整个功能才出现） -->
-              <ReButton layout="square" icon="DocumentAdd" tip="保存为 SQL 模板" @click="saveSqlTemplate" />
-              <ReButton layout="square" icon="Collection" tip="SQL 模板列表" @click="toggleTemplates" />
-              <ReButton
-                v-if="dbAi.available"
-                layout="square"
-                icon="ChatDotSquare"
-                tip="AI 生成 SQL（text2sql）"
-                @click="openAiDialog"
-              />
-              <!-- 第九批 8.1：执行超时可配（默认 120s > 后端语句级 60s，
-                   让后端超时先报、错误信息可读；原全局 10s 会把慢查询在前端掐断） -->
-              <ReSelect v-model="execTimeoutSec" class="dbm-timeout-select" style="width: 96px">
-                <ReOption v-for="opt in execTimeoutOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </ReSelect>
-              <ReSelect v-model="activeTabObj.database" placeholder="目标库" style="width: 200px">
-                <ReOption v-for="db in databases" :key="db" :label="dbLabel(db)" :value="db" />
-              </ReSelect>
-              <!-- 打开 .sql：隐藏的原生 file input。不能用按钮直接触发，
-                   因为要拿到 file 对象必须走 input[type=file] 的 change 事件 -->
-              <input
-                ref="sqlFileInputRef"
-                type="file"
-                accept=".sql,text/plain"
-                class="dbm-hidden-input"
-                @change="onSqlFilePicked"
-              />
-            </div>
-            <DbSqlEditor
-              v-model="activeSqlModel"
-              syntax="koi"
-              :tables="getTablesForDb(activeTabObj.database || activeDatabase).map(t => t.name)"
-              :column-resolver="resolveColumnsForTable"
-              class="dbm-sql-component"
-              @execute="executeQuery"
+            <!-- 第九批 8.1：执行超时可配（默认 120s > 后端语句级 60s，
+                 让后端超时先报、错误信息可读；原全局 10s 会把慢查询在前端掐断） -->
+            <ReSelect v-model="execTimeoutSec" class="dbm-timeout-select" style="width: 96px">
+              <ReOption v-for="opt in execTimeoutOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+            </ReSelect>
+            <ReSelect v-model="activeTabObj.database" placeholder="目标库" style="width: 200px">
+              <ReOption v-for="db in databases" :key="db" :label="dbLabel(db)" :value="db" />
+            </ReSelect>
+            <!-- 打开 .sql：隐藏的原生 file input。不能用按钮直接触发，
+                 因为要拿到 file 对象必须走 input[type=file] 的 change 事件 -->
+            <input
+              ref="sqlFileInputRef"
+              type="file"
+              accept=".sql,text/plain"
+              class="dbm-hidden-input"
+              @change="onSqlFilePicked"
             />
           </div>
-          <div class="dbm-query-result">
-            <!-- 多结果集页签：只有「执行脚本」且脚本里有多条语句时才出现。
-                 单条执行的形状保持不变（data.columns/data.rows），
-                 6 个既有 UI 套件按 .dbm-result-message 与表头断言，不受影响 -->
-            <div v-if="resultSets.length > 1" class="dbm-result-set-tabs">
-              <button
-                v-for="(r, i) in resultSets"
-                :key="i"
-                type="button"
-                class="dbm-result-set-tab"
-                :class="{ active: activeResultSet === i }"
-                @click="selectResultSet(i)"
-              >{{ resultSetLabel(r, i) }}</button>
-            </div>
-            <div class="dbm-result-header">
-              <span v-if="queryResult.message" class="dbm-result-message">{{ queryResult.message }}</span>
-              <span v-else-if="queryResult.rowCount !== undefined" class="dbm-result-message">
-                查询完成，共 {{ queryResult.rowCount }} 行
-                <DsQueryTruncatedHint
-                  v-if="queryResult.truncated"
-                  :truncated="true"
-                  :shown="queryResult.rows?.length ?? 0"
-                  :total="queryResult.rowCount"
-                  dialect="sql"
-                />
-              </span>
-              <span v-else-if="queryResult.affectedRows !== undefined" class="dbm-result-message">执行完成，影响 {{ queryResult.affectedRows }} 行</span>
-              <span class="dbm-spacer" />
-              <ReSelect
-                v-if="queryResult.columns && queryResult.columns.length > 0"
-                v-model="queryExportFormat"
-                placeholder="导出结果"
-                style="width: 128px"
-              >
-                <ReOption label="导出 CSV" value="csv" />
-                <ReOption label="导出 TSV" value="tsv" />
-                <ReOption label="导出 JSON" value="json" />
-                <ReOption label="导出 XML" value="xml" />
-              </ReSelect>
-            </div>
-            <ReTable
+          <DbSqlEditor
+            v-model="activeSqlModel"
+            syntax="koi"
+            :tables="getTablesForDb(activeTabObj.database || activeDatabase).map(t => t.name)"
+            :column-resolver="resolveColumnsForTable"
+            class="dbm-sql-component"
+            @execute="executeQuery"
+          />
+        </div>
+        <div class="dbm-query-result">
+          <!-- 多结果集页签：只有「执行脚本」且脚本里有多条语句时才出现。
+               单条执行的形状保持不变（data.columns/data.rows），
+               6 个既有 UI 套件按 .dbm-result-message 与表头断言，不受影响 -->
+          <div v-if="resultSets.length > 1" class="dbm-result-set-tabs">
+            <button
+              v-for="(r, i) in resultSets"
+              :key="i"
+              type="button"
+              class="dbm-result-set-tab"
+              :class="{ active: activeResultSet === i }"
+              @click="selectResultSet(i)"
+            >{{ resultSetLabel(r, i) }}</button>
+          </div>
+          <div class="dbm-result-header">
+            <span v-if="queryResult.message" class="dbm-result-message">{{ queryResult.message }}</span>
+            <span v-else-if="queryResult.rowCount !== undefined" class="dbm-result-message">
+              查询完成，共 {{ queryResult.rowCount }} 行
+              <DsQueryTruncatedHint
+                v-if="queryResult.truncated"
+                :truncated="true"
+                :shown="queryResult.rows?.length ?? 0"
+                :total="queryResult.rowCount"
+                dialect="sql"
+              />
+            </span>
+            <span v-else-if="queryResult.affectedRows !== undefined" class="dbm-result-message">执行完成，影响 {{ queryResult.affectedRows }} 行</span>
+            <span class="dbm-spacer" />
+            <ReSelect
               v-if="queryResult.columns && queryResult.columns.length > 0"
-              ref="queryGridRef"
-              :data="queryResult.rows || []"
-              :columns="queryColumns"
-              :pagination="false"
-              :table-id="queryGridId"
-              stripe
-              border
-              size="mini"
-              column-draggable
-              height="calc(100% - 40px)"
-            />
-            <!-- 失败的那条没有结果集，但**必须把原因整段显示出来**：
-                 只在标题栏放一句「执行失败」时，长 SQL + 长错误信息会被截断，
-                 用户看不出是哪条语句、错在哪个库。 -->
-            <div v-else-if="activeResultIsFailure" class="dbm-result-error">
-              <div class="dbm-result-error-title">第 {{ activeResultSet + 1 }} 条执行失败</div>
-              <pre class="dbm-result-error-body">{{ queryResult.message }}</pre>
-            </div>
-            <div v-else-if="activeResultIsUpdate" class="dbm-result-plain">
-              第 {{ activeResultSet + 1 }} 条是更新语句，没有结果集（影响 {{ queryResult.affectedRows ?? 0 }} 行）
-            </div>
-            <ReEmpty v-else description="执行 SQL 后显示结果" />
+              v-model="queryExportFormat"
+              placeholder="导出结果"
+              style="width: 128px"
+            >
+              <ReOption label="导出 CSV" value="csv" />
+              <ReOption label="导出 TSV" value="tsv" />
+              <ReOption label="导出 JSON" value="json" />
+              <ReOption label="导出 XML" value="xml" />
+            </ReSelect>
           </div>
-          <!-- 查询历史：落 localStorage（刷新后仍在），点条目回填编辑器 -->
-          <div v-if="historyVisible" class="dbm-history">
-            <div class="dbm-history-head">
-              <span class="dbm-hint">查询历史（{{ queryHistory.length }} 条）</span>
-              <span class="dbm-spacer" />
-              <ReButton layout="square" icon="Delete" tip="清空查询历史" @click="clearQueryHistory" />
-              <ReButton layout="square" icon="Close" tip="关闭查询历史" @click="historyVisible = false" />
-            </div>
-            <div class="dbm-history-list">
-              <div
-                v-for="(h, i) in queryHistory"
-                :key="i"
-                class="dbm-history-item"
-                :title="h.sql"
-                @click="loadFromHistory(h.sql)"
-              >
-                <span class="dbm-history-time">{{ h.at }}</span>
-                <span class="dbm-history-sql">{{ h.sql }}</span>
-                <span class="dbm-history-meta">{{ h.summary }}</span>
-              </div>
-              <ReEmpty v-if="queryHistory.length === 0" description="还没有执行记录" />
-            </div>
+          <ReTable
+            v-if="queryResult.columns && queryResult.columns.length > 0"
+            ref="queryGridRef"
+            :data="queryResult.rows || []"
+            :columns="queryColumns"
+            :pagination="false"
+            :table-id="queryGridId"
+            stripe
+            border
+            size="mini"
+            column-draggable
+            height="calc(100% - 40px)"
+          />
+          <!-- 失败的那条没有结果集，但**必须把原因整段显示出来**：
+               只在标题栏放一句「执行失败」时，长 SQL + 长错误信息会被截断，
+               用户看不出是哪条语句、错在哪个库。 -->
+          <div v-else-if="activeResultIsFailure" class="dbm-result-error">
+            <div class="dbm-result-error-title">第 {{ activeResultSet + 1 }} 条执行失败</div>
+            <pre class="dbm-result-error-body">{{ queryResult.message }}</pre>
           </div>
-
-          <!-- SQL 模板（第九批 7.2：保存当前编辑器 SQL，点条目回填；与查询历史互斥显示） -->
-          <div v-if="templatesVisible" class="dbm-history dbm-tpl-panel">
-            <div class="dbm-history-head">
-              <span class="dbm-hint">SQL 模板（{{ sqlTemplates.length }} 个）</span>
-              <span class="dbm-spacer" />
-              <ReButton layout="square" icon="Close" tip="关闭模板列表" @click="templatesVisible = false" />
+          <div v-else-if="activeResultIsUpdate" class="dbm-result-plain">
+            第 {{ activeResultSet + 1 }} 条是更新语句，没有结果集（影响 {{ queryResult.affectedRows ?? 0 }} 行）
+          </div>
+          <ReEmpty v-else description="执行 SQL 后显示结果" />
+        </div>
+        <!-- 查询历史：落 localStorage（刷新后仍在），点条目回填编辑器 -->
+        <div v-if="historyVisible" class="dbm-history">
+          <div class="dbm-history-head">
+            <span class="dbm-hint">查询历史（{{ queryHistory.length }} 条）</span>
+            <span class="dbm-spacer" />
+            <ReButton layout="square" icon="Delete" tip="清空查询历史" @click="clearQueryHistory" />
+            <ReButton layout="square" icon="Close" tip="关闭查询历史" @click="historyVisible = false" />
+          </div>
+          <div class="dbm-history-list">
+            <div
+              v-for="(h, i) in queryHistory"
+              :key="i"
+              class="dbm-history-item"
+              :title="h.sql"
+              @click="loadFromHistory(h.sql)"
+            >
+              <span class="dbm-history-time">{{ h.at }}</span>
+              <span class="dbm-history-sql">{{ h.sql }}</span>
+              <span class="dbm-history-meta">{{ h.summary }}</span>
             </div>
-            <div class="dbm-history-list">
-              <div
-                v-for="t in sqlTemplates"
-                :key="t.name"
-                class="dbm-history-item dbm-tpl-item"
-                :title="t.sql"
-                @click="loadSqlTemplate(t)"
-              >
-                <span class="dbm-history-time">{{ t.at }}</span>
-                <span class="dbm-tpl-name">{{ t.name }}</span>
-                <span class="dbm-history-sql">{{ t.sql }}</span>
-                <ReIcon name="Delete" size="14" class="dbm-tpl-del" @click.stop="removeSqlTemplate(t.name)" />
-              </div>
-              <ReEmpty v-if="sqlTemplates.length === 0" description="还没有保存的模板" />
-            </div>
+            <ReEmpty v-if="queryHistory.length === 0" description="还没有执行记录" />
           </div>
         </div>
 
-        <!-- ER 图页签：三栏 Inspector（左表清单 · 中画布 · 右检查器） -->
+        <!-- SQL 模板（第九批 7.2：保存当前编辑器 SQL，点条目回填；与查询历史互斥显示） -->
+        <div v-if="templatesVisible" class="dbm-history dbm-tpl-panel">
+          <div class="dbm-history-head">
+            <span class="dbm-hint">SQL 模板（{{ sqlTemplates.length }} 个）</span>
+            <span class="dbm-spacer" />
+            <ReButton layout="square" icon="Close" tip="关闭模板列表" @click="templatesVisible = false" />
+          </div>
+          <div class="dbm-history-list">
+            <div
+              v-for="t in sqlTemplates"
+              :key="t.name"
+              class="dbm-history-item dbm-tpl-item"
+              :title="t.sql"
+              @click="loadSqlTemplate(t)"
+            >
+              <span class="dbm-history-time">{{ t.at }}</span>
+              <span class="dbm-tpl-name">{{ t.name }}</span>
+              <span class="dbm-history-sql">{{ t.sql }}</span>
+              <ReIcon name="Delete" size="14" class="dbm-tpl-del" @click.stop="removeSqlTemplate(t.name)" />
+            </div>
+            <ReEmpty v-if="sqlTemplates.length === 0" description="还没有保存的模板" />
+          </div>
+        </div>
+      </div>
+
+      <!-- ER 图页签：三栏 Inspector（左表清单 · 中画布 · 右检查器） -->
+      <ErWorkspace
+        v-if="activeTabObj && activeTabObj.type === 'er'"
+        class="dbm-er-workspace"
+        :tables="erTables"
+        :relations="erRelations"
+        :cols="erTableCols"
+        :loading="erLoading"
+        :error="erError"
+        :qualified="qualifiedEr"
+        :filter="erTableFilter"
+        :layout="erLayout"
+        :show-labels="erShowLabels"
+        :layout-choices="ER_LAYOUT_CHOICES"
+        @update:filter="erTableFilter = $event"
+        @update:layout="erLayout = $event"
+        @update:show-labels="erShowLabels = $event"
+        @reload="loadErDiagram"
+        @export="exportErDot"
+        @ensure-cols="ensureErCols"
+        @open-cols="openErColumns"
+      />
+
+      <!-- 右键「ER 图」弹框：筛选 + 按钮一行，图工具栏全部方形图标按钮，无底部删除 -->
+      <ReDialog
+        v-model="erExportDialogVisible"
+        title="ER 图（表关系）"
+        width="92%"
+        top="6vh"
+        class="dbm-er-dialog"
+      >
         <ErWorkspace
-          v-if="activeTabObj && activeTabObj.type === 'er'"
-          class="dbm-er-workspace"
+          class="dbm-er-workspace dbm-er-workspace--dialog"
+          compact
           :tables="erTables"
           :relations="erRelations"
           :cols="erTableCols"
@@ -1121,144 +1159,113 @@
           @ensure-cols="ensureErCols"
           @open-cols="openErColumns"
         />
+        <template #footer>
+          <ReButton type="primary" icon="Download" :show-text="true" @click="exportErDot">导出 DOT</ReButton>
+        </template>
+      </ReDialog>
 
-        <!-- 右键「ER 图」弹框：筛选 + 按钮一行，图工具栏全部方形图标按钮，无底部删除 -->
-        <ReDialog
-          v-model="erExportDialogVisible"
-          title="ER 图（表关系）"
-          width="92%"
-          top="6vh"
-          class="dbm-er-dialog"
-        >
-          <ErWorkspace
-            class="dbm-er-workspace dbm-er-workspace--dialog"
-            compact
-            :tables="erTables"
-            :relations="erRelations"
-            :cols="erTableCols"
-            :loading="erLoading"
-            :error="erError"
-            :qualified="qualifiedEr"
-            :filter="erTableFilter"
-            :layout="erLayout"
-            :show-labels="erShowLabels"
-            :layout-choices="ER_LAYOUT_CHOICES"
-            @update:filter="erTableFilter = $event"
-            @update:layout="erLayout = $event"
-            @update:show-labels="erShowLabels = $event"
-            @reload="loadErDiagram"
-            @export="exportErDot"
-            @ensure-cols="ensureErCols"
-            @open-cols="openErColumns"
-          />
-          <template #footer>
-            <ReButton type="primary" icon="Download" :show-text="true" @click="exportErDot">导出 DOT</ReButton>
-          </template>
-        </ReDialog>
-
-        <!-- 双击节点后的列清单（页签与弹框两个 ER 视图共用；必须挂在这两个视图之外，
-             否则右键 ER 弹框打开时页签分支未挂载，列清单弹窗永远弹不出来） -->
-        <ReDialog v-model="erColumnsVisible" :title="`${erPickedTable} 的列`" width="520px">
-          <div class="dbm-er-cols">
-            <div
-              v-for="c in erPickedColumns"
-              :key="c.name"
-              class="dbm-er-col-row"
-            >
-              <span class="dbm-er-col-name">{{ c.name }}</span>
-              <span class="dbm-er-col-type">{{ c.type }}</span>
-              <span class="dbm-er-col-flags">
-                <span v-if="c.isPrimaryKey" class="dbm-er-flag pk">PK</span>
-                <span v-if="c.nullable" class="dbm-er-flag null">可空</span>
-              </span>
-            </div>
-            <ReEmpty v-if="erPickedColumns.length === 0" description="没有列信息" />
+      <!-- 双击节点后的列清单（页签与弹框两个 ER 视图共用；必须挂在这两个视图之外，
+           否则右键 ER 弹框打开时页签分支未挂载，列清单弹窗永远弹不出来） -->
+      <ReDialog v-model="erColumnsVisible" :title="`${erPickedTable} 的列`" width="520px">
+        <div class="dbm-er-cols">
+          <div
+            v-for="c in erPickedColumns"
+            :key="c.name"
+            class="dbm-er-col-row"
+          >
+            <span class="dbm-er-col-name">{{ c.name }}</span>
+            <span class="dbm-er-col-type">{{ c.type }}</span>
+            <span class="dbm-er-col-flags">
+              <span v-if="c.isPrimaryKey" class="dbm-er-flag pk">PK</span>
+              <span v-if="c.nullable" class="dbm-er-flag null">可空</span>
+            </span>
           </div>
-          <template #footer>
-            <ReButton
-              type="primary"
-              @click="openErTableData(erPickedTable)"
-            >打开该表数据</ReButton>
-          </template>
-        </ReDialog>
+          <ReEmpty v-if="erPickedColumns.length === 0" description="没有列信息" />
+        </div>
+        <template #footer>
+          <ReButton
+            type="primary"
+            @click="openErTableData(erPickedTable)"
+          >打开该表数据</ReButton>
+        </template>
+      </ReDialog>
 
-        <!-- 对象定义页签（存储过程 / 函数 / 触发器 / 事件） -->
-    <div v-if="activeTabObj && activeTabObj.type === 'object'" class="dbm-object-view">
-      <div class="dbm-object-toolbar">
-        <span class="dbm-table-name">
-          {{ objectTabTitle }}
-        </span>
-        <span class="dbm-hint">整段 DDL 直接交给数据库执行，保存即生效</span>
-        <span class="dbm-spacer" />
-        <ReButton
-          v-if="activeTabObj.objectName"
-          layout="square"
-          type="danger"
-          plain
-          icon="Delete"
-          tip="删除该对象"
-          :disabled="objectSaving || objectDeleting"
-          @click="deleteCurrentObject"
-        />
-        <ReButton
-          layout="square"
-          type="primary"
-          icon="Check"
-          tip="保存定义"
-          :loading="objectSaving"
-          :disabled="objectDeleting"
-          @click="() => saveObjectDefinition()"
-        />
-      </div>
-      <div v-if="objectLoading" class="dbm-import-preview-hint">正在读取定义…</div>
-      <ReInput
-        v-else
-        v-model="objectDefinition"
-        type="textarea"
-        class="dbm-mono dbm-object-editor"
-        :rows="26"
+      <!-- 对象定义页签（存储过程 / 函数 / 触发器 / 事件） -->
+  <div v-if="activeTabObj && activeTabObj.type === 'object'" class="dbm-object-view">
+    <div class="dbm-object-toolbar">
+      <span class="dbm-table-name">
+        {{ objectTabTitle }}
+      </span>
+      <span class="dbm-hint">整段 DDL 直接交给数据库执行，保存即生效</span>
+      <span class="dbm-spacer" />
+      <ReButton
+        v-if="activeTabObj.objectName"
+        layout="square"
+        type="danger"
+        plain
+        icon="Delete"
+        tip="删除该对象"
+        :disabled="objectSaving || objectDeleting"
+        @click="deleteCurrentObject"
+      />
+      <ReButton
+        layout="square"
+        type="primary"
+        icon="Check"
+        tip="保存定义"
+        :loading="objectSaving"
         :disabled="objectDeleting"
-        placeholder="CREATE PROCEDURE / FUNCTION / TRIGGER / EVENT …"
+        @click="() => saveObjectDefinition()"
       />
     </div>
+    <div v-if="objectLoading" class="dbm-import-preview-hint">正在读取定义…</div>
+    <ReInput
+      v-else
+      v-model="objectDefinition"
+      type="textarea"
+      class="dbm-mono dbm-object-editor"
+      :rows="26"
+      :disabled="objectDeleting"
+      placeholder="CREATE PROCEDURE / FUNCTION / TRIGGER / EVENT …"
+    />
+  </div>
 
-    <!-- 空状态 -->
-        <div
-          v-if="activeTabObj && activeTabObj.type === 'users'"
-          class="dbm-users-view"
-        >
-          <DbUserManagePanel :datasource-id="currentDatasourceId" data-testid="dbm-users-panel" />
-        </div>
-        <!-- 首屏加载占位：数据源清单与第一次拉树都还没回来时，页签必然为 0。
-             没有这一档，用户第一眼看到的就是「加载完成但没有任何数据」的空态。
-             占位必须排在空态前面，否则空态先被渲染出来，加载动画根本没机会出现。 -->
-        <div
-          v-else-if="bootLoading"
-          class="dbm-empty dbm-boot-loading"
-          data-testid="dbm-boot-loading"
-        >
-          <span class="dbm-spinner dbm-spinner--lg" />
-          <p class="dbm-empty-text">正在加载数据源与表结构…</p>
-        </div>
-        <!-- 加载失败必须与「真的没有数据」区分开：否则后端挂了也显示
-             「从左侧选择表查看数据」，用户会以为库被清空了。 -->
-        <div
-          v-else-if="bootError"
-          class="dbm-empty dbm-boot-error"
-          data-testid="dbm-boot-error"
-        >
-          <ReIcon name="WarningFilled" size="48" class="dbm-empty-icon" />
-          <p class="dbm-empty-text">{{ bootError }}</p>
-          <ReButton size="small" icon="Refresh" :show-text="true" @click="loadDatasources">重试</ReButton>
-        </div>
-        <div v-else-if="tabs.length === 0" class="dbm-empty" data-testid="dbm-empty">
-          <ReIcon name="Grid" size="64" class="dbm-empty-icon" />
-          <p class="dbm-empty-text">从左侧选择表查看数据，或点击"新建查询"执行 SQL</p>
-        </div>
+  <!-- 空状态 -->
+      <div
+        v-if="activeTabObj && activeTabObj.type === 'users'"
+        class="dbm-users-view"
+      >
+        <DbUserManagePanel :datasource-id="currentDatasourceId" data-testid="dbm-users-panel" />
       </div>
-      </template>
+      <!-- 首屏加载占位：数据源清单与第一次拉树都还没回来时，页签必然为 0。
+           没有这一档，用户第一眼看到的就是「加载完成但没有任何数据」的空态。
+           占位必须排在空态前面，否则空态先被渲染出来，加载动画根本没机会出现。 -->
+      <div
+        v-else-if="bootLoading"
+        class="dbm-empty dbm-boot-loading"
+        data-testid="dbm-boot-loading"
+      >
+        <span class="dbm-spinner dbm-spinner--lg" />
+        <p class="dbm-empty-text">正在加载数据源与表结构…</p>
+      </div>
+      <!-- 加载失败必须与「真的没有数据」区分开：否则后端挂了也显示
+           「从左侧选择表查看数据」，用户会以为库被清空了。 -->
+      <div
+        v-else-if="bootError"
+        class="dbm-empty dbm-boot-error"
+        data-testid="dbm-boot-error"
+      >
+        <ReIcon name="WarningFilled" size="48" class="dbm-empty-icon" />
+        <p class="dbm-empty-text">{{ bootError }}</p>
+        <ReButton size="small" icon="Refresh" :show-text="true" @click="loadDatasources">重试</ReButton>
+      </div>
+      <div v-else-if="tabs.length === 0" class="dbm-empty" data-testid="dbm-empty">
+        <ReIcon name="Grid" size="64" class="dbm-empty-icon" />
+        <p class="dbm-empty-text">从左侧选择表查看数据，或点击"新建查询"执行 SQL</p>
+      </div>
+    </div>
+      </div>
 
-      <!-- 底部折叠面板（大纲位）：当前表页签的字段清单，字段来自列缓存 -->
       <template #panel>
         <div v-if="outlineTab" class="dbm-outline">
           <ReTree
@@ -1282,25 +1289,7 @@
         </div>
         <p v-else class="dbm-outline-empty">打开一张表后，这里会显示它的字段大纲</p>
       </template>
-    </ReLayout>
-
-    <!-- IDE 状态栏：与 VSCode 同位置；只展示真实状态，不伪造统计 -->
-    <div class="dbm-statusbar" data-testid="dbm-statusbar">
-      <div class="dbm-statusbar__group">
-        <span class="dbm-statusbar__item">{{ currentDatasourceName }}</span>
-        <span v-if="activeTabObj?.database" class="dbm-statusbar__item">{{ activeTabObj.database }}</span>
-        <span v-if="activeTabObj" class="dbm-statusbar__item">{{ activeTabObj.title }}</span>
-      </div>
-      <div class="dbm-statusbar__group">
-        <span v-if="activeTabObj?.type === 'table'" class="dbm-statusbar__item">{{ tableData.rows.length }} 行</span>
-        <span v-if="activeTabObj?.type === 'table'" class="dbm-statusbar__item">第 {{ tableData.page }} 页</span>
-        <span v-if="selection.length" class="dbm-statusbar__item">已选 {{ selection.length }} 行</span>
-        <span v-if="txId" class="dbm-statusbar__item is-warning">未提交事务</span>
-        <span class="dbm-statusbar__item" :class="{ 'is-error': !!bootError }">
-          {{ bootError ? "连接失败" : bootLoading ? "连接中…" : "就绪" }}
-        </span>
-      </div>
-    </div>
+    </DsWincWorkbench>
 
     <!-- 表头右键菜单（对齐 Navicat 的表头菜单，砍掉复制/粘贴那组：那是单元格的活儿，
          表头上复制整列值没有明确语义）。菜单项由 headerMenuItems 计算，走通用
@@ -1562,7 +1551,7 @@
             <div class="dbm-sync-script-head">
               <span>部署脚本</span>
               <span class="dbm-spacer" />
-              <ReButton size="small" plain icon="DocumentCopy" @click="copyText(syncDeployScript)">复制</ReButton>
+              <ReButton layout="square" size="small" icon="CopyDocument" tip="复制部署脚本" aria-label="复制部署脚本" data-testid="dbm-copy-sync-script" @click="copyText(syncDeployScript)" />
             </div>
             <div class="dbm-sync-sql-editor">
               <!-- 下层：语法高亮预览（随上层 textarea 滚动同步） -->
@@ -2555,7 +2544,7 @@
         <textarea class="dbm-sql-editor dbm-ddl" readonly :value="ddlText" />
       </div>
       <template #footer>
-        <ReButton type="primary" icon="CopyDocument" :show-text="true" @click="copyText(ddlText)">复制</ReButton>
+        <ReButton layout="square" type="primary" icon="CopyDocument" tip="复制建表语句" aria-label="复制建表语句" data-testid="dbm-copy-ddl" @click="copyText(ddlText)" />
       </template>
     </ReDialog>
   </template>
@@ -2594,8 +2583,8 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import RePagination from "@repo/ui/re-pagination";
 import ReSearch from "@repo/ui/re-search";
 import ReSelect from "@repo/ui/re-select";
-import ReLayout from "@repo/ui/re-layout";
 import ReTree from "@repo/ui/re-tree";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import ReSwitch from "../../components/console/ConsoleSwitch.vue";
 import BooleanSegmented from "../../components/console/BooleanSegmented.vue";
 import DesignColumnGrid from "../../components/console/DesignColumnGrid.vue";
@@ -3677,6 +3666,32 @@ const showRowComments = ref(viewPref.showRowComments);
 const showSidebar = ref(viewPref.showSidebar);
 /** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
 const layoutOrientation = ref<'horizontal' | 'vertical'>('horizontal');
+
+/** Winc 顶栏连接状态：连接中 / 连接失败 / 就绪（沿用状态栏原有的同一份判定） */
+const wincStatusText = computed(() => (bootError.value ? "连接失败" : bootLoading.value ? "连接中" : "就绪"));
+const wincStatusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() =>
+  bootError.value ? "error" : bootLoading.value ? "loading" : "running",
+);
+
+/** Winc 状态栏左侧面包屑：数据源中心 › 数据源 › 当前库 › 当前页签 */
+const dbmBreadcrumb = computed(() => {
+  const parts = ["数据源中心", currentDatasourceName.value];
+  if (activeTabObj.value?.database) parts.push(activeTabObj.value.database);
+  parts.push(activeTabObj.value?.title || "工作台");
+  return parts;
+});
+
+/** Winc 状态栏右侧附加项：只展示真实状态（当前页行数 / 页码 / 已选行数 / 未提交事务） */
+const dbmStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (activeTabObj.value?.type === "table") {
+    items.push({ id: "rows", label: `${tableData.rows.length} 行`, title: "当前页行数" });
+    items.push({ id: "page", label: `第 ${tableData.page} 页`, title: "当前页码" });
+  }
+  if (selection.value.length) items.push({ id: "selected", label: `已选 ${selection.value.length} 行`, title: "已选行数" });
+  if (txId.value) items.push({ id: "tx", label: `未提交事务 · ${txDatabase.value || "默认库"}`, title: "未提交事务" });
+  return items;
+});
 
 /** 切换资源管理器与编辑区的相对位置 */
 function toggleLayoutOrientation(): void {
@@ -13655,6 +13670,34 @@ onBeforeUnmount(() => {
 }
 .dbm :deep(.vxe-table--render-default .vxe-table--border-line) {
   border-color: var(--border-default);
+}
+
+/* ---------- Winc 工作台承载（DsWincWorkbench）后的局部配套 ---------- */
+.dbm-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* 原 dbm-toolbar 成为编辑器动作工具条：与 Winc 画布同底、1px 分隔线、无圆角无投影 */
+.dbm-main > .dbm-toolbar {
+  flex: none;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  padding: 4px 10px;
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-bottom: 1px solid var(--ws-border, var(--border-default));
+  border-radius: 0;
+  box-shadow: none;
+}
+.dbm-main > .dbm-content {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
 }
 
 /* ---------- 底部状态栏 ---------- */

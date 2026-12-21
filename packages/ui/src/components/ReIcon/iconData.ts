@@ -11,6 +11,7 @@
  */
 import { ANIMATED_ICON_NAMES, ANIMATED_ICON_PREFIX } from "./animated/registry";
 import { COLORFUL_ICON_NAMES } from "./colorful/names";
+import { KUBAI_ICON_NAMES, KUBAI_ICON_PREFIX } from "./kubai/registry";
 
 /**
  * 彩色品牌图标页签的前缀（仅作 tabs 的分组键）。
@@ -19,6 +20,9 @@ import { COLORFUL_ICON_NAMES } from "./colorful/names";
  * 不能再拼前缀——与 {@link ANIMATED_ICON_PREFIX} 同口径。</p>
  */
 export const COLORFUL_TAB_PREFIX = "color:";
+
+/** 图表图标页签前缀：列表项保存完整图标名，选中后不再拼接分类前缀。 */
+export const CHART_TAB_PREFIX = "chart:";
 
 /** 默认前缀：饿了么 (Element Plus Icons) */
 export const epIcons: string[] = [
@@ -335,6 +339,19 @@ export const mdiIcons: string[] = [
   "zip-box",
 ];
 
+/** 图表图标精选：跨 Element Plus / Remix / Material Design / Kubai，值保留真实来源前缀。 */
+export const chartIcons: string[] = [
+  "ep:data-analysis", "ep:data-board", "ep:data-line", "ep:histogram", "ep:pie-chart", "ep:trend-charts",
+  "ri:bar-chart-2-line", "ri:bar-chart-box-line", "ri:bar-chart-line", "ri:dashboard-2-line",
+  "ri:dashboard-3-line", "ri:dashboard-line", "ri:line-chart-line", "ri:pie-chart-2-line",
+  "ri:pie-chart-box-line", "ri:pie-chart-line", "ri:organization-chart", "ri:radar-line",
+  "mdi:chart-bar", "mdi:chart-line", "mdi:chart-pie", "mdi:view-dashboard",
+  "kubai:activity", "kubai:chart-bar", "kubai:chart-candlestick", "kubai:chart-donut",
+  "kubai:chart-funnel", "kubai:chart-gantt", "kubai:chart-line", "kubai:chart-pie",
+  "kubai:chart-radar", "kubai:chart-scatter", "kubai:chart-waterfall", "kubai:gauge",
+  "kubai:heatmap", "kubai:presentation", "kubai:treemap", "kubai:trending-down", "kubai:trending-up",
+];
+
 /** 默认集合：prefix -> 图标名列表 */
 export const defaultIconSets: Record<string, string[]> = {
   "ep:": epIcons,
@@ -344,6 +361,8 @@ export const defaultIconSets: Record<string, string[]> = {
   [ANIMATED_ICON_PREFIX]: [...ANIMATED_ICON_NAMES],
   // 彩色品牌图标同理，名字本身是 `logos:mysql` 这种完整名
   [COLORFUL_TAB_PREFIX]: [...COLORFUL_ICON_NAMES],
+  [KUBAI_ICON_PREFIX]: KUBAI_ICON_NAMES.map((name) => name.slice(KUBAI_ICON_PREFIX.length)),
+  [CHART_TAB_PREFIX]: [...chartIcons],
 };
 
 /** 图标选择器 tabs 元数据 */
@@ -358,4 +377,6 @@ export const defaultIconTabs: IconSelectTab[] = [
   { label: "Material Design", prefix: "mdi:" },
   { label: "动画", prefix: ANIMATED_ICON_PREFIX },
   { label: "彩色", prefix: COLORFUL_TAB_PREFIX },
+  { label: "Kubai", prefix: KUBAI_ICON_PREFIX },
+  { label: "图表", prefix: CHART_TAB_PREFIX },
 ];

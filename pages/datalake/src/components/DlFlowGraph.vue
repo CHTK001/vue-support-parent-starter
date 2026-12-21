@@ -15,7 +15,7 @@
  * 本外壳只吃它公开的 `ready` 事件拿到的引擎句柄。
  */
 import { computed, nextTick, ref, watch } from "vue";
-import type { FlowGraphEngine, FlowGraphData, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
+import type { FlowGraphEngine, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 
 const props = withDefaults(defineProps<{
@@ -24,7 +24,11 @@ const props = withDefaults(defineProps<{
   height?: string;
   activeEdgeIds?: string[];
   embedded?: boolean;
-}>(), { height: "230px", activeEdgeIds: () => [], embedded: false });
+  /** 紧凑模式：直接 fit 到容器宽度，不按 0.6 倍率撑出横向滚动条（卡片脉搏用） */
+  fit?: boolean;
+}>(), { height: "230px", activeEdgeIds: () => [], embedded: false, fit: false });
+
+const emit = defineEmits<{ (e: "node-click", node: FlowNode, ev: MouseEvent): void }>();
 
 const MIN_READABLE_SCALE = 0.6;
 const refEl = ref<HTMLElement | null>(null);
@@ -48,6 +52,12 @@ function applyView(): void {
   const eng = engine.value;
   const host = refEl.value;
   if (!eng || !host) return;
+  // 紧凑脉搏：只让引擎按容器宽度铺满，不额外撑宽外壳
+  if (props.fit) {
+    wrapWidth.value = undefined;
+    eng.fitCenter();
+    return;
+  }
   // 先看全图一次，量出 fit 实际给的倍率。
   eng.fitCenter();
   const scale = eng.getScale();
@@ -103,6 +113,7 @@ const ready = (eng: FlowGraphEngine) => {
       :zoom="false"
       :height="height"
       @ready="ready"
+      @node-click="(node: FlowNode, ev: MouseEvent) => emit('node-click', node, ev)"
     />
   </div>
 </template>

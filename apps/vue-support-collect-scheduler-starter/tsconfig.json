@@ -15,6 +15,11 @@
       // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表运行期配置。
       "@pages/datasource-hub/*": ["../../pages/datasource-hub/*"],
       "@pages/datasource-hub": ["../../pages/datasource-hub/src/index.ts"],
+      // 安全证书（@pages/acme）与主机台账 API（@pages/server）：Nginx 控制台证书申请 / 管理 / 续期复用
+      "@pages/acme/*": ["../../pages/acme/*"],
+      "@pages/acme": ["../../pages/acme/src/index.ts"],
+      "@pages/server/*": ["../../pages/server/*"],
+      "@pages/server": ["../../pages/server/src/index.ts"],
       "@pages/channel/*": ["../../pages/channel/src/*"],
       "@pages/channel": ["../../pages/channel/src/index.ts"],
       "@pages/ai/*": ["../../pages/ai/src/*"],

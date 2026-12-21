@@ -5,8 +5,9 @@
  * <ul>
  *   <li>首屏：{@code GET /ms/server/host/profile/{id}?live=true&persist=false} 取实时画像，
  *       并行拉一次分区（磁盘 / 网卡 / GPU / 电池 / 传感器 / 内存条 / 磁盘 IO / <b>perf 性能扩展快照</b>）；</li>
- *   <li>{@code perf} 分区（仅本机 Windows 通道提供）：CPU 规格与内核时间、内存构成、物理磁盘计数器与介质信息、
- *       GPU 引擎利用率与显存、电池电压 / 满充容量 / 循环次数；</li>
+ *   <li>{@code perf} 分区（跨平台：本机 Windows / Linux 常驻快照，远程 Linux 经 sh 探针、远程 Windows 经 PowerShell 探针）：
+ *       CPU 规格 / 内核时间 / 功耗与传感器、内存构成、物理磁盘计数器 / SMART 与介质信息、
+ *       GPU 引擎利用率 / 显存 / 温度 / 频率 / 功耗、电池电压 / 满充容量 / 循环次数 / 温度；</li>
  *   <li>之后：订阅主机资产全局 SSE —— {@code host-summary}（时间轮按配置间隔推送）每来一条
  *       就对当前主机采一次样（实时画像 + 易变分区 + perf 快照），{@code host-section} 到达则直接落到对应分区
  *       （{@code perf} 分区推送本身即一份完整性能快照）；</li>
@@ -164,6 +165,42 @@ export interface PerfCpuDetail {
   coreKernel?: number[] | null;
   /** 温度上限（℃，ACPI 热区 CriticalTripPoint） */
   temperatureLimitC?: number | null;
+  /** 当前主频（MHz） */
+  currentMhz?: number | null;
+  /** 平均核心频率（MHz） */
+  avgFreqMhz?: number | null;
+  /** 最高频率（MHz） */
+  maxFreqMhz?: number | null;
+  /** 封装功耗（W） */
+  powerW?: number | null;
+  /** 长时功耗上限 PL1（W） */
+  pl1W?: number | null;
+  /** 短时功耗上限 PL2（W） */
+  pl2W?: number | null;
+  /** PL1 时间窗口（毫秒） */
+  pl1TimeWindowMs?: number | null;
+  /** PL2 时间窗口（毫秒） */
+  pl2TimeWindowMs?: number | null;
+  /** 标称热设计功耗（W） */
+  tdpW?: number | null;
+  /** 核心电压 VID（V） */
+  coreVoltageV?: number | null;
+  /** Ring 频率（MHz） */
+  ringFreqMhz?: number | null;
+  /** Ring 最高频率限制（MHz） */
+  ringMaxFreqMhz?: number | null;
+  /** Ring 最低频率限制（MHz） */
+  ringMinFreqMhz?: number | null;
+  /** Ring 倍频 */
+  ringRatio?: number | null;
+  /** 平均有效频率（MHz） */
+  avgEffectiveFreqMhz?: number | null;
+  /** 当前封装温度（℃） */
+  temperatureC?: number | null;
+  /** 每核心温度（℃） */
+  coreTempsC?: number[] | null;
+  /** 指令集特性（小写标志） */
+  instructionSets?: string[] | null;
 }
 
 /** 内存计数器（字节） */
@@ -208,6 +245,52 @@ export interface PerfDiskDetail {
   powerOnHours?: number | null;
   readErrorsUncorrected?: number | null;
   writeErrorsUncorrected?: number | null;
+  /** 设备名（sda / nvme0n1 / PhysicalDrive0） */
+  device?: string | null;
+  /** 严重温度（℃，NVMe Critical Composite Temperature / hwmon crit） */
+  criticalTemperatureC?: number | null;
+  /** 可用备用空间（%，NVMe available_spare） */
+  sparePercent?: number | null;
+  /** 可用备用空间阈值（%） */
+  spareThresholdPercent?: number | null;
+  /** 通电次数 */
+  powerCycles?: number | null;
+  /** 不安全关机次数 */
+  unsafeShutdowns?: number | null;
+  /** 介质与数据完整性错误 */
+  mediaErrors?: number | null;
+  /** 错误日志条目 */
+  errorLogEntries?: number | null;
+  /** 控制器忙碌时间（分钟） */
+  controllerBusyMinutes?: number | null;
+  /** 主机读取命令数 */
+  hostReadCommands?: number | null;
+  /** 主机写入命令数 */
+  hostWriteCommands?: number | null;
+  /** 读取数据单位（NVMe，1 单位 = 512000 字节） */
+  dataUnitsRead?: number | null;
+  /** 写入数据单位 */
+  dataUnitsWritten?: number | null;
+  /** 温度传感器 1（℃） */
+  sensor1C?: number | null;
+  /** 温度传感器 2（℃） */
+  sensor2C?: number | null;
+  /** 警告温度累计时间（分钟） */
+  warningTempTimeMin?: number | null;
+  /** 严重温度累计时间（分钟） */
+  criticalTempTimeMin?: number | null;
+  /** 热管理温度 1 转换次数 */
+  thermalMgmtT1Transitions?: number | null;
+  /** 热管理温度 2 转换次数 */
+  thermalMgmtT2Transitions?: number | null;
+  /** 热管理温度 1 总时间（分钟） */
+  thermalMgmtT1TimeMin?: number | null;
+  /** 热管理温度 2 总时间（分钟） */
+  thermalMgmtT2TimeMin?: number | null;
+  /** 逻辑扇区大小（字节） */
+  logicalSectorBytes?: number | null;
+  /** 物理扇区大小（字节） */
+  physicalSectorBytes?: number | null;
 }
 
 /** 网络接口实时吞吐（KB/s） */
@@ -230,8 +313,19 @@ export interface PerfGpuDetail {
   driverVersion?: string | null;
   driverDate?: string | null;
   usagePercent?: number | null;
+  memoryTotal?: number | null;
   memoryUsed?: number | null;
   sharedUsed?: number | null;
+  temperatureC?: number | null;
+  maxTemperatureC?: number | null;
+  fanPercent?: number | null;
+  powerW?: number | null;
+  powerLimitW?: number | null;
+  coreFreqMhz?: number | null;
+  maxCoreFreqMhz?: number | null;
+  memFreqMhz?: number | null;
+  maxMemFreqMhz?: number | null;
+  directXVersion?: string | null;
   engines?: PerfEngineRow[] | null;
 }
 
@@ -244,6 +338,10 @@ export interface PerfBatteryDetail {
   fullChargeMah?: number | null;
   designMah?: number | null;
   cycleCount?: number | null;
+  temperatureC?: number | null;
+  manufactureDate?: string | null;
+  timeToEmptySec?: number | null;
+  timeToFullSec?: number | null;
   chemistry?: string | null;
   manufacturer?: string | null;
   model?: string | null;
@@ -629,7 +727,19 @@ export function usePerfFeed(hostId: Ref<number>) {
     const g = s.gpus?.[0];
     if (g && num(g.usagePercent) != null) next.gpuPercent = num(g.usagePercent);
     if ((!next.gpu || !String(next.gpu).trim()) && g?.name) next.gpu = String(g.name);
+    if (g && num(g.temperatureC) != null) next.gpuTempC = num(g.temperatureC);
+    if (g && num(g.powerW) != null) next.gpuPowerW = num(g.powerW);
     if (s.memory && num(s.memory.cacheBytes) != null) next.cachedBytes = num(s.memory.cacheBytes);
+    // 处理器：快照的封装温度 / 功耗 / 当前主频补齐画像缺失项（已有值不覆盖）
+    const c = s.cpu ?? null;
+    if (c) {
+      if (num(next.cpuTempC) == null && num(c.temperatureC) != null) next.cpuTempC = num(c.temperatureC);
+      if (num(next.cpuPowerW) == null && num(c.powerW) != null) next.cpuPowerW = num(c.powerW);
+      if ((num(next.cpuFreqMhz) == null || num(next.cpuFreqMhz)! <= 0)) {
+        const mhz = firstNum(c.currentMhz, c.avgFreqMhz, c.baseMhz);
+        if (mhz != null && mhz > 0) next.cpuFreqMhz = mhz;
+      }
+    }
     const cores = Array.isArray(s.cpu?.coreUsage) ? s.cpu!.coreUsage! : [];
     if (cores.length) next.cpuCoreUsage = cores;
     // 任务管理器「使用中」= 物理总量 − 可用；与快照内存构成同一口径

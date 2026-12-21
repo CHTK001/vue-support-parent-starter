@@ -1,9 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console" >
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">{{ source?.name || 'MongoDB' }}<small>文档管理</small></span>
-      <div class="workspace-tools__actions">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      title="MongoDB 文档管理"
+      icon="Coin"
+      badge="MG"
+      :status-text="loading ? '刷新中' : gap ? '读取失败' : '就绪'"
+      :status-tone="gap ? 'error' : loading ? 'loading' : 'running'"
+      :meta="source ? `${source.host}:${source.port || 27017}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="Coin"
+      :sidebar-width="320"
+      :sidebar-min="260"
+      :sidebar-max="560"
+      storage-key="mongo-left-width"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="MongoDB"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '集合数据']"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
@@ -25,38 +47,9 @@
         </div>
         <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
         <ReButton size="small" icon="EditPen" tip="写入操作" show-text data-testid="dsm-btn-write" :disabled="!source" @click="openWrite">写入操作</ReButton>
-        <ReButton size="small" icon="Refresh" tip="刷新" show-text data-testid="dsm-btn-refresh" :loading="loading" @click="refresh">刷新</ReButton>
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-      </div>
-    </div>
+      </template>
 
-    <!-- 统计卡：逻辑库数 + 集合数（有数据时展示，顶部 3px 色条） -->
-    <div class="stat-grid" v-if="databases.length || collections.length">
-      <div class="stat-card" style="--accent: var(--brand-500, var(--apm-accent))">
-        <div class="stat-label">逻辑库</div>
-        <div class="stat-value">{{ databases.length }}</div>
-        <div class="stat-trend">可切换</div>
-      </div>
-      <div class="stat-card" style="--accent: var(--status-success, var(--apm-success))">
-        <div class="stat-label">集合总数</div>
-        <div class="stat-value">{{ collections.length }}</div>
-        <div class="stat-trend">{{ filteredCollections.length }} 匹配</div>
-      </div>
-    </div>
-
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
-      :sidebar-width="320"
-      :min-width="260"
-      :max-width="560"
-      storage-key="mongo-left-width"
-    >
       <template #sidebar>
         <div class="dsm-sidebar">
         <!-- 集合名过滤 -->
@@ -92,64 +85,77 @@
         </div>
       </template>
 
-      <template #default>
-        <div class="dsm-content">
-        <!-- 顶部信息带：视觉（圆角/透明边框/双层投影）由模板上的 re-surface 类统一提供，这里只留布局 -->
-        <div class="dsm-info-card re-surface">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host || "127.0.0.1"}:${source.port || 27017}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">当前库</span><span class="dsm-info-value mono" data-testid="dsm-active-database">{{ activeDatabase || "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">集合数</span><span class="dsm-info-value mono">{{ collections.length }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : 'success'">{{ gap ? "读取失败" : "正常" }}</ReTag>
-          </div>
-          <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ version || "未探测" }}</span></div>
-        </div>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
 
-        <!-- 只读查询面板：Mongo Shell 表达式（find/findOne/count/countDocuments/aggregate） -->
-        <div class="dsm-query-panel">
-          <div class="dsm-query-toolbar">
-            <ReButton size="small" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" show-text data-testid="dsm-btn-exec" :disabled="!source || !queryText.trim()" :loading="queryRunning" @click="executeQuery">执行</ReButton>
-            <ReButton size="small" icon="Delete" tip="清空编辑器" show-text data-testid="dsm-btn-clear" :disabled="!queryText" @click="clearQuery">清空</ReButton>
-            <span class="dsm-spacer" />
-            <span class="dsm-query-hint">集合名与只读方法输入即提示；仅支持 find/findOne/count/countDocuments/aggregate</span>
+      <div v-else class="dsm-content">
+        <!-- 统计卡：逻辑库数 + 集合数（有数据时展示，顶部 3px 色条） -->
+        <div class="stat-grid" v-if="databases.length || collections.length">
+          <div class="stat-card" style="--accent: var(--brand-500, var(--apm-accent))">
+            <div class="stat-label">逻辑库</div>
+            <div class="stat-value">{{ databases.length }}</div>
+            <div class="stat-trend">可切换</div>
           </div>
-          <DbSqlEditor
-            v-model="queryText"
-            language="mongo"
-            :keywords="collectionNames"
-            data-testid="dsm-mongo-editor"
-            @execute="executeQuery"
-          />
-          <!-- 服务端拒绝 / 网络错误 -->
-          <div v-if="queryError" class="dsm-query-error" data-testid="dsm-query-error">{{ queryError }}</div>
-          <div class="dsm-query-result" data-testid="dsm-query-result">
-            <div class="dsm-query-header">
-              查询结果
-              <span v-if="queryResult.rowCount > 0" class="dsm-query-meta">
-                {{ queryResult.rowCount }} 行 · {{ queryResult.executionTimeMs }} ms
-                <DsQueryTruncatedHint
-                  :truncated="queryResult.truncated"
-                  :shown="queryResult.rows.length"
-                  :total="queryResult.totalRows"
-                  dialect="mongo"
-                />
-              </span>
-            </div>
-            <!-- 高度交给 ReTable 的 fill 模式（缺省开启）：本面板是 flex 列，表头在上、
-                 表体吃掉剩余高度并在内部滚动。原来这里写 height="280px"，那是**普通 HTML 属性**，
-                 ReTable 只认 layout-table 里的 height —— 它既没生效，又让人误以为表格被钉死在 280px。 -->
-            <ReTable v-if="queryResult.columns.length > 0" :data="queryResult.rows" :columns="queryResult.columns" stripe border @row-click="onRowClick" :config="{ pagination: { enable: false } }"/>
-            <!-- 空状态收小：el-empty 默认 image-size 160，加上上下 40px padding 整体接近 300px，
-                 塞进这个 260px 起的面板会被 overflow:hidden 从底部切掉 —— 截图里连「暂无数据」的
-                 说明文字都看不见。收小插图 + 允许极窄时自己滚，就不再被裁。 -->
-            <ReEmpty v-else :image-size="88" description="点击左侧集合或输入 db.<集合>.find() 执行查询；点击结果行可查看完整文档" />
+          <div class="stat-card" style="--accent: var(--status-success, var(--apm-success))">
+            <div class="stat-label">集合总数</div>
+            <div class="stat-value">{{ collections.length }}</div>
+            <div class="stat-trend">{{ filteredCollections.length }} 匹配</div>
           </div>
         </div>
+      <!-- 顶部信息带：视觉（圆角/透明边框/双层投影）由模板上的 re-surface 类统一提供，这里只留布局 -->
+      <div class="dsm-info-card re-surface">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host || "127.0.0.1"}:${source.port || 27017}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">当前库</span><span class="dsm-info-value mono" data-testid="dsm-active-database">{{ activeDatabase || "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">集合数</span><span class="dsm-info-value mono">{{ collections.length }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <ReTag :type="gap ? 'danger' : 'success'">{{ gap ? "读取失败" : "正常" }}</ReTag>
         </div>
-      </template>
-    </ReLayout>
+        <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ version || "未探测" }}</span></div>
+      </div>
+
+      <!-- 只读查询面板：Mongo Shell 表达式（find/findOne/count/countDocuments/aggregate） -->
+      <div class="dsm-query-panel">
+        <div class="dsm-query-toolbar">
+          <ReButton size="small" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" show-text data-testid="dsm-btn-exec" :disabled="!source || !queryText.trim()" :loading="queryRunning" @click="executeQuery">执行</ReButton>
+          <ReButton size="small" icon="Delete" tip="清空编辑器" show-text data-testid="dsm-btn-clear" :disabled="!queryText" @click="clearQuery">清空</ReButton>
+          <span class="dsm-spacer" />
+          <span class="dsm-query-hint">集合名与只读方法输入即提示；仅支持 find/findOne/count/countDocuments/aggregate</span>
+        </div>
+        <DbSqlEditor
+          v-model="queryText"
+          language="mongo"
+          :keywords="collectionNames"
+          data-testid="dsm-mongo-editor"
+          @execute="executeQuery"
+        />
+        <!-- 服务端拒绝 / 网络错误 -->
+        <div v-if="queryError" class="dsm-query-error" data-testid="dsm-query-error">{{ queryError }}</div>
+        <div class="dsm-query-result" data-testid="dsm-query-result">
+          <div class="dsm-query-header">
+            查询结果
+            <span v-if="queryResult.rowCount > 0" class="dsm-query-meta">
+              {{ queryResult.rowCount }} 行 · {{ queryResult.executionTimeMs }} ms
+              <DsQueryTruncatedHint
+                :truncated="queryResult.truncated"
+                :shown="queryResult.rows.length"
+                :total="queryResult.totalRows"
+                dialect="mongo"
+              />
+            </span>
+          </div>
+          <!-- 高度交给 ReTable 的 fill 模式（缺省开启）：本面板是 flex 列，表头在上、
+               表体吃掉剩余高度并在内部滚动。原来这里写 height="280px"，那是**普通 HTML 属性**，
+               ReTable 只认 layout-table 里的 height —— 它既没生效，又让人误以为表格被钉死在 280px。 -->
+          <ReTable v-if="queryResult.columns.length > 0" :data="queryResult.rows" :columns="queryResult.columns" stripe border @row-click="onRowClick" :config="{ pagination: { enable: false } }"/>
+          <!-- 空状态收小：el-empty 默认 image-size 160，加上上下 40px padding 整体接近 300px，
+               塞进这个 260px 起的面板会被 overflow:hidden 从底部切掉 —— 截图里连「暂无数据」的
+               说明文字都看不见。收小插图 + 允许极窄时自己滚，就不再被裁。 -->
+          <ReEmpty v-else :image-size="88" description="点击左侧集合或输入 db.<集合>.find() 执行查询；点击结果行可查看完整文档" />
+        </div>
+      </div>
+      </div>
+    </DsWincWorkbench>
 
     <!-- 文档查看弹窗：按 _id 拉完整文档 -->
     <ReDialog v-model="docVisible" :title="`文档 - ${activeCollection}`" width="720px">
@@ -214,14 +220,15 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
-import ReLayout from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import DbSqlEditor from "../../components/console/DbSqlEditor.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
 import {
@@ -243,6 +250,8 @@ defineOptions({ name: "MongoManageView" });
 type Column = { prop: string; label: string; width?: number | string; minWidth?: number };
 
 const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+/** MongoManageView: standalone /full route -> pure-component immersive mode */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 逻辑库列表 */
 const databases = ref<MongoDatabase[]>([]);

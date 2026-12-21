@@ -1,30 +1,46 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">{{ source?.name || 'Kafka' }}<small>主题与消息</small></span>
-      <div class="workspace-tools__actions">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 页签条 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      :title="source?.name || 'Kafka'"
+      icon="Coin"
+      badge="KF"
+      :status-text="workbenchStatusText"
+      :status-tone="workbenchStatusTone"
+      :meta="source ? `${source.host}:${source.port || 9092}` : ''"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      :show-sidebar="false"
+      storage-key="datasource.kafka.workspace.v1"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="kafka-btn-refresh"
+      language="Kafka"
+      :workspace="source?.name || 'Kafka'"
+      :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTab === 'query' ? '只读查询' : '主题与消息']"
+      :status-items="workbenchStatusItems"
+      @update:model-value="onWorkspaceTabChange"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton size="small" icon="Setting" tip="能力声明" show-text data-testid="kafka-btn-capability" :loading="capabilityLoading" @click="loadCapability">能力声明</ReButton>
         <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="kafka-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
-        <ReButton size="small" icon="Refresh" tip="刷新" show-text data-testid="kafka-btn-refresh" :loading="loading" @click="refresh">刷新</ReButton>
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton size="small" type="primary" icon="Search" tip="只读查询" show-text data-testid="kafka-btn-query" :disabled="!source" @click="activeTab = 'query'">只读查询</ReButton>
-      </div>
-    </div>
+      </template>
 
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
+
+      <div v-else class="dsm-content">
     <!-- 统计卡：主题总数（有数据时展示，顶部 3px 色条） -->
-    <div class="stat-grid" v-if="topics.length">
-      <div class="stat-card" style="--accent: var(--brand-500, var(--apm-accent))">
-        <div class="stat-label">主题总数</div>
-        <div class="stat-value">{{ topics.length }}</div>
-        <div class="stat-trend">{{ activeTopic ? '已选 ' + activeTopic : '—' }}</div>
-      </div>
-    </div>
-
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <div v-if="!gap" class="dsm-body">
-      <div class="dsm-content">
+        <div class="stat-grid" v-if="topics.length">
+          <div class="stat-card" style="--accent: var(--brand-500, var(--apm-accent))">
+            <div class="stat-label">主题总数</div>
+            <div class="stat-value">{{ topics.length }}</div>
+            <div class="stat-trend">{{ activeTopic ? '已选 ' + activeTopic : '—' }}</div>
+          </div>
+        </div>
         <div class="dsm-info-card re-surface">
           <div class="dsm-info-row">
             <span class="dsm-info-label">数据源</span>
@@ -46,17 +62,6 @@
             <span class="dsm-info-label">连接详情</span>
             <span class="dsm-info-value">{{ testResult.detail || "未测试" }}</span>
           </div>
-        </div>
-
-        <div class="dsm-tabs">
-          <button type="button" class="dsm-tab" :class="{ active: activeTab === 'topics' }" data-testid="kafka-tab-topics" @click="activeTab = 'topics'">
-            <ReIcon name="Collection" size="12" />
-            <span>主题列表</span>
-          </button>
-          <button type="button" class="dsm-tab" :class="{ active: activeTab === 'query' }" data-testid="kafka-tab-query" @click="activeTab = 'query'">
-            <ReIcon name="Search" size="12" />
-            <span>只读查询</span>
-          </button>
         </div>
 
         <div v-if="activeTab === 'topics'" class="dsm-section">
@@ -159,7 +164,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </DsWincWorkbench>
   </div>
 </template>
 
@@ -181,13 +186,14 @@ import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
-// 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
-import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
 import {
   fetchKafkaCapability,
@@ -203,6 +209,8 @@ import {
 defineOptions({ name: "KafkaManageView" });
 
 const { datasourceId, source, gap, bind, ready } = useMiddlewareSource();
+/** 弹出新页面（/kafka/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 const capability = ref<KafkaCapability | null>(null);
 const capabilityLoading = ref(false);
@@ -213,6 +221,43 @@ const loading = ref(false);
 const testing = ref(false);
 const queryLoading = ref(false);
 const activeTab = ref<"topics" | "query">("topics");
+
+/** ReLayout 页签条数据：主题列表 / 只读查询（原 .dsm-tabs 两个按钮） */
+const workspaceTabs: ReLayoutTab[] = [
+  { id: "topics", label: "主题列表", icon: "Collection", closable: false, testId: "kafka-tab-topics" },
+  { id: "query", label: "只读查询", icon: "Search", closable: false, testId: "kafka-tab-query" },
+];
+
+/** ReLayout 页签条切换 */
+function onWorkspaceTabChange(id: string | number): void {
+  activeTab.value = String(id) === "query" ? "query" : "topics";
+}
+/** 顶栏状态语义色：gap=异常；测试成功或已取到主题=运行中；其余按加载态 / 未知 */
+const workbenchStatusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  if (gap.value) return "error";
+  if (loading.value && !topics.value.length) return "loading";
+  if (testResult.value.version || topics.value.length) return "running";
+  return "unknown";
+});
+
+/** 顶栏状态文案（真实数据：gap / 连接测试结果 / 主题数） */
+const workbenchStatusText = computed(() => {
+  if (gap.value) return "不可用";
+  if (loading.value && !topics.value.length) return "加载中";
+  if (testResult.value.version) return "已连接";
+  if (topics.value.length) return `运行中 · ${topics.value.length} 主题`;
+  return "未测试";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的主题数 / 集群版本 / 能力文案 */
+const workbenchStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (topics.value.length) items.push({ id: "topics", label: `主题 ${topics.value.length}`, title: "主题总数" });
+  if (testResult.value.version) items.push({ id: "version", label: testResult.value.version, title: testResult.value.detail || "集群 ID" });
+  if (capability.value) items.push({ id: "capability", label: capabilityText.value, title: "Kafka 能力声明" });
+  return items;
+});
+
 const queryExpression = ref("topics");
 const queryResult = ref<KafkaQueryResult | null>(null);
 const testResult = ref<{ version: string; detail: string }>({ version: "", detail: "" });
@@ -389,8 +434,15 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 100%;
-  background: var(--bg-fill, var(--apm-neutral-bg));
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
+}
+
+/* ReLayout 作为主体：只保留高度链，不写 display:flex，避免覆盖 ReLayout 的纵向结构 */
+.dsm-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* 页头（ReSectionHead 根元素承接 class，内部标题/描述/操作区通过 :deep 定制） */

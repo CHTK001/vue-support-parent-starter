@@ -865,6 +865,8 @@ async function removeSelected(): Promise<void> {
     if (item.source === 'message') await messageTemplateApi.remove(item.id)
     else await templateApi.remove(item.id)
     ElMessage.success('模板已删除')
+    // 模板没了，正文草稿也一起清掉，避免下次新建同 id 时回填到已删模板的内容
+    contentRef.value?.clearDraft?.()
     selected.value = null
     editing.value = null
     msgPreview.value = null

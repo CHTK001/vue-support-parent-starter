@@ -32,8 +32,8 @@ const HostProfileView = defineAsyncComponent(() => import("./HostProfileView.vue
 const HostDetailView = defineAsyncComponent(() => import("./HostDetailView.vue"));
 // 历史（Argus 历史视图）：主机资产右侧工作区的一个页签，不再开独立路由/菜单
 const HostHistoryView = defineAsyncComponent(() => import("./HostHistoryView.vue"));
-// 防火墙（Argus 风格独立视图）：手动刷新、不接实时推送，跨平台展示与增删规则
-const HostFirewallView = defineAsyncComponent(() => import("./HostFirewallView.vue"));
+// 防火墙（Argus 风格组件）：只作为主机资产右侧工作区页签渲染（不是独立页面）；手动刷新、不接实时推送，跨平台增删改查
+const ArgusFirewall = defineAsyncComponent(() => import("../components/profile/ArgusFirewall.vue"));
 const ScHostWorkbench = defineAsyncComponent(() => import("./ScHostWorkbench.vue"));
 const TerminalView = defineAsyncComponent(() => import("./TerminalView.vue"));
 // 虚拟桌面：SSH 模拟桌面壳（终端 / 文件 / 监控 / 命令），嵌在工作区页签里
@@ -2232,6 +2232,16 @@ function platformOf(hostId: number): string {
 }
 
 /**
+ * 主机台账原始 OS 标识（防火墙用）：未知返回空串，由组件按规则行形态推断平台，不默认成 LINUX
+ *
+ * @param hostId 主机 id
+ */
+function hostOsTypeOf(hostId: number): string {
+  const h = hosts.value.find(x => x.id === hostId);
+  return String(h?.serverHostOsType ?? "").toUpperCase();
+}
+
+/**
  * 主机列表或实时在线状态变化时，把页签标题与状态点、以及左侧选中项同步到最新数据。
  *
  * <p>{@code hosts} 每次刷新都是新对象数组，若不同步，页签上会一直挂着改名前的
@@ -2976,12 +2986,13 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 @pending="markTabPending(tab.name)"
                 @resolve="markTabResolved(tab.name)"
               >
-              <!-- 防火墙：独立 Argus 风格页面（手动刷新、不接实时推送，跨平台） -->
-              <HostFirewallView
+              <!-- 防火墙：主机资产右侧工作区页签（Argus 风格组件，手动刷新、不接实时推送，跨平台增删改查） -->
+              <ArgusFirewall
                 v-if="tabKindOf(tab.name) === 'firewall'"
                 :key="`${tab.name}#${reloadSeqOf(tab.name)}`"
-                embedded
                 :host-id="tabHostIdOf(tab.name)"
+                :host-name="hostNameOf(tabHostIdOf(tab.name))"
+                :platform="hostOsTypeOf(tabHostIdOf(tab.name))"
               />
               <!-- 画像分区：复用 HostProfileView 的单分区嵌入模式 -->
               <HostProfileView

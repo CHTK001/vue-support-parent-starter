@@ -20,6 +20,8 @@ import { ANIMATED_ICON_PREFIX, isAnimatedIconName, loadAnimatedIcon } from "../.
 import { isColorfulIconName } from "../../colorful/names";
 import { loadColorfulIcon, peekColorfulIcon } from "../../colorful/load";
 import type { ColorfulIconBody } from "../../colorful/types";
+import { isKubaiIconName, kubaiIconName } from "../../kubai/registry";
+import { DynamicIcon as KubaiDynamicIcon } from "kubai-icons-vue/dynamic";
 
 defineOptions({ name: "ReIcon", inheritAttrs: true });
 
@@ -49,6 +51,10 @@ const isColorful = computed(() => isColorfulIconName(safeName.value));
 /** 动画图标命名空间：`anim:<lib>:<icon>`（是否已注册另判断） */
 const isAnimated = computed(() => safeName.value.startsWith(ANIMATED_ICON_PREFIX));
 
+/** Kubai Icons 命名空间：`kubai:<kebab-case-name>` */
+const isKubai = computed(() => isKubaiIconName(safeName.value));
+const kubaiName = computed(() => kubaiIconName(safeName.value));
+
 /** 该名字是否真的在注册表里（决定渲染动画组件还是走兜底） */
 const hasAnimatedIcon = computed(() => isAnimatedIconName(safeName.value));
 
@@ -62,6 +68,7 @@ const isIconify = computed(() => {
   if (isLocalSvg.value) return false;
   if (isAnimated.value) return false;
   if (isColorful.value) return false;
+  if (isKubai.value) return false;
   if (safeName.value.startsWith("ep:")) return false;
   return iconifyReg.test(safeName.value);
 });
@@ -165,6 +172,9 @@ function toPixelSize(value: number | string): number {
 /** 上游动画图标只接受数值尺寸（Number prop），字符串尺寸需解析 */
 const animatedSize = computed(() => toPixelSize(props.size));
 
+/** Kubai DynamicIcon 与动画图标一样接收数值尺寸。 */
+const kubaiSize = computed(() => toPixelSize(props.size));
+
 /** 彩色品牌图标：svg 宽高与 viewBox 无关，按 size 给正方形即可 */
 const colorfulSize = computed(() => toPixelSize(props.size));
 
@@ -199,6 +209,19 @@ const fallbackIcon = computed(() => {
     >
       <component v-if="animatedComponent" :is="animatedComponent" :size="animatedSize" />
     </span>
+    <!-- Kubai Icons：按名称动态加载，保留官方 hover/focus 动效 -->
+    <span
+      v-else-if="isKubai"
+      class="re-icon__kubai"
+      :style="{ width: `${kubaiSize}px`, height: `${kubaiSize}px` }"
+    >
+      <KubaiDynamicIcon
+        :name="kubaiName"
+        :size="kubaiSize"
+        :color="color || undefined"
+        trigger="auto"
+      />
+    </span>
     <!-- 本地 svg sprite -->
     <svg
       v-else-if="isLocalSvg"
@@ -225,6 +248,13 @@ const fallbackIcon = computed(() => {
 
 /* 动画图标容器：尺寸由 ReIcon 的 size 决定，内部 svg 跟随；居中避免基线偏移 */
 .re-icon__anim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.re-icon__kubai {
   display: inline-flex;
   align-items: center;
   justify-content: center;

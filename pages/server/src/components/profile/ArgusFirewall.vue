@@ -26,8 +26,10 @@ import {
   addHostFirewallRule,
   deleteHostFirewallRule,
   fetchFirewallRules,
+  updateHostFirewallRule,
   type FirewallRuleInfo,
   type FirewallRuleInput,
+  type FirewallRuleUpdate,
 } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
 
@@ -58,6 +60,7 @@ interface PlatformInfo {
   label: string;
   source: string;
   add: string;
+  edit: string;
   remove: string;
   missing: string;
 }
@@ -65,15 +68,17 @@ interface PlatformInfo {
 const PLATFORM_INFO: Record<PlatformKind, PlatformInfo> = {
   windows: {
     label: 'Windows',
-    source: 'Get-NetFirewallRule（PowerShell），经 netsh advfirewall 写入',
+    source: 'Get-NetFirewallRule + Get-NetFirewallPortFilter（PowerShell），经 netsh advfirewall 写入',
     add: 'netsh advfirewall firewall add rule（立即生效，重启后仍保留）',
+    edit: 'netsh advfirewall firewall set rule ... new ...（按原名定位，可改名 / 方向 / 动作 / 协议端口 / 程序 / 启用状态）',
     remove: '按规则名删除（同名规则会一并移除）',
-    missing: '协议 / 端口 / 地址等五元组当前通道未采集',
+    missing: '协议 / 端口取自关联的端口筛选器；来源 / 目的地址等其余五元组当前通道未采集',
   },
   linux: {
     label: 'Linux',
     source: 'iptables -L -n --line-numbers（需要 root 或免密 sudo）',
     add: 'iptables -I <链> 1（运行时生效，重启后不保留）',
+    edit: 'iptables -R <链> <序号> 原地替换；改方向时先插目标链再删原链（删失败自动回滚）',
     remove: '按「链 + 序号」删除',
     missing: '启用状态无此维度；方向与动作由链、目标推导',
   },
@@ -81,6 +86,7 @@ const PLATFORM_INFO: Record<PlatformKind, PlatformInfo> = {
     label: 'macOS',
     source: 'pfctl -a ms-monitor -sr（需要 root 权限）',
     add: '写入 pf 锚点 ms-monitor 后执行 pfctl -f / -E 重载',
+    edit: '按锚点内序号重写规则行后执行 pfctl -f / -E 重载',
     remove: '按锚点内规则序号删除',
     missing: '仅列出 ms-monitor 锚点下的规则',
   },
@@ -88,6 +94,7 @@ const PLATFORM_INFO: Record<PlatformKind, PlatformInfo> = {
     label: '通用',
     source: '目标机防火墙通道（Windows netsh / Linux iptables / macOS pf）',
     add: '按目标机平台经 SPI 下发',
+    edit: '按目标机平台经 SPI 下发修改',
     remove: '按平台字段（规则名 或 链 + 序号）删除',
     missing: '未识别的平台只展示接口实际返回的字段',
   },
@@ -164,12 +171,19 @@ function protocolText(raw: FirewallRuleInfo): string {
   return p.toUpperCase();
 }
 
+/** Linux iptables 的端口在附加条件列（如 `tcp dpt:22`、`udp dpts:137:139`），仅做展示提取 */
+function infoPortText(raw: FirewallRuleInfo): string {
+  const m = text(raw.info).match(/\bdpts?:([^\s,]+)/i);
+  return m ? m[1] : '';
+}
+
 function portText(raw: FirewallRuleInfo): string {
   const direct = text(raw.localPort);
   if (direct) return direct;
-  // Linux iptables 的端口在附加条件列（如 `tcp dpt:22`、`udp dpts:137:139`），仅做展示提取
-  const m = text(raw.info).match(/\bdpts?:([^\s,]+)/i);
-  return m ? m[1] : '';
+  // 只限制了远端端口的规则（如 Windows 出站规则）：端口列标成「远端 x」，和本地端口区分开
+  const remote = text(raw.remotePort);
+  if (remote) return `远端 ${remote}`;
+  return infoPortText(raw);
 }
 
 function profileText(raw: FirewallRuleInfo): string {
@@ -227,7 +241,8 @@ const view = computed<FwRow[]>(() => rows.value.map((raw, index) => {
   const enableKind = enableKindOf(raw);
   const enableText = enableKind === 'on' ? '已启用' : enableKind === 'off' ? '已停用' : '';
   const rule = name || (num ? `#${num}` : '') || chain || '未命名规则';
-  const ruleSub = kind === 'linux' ? chain : (chain && chain !== rule ? chain : '');
+  // Linux 的链在「链」列单独展示；macOS 的锚点列隐藏时用副标题带出；Windows 的 chain 等于规则名不重复
+  const ruleSub = kind === 'linux' ? '' : kind === 'macos' ? chain : (chain && chain !== rule ? chain : '');
   const profile = kind === 'windows' ? profileText(raw) : text(raw.profile);
   const protocol = protocolText(raw);
   const port = portText(raw);
@@ -240,7 +255,8 @@ const view = computed<FwRow[]>(() => rows.value.map((raw, index) => {
     source, destination, info,
   ].join(' ').toLowerCase();
   return {
-    id: `${index}:${rowSig(raw)}`,
+    // 行标识只用序号：vxe 会把 rowid 属性做 URL 编码，带引号 / 冒号的签名在回查时会失配
+    id: `fw-${index}`,
     index, raw, rule, ruleSub, chain, dirKind, dirText: DIR_LABEL[dirKind], actKind,
     actText: actTextOf(raw, actKind), enableKind, enableText, protocol, port, profile,
     source, destination, info, searchText,
@@ -264,8 +280,8 @@ const COL_LABEL: Record<ColKey, string> = {
   port: '端口', profile: '作用域', source: '来源', destination: '目的', info: '附加条件',
 };
 const COL_W: Record<ColKey, number> = {
-  rule: 240, chain: 92, dir: 78, act: 92, enabled: 86, protocol: 72, port: 100,
-  profile: 128, source: 150, destination: 150, info: 220,
+  rule: 180, chain: 84, dir: 72, act: 84, enabled: 84, protocol: 68, port: 90,
+  profile: 120, source: 128, destination: 128, info: 200,
 };
 const COL_ORDER: ColKey[] = ['rule', 'chain', 'dir', 'act', 'enabled', 'protocol', 'port', 'profile', 'source', 'destination', 'info'];
 
@@ -286,7 +302,7 @@ function cellOf(row: FwRow, key: ColKey): string {
   }
 }
 
-/** 某列是否有真实数据：没有数据的列不占地方（例如 Windows 目前没有协议/端口五元组） */
+/** 某列是否有真实数据：没有数据的列不占地方（例如某平台/历史数据没采集到协议、端口时） */
 function colHasData(key: ColKey, list: FwRow[]): boolean {
   if (key === 'rule' || key === 'dir' || key === 'act') return true;
   if (key === 'chain') {
@@ -309,7 +325,7 @@ const reColumns = computed<ReTableColumn[]>(() => cols.value.map(c => ({
   prop: c.key,
   label: c.label,
   width: c.key === 'rule' ? undefined : c.w,
-  minWidth: c.key === 'rule' ? 170 : c.w,
+  minWidth: c.key === 'rule' ? 150 : c.w,
   align: 'left',
   slot: `col-${c.key}`,
   headerSlot: `hdr-${c.key}`,
@@ -328,6 +344,11 @@ const enabledFilter = ref<'all' | 'on' | 'off'>('all');
 const sortKey = ref<ColKey | ''>('');
 const sortDir = ref<'asc' | 'desc'>('asc');
 const railVisible = ref(true);
+/** 组件根节点（量容器宽度用：主机资产工作区页签宽度有限，窄容器下默认收起右侧详情栏给规则表让位） */
+const rootEl = ref<HTMLElement | null>(null);
+/** 容器宽度 < 1000px 视为窄容器：默认不展开右栏；点选规则时自动展开、关闭详情时自动收起 */
+const narrow = ref(false);
+let resizeObserver: ResizeObserver | null = null;
 
 interface FilterOpt<T extends string> { value: T; label: string; n: number }
 
@@ -499,10 +520,14 @@ function selectRow(row: FwRow, exclusive = false): void {
   }
   selectedId.value = row.id;
   selectedSig.value = rowSig(row.raw);
+  // 窄容器右栏默认收起：选中规则要把详情栏展开出来
+  if (!railVisible.value) railVisible.value = true;
 }
 function clearSelection(): void {
   selectedId.value = null;
   selectedSig.value = '';
+  // 窄容器关闭详情后顺手收起右栏，把宽度还给规则表（宽容器保持打开）
+  if (narrow.value) railVisible.value = false;
 }
 
 function detailFields(row: FwRow): Array<{ k: string; v: string; core?: boolean }> {
@@ -530,7 +555,7 @@ function detailFields(row: FwRow): Array<{ k: string; v: string; core?: boolean 
     { k: '启用状态', v: enable || DASH },
     { k: '作用域', v: text(raw.profile) || DASH },
     { k: '协议', v: text(raw.protocol) || DASH },
-    { k: '本地端口', v: text(raw.localPort) || (row.port ? `${row.port}（自附加条件）` : DASH) },
+    { k: '本地端口', v: text(raw.localPort) || (infoPortText(raw) ? `${infoPortText(raw)}（自附加条件）` : DASH) },
     { k: '远端端口', v: text(raw.remotePort) || DASH },
     { k: '来源', v: text(raw.source) || DASH },
     { k: '目的', v: text(raw.destination) || DASH },
@@ -581,8 +606,13 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   const r = menu.value.row;
   if (!r) return [];
   const canDel = !!deleteArgs(r);
+  const canEdit = !!editTarget(r);
   return [
     { label: '查看详情', icon: 'View', command: 'detail' },
+    {
+      label: '编辑规则', icon: 'EditPen', command: 'edit', disabled: !canEdit,
+      title: canEdit ? editHint(r) : editMissing(r),
+    },
     { label: '复制规则名', icon: 'CopyDocument', command: 'copy-rule', disabled: !text(r.raw.name) && r.rule === DASH },
     { label: '复制规则 JSON', icon: 'DocumentCopy', command: 'copy-json' },
     { separator: true },
@@ -597,6 +627,7 @@ async function onMenuSelect(command: string): Promise<void> {
   const r = menu.value.row;
   if (!r) return;
   if (command === 'detail') { selectRow(r, true); return; }
+  if (command === 'edit') { openEdit(r); return; }
   if (command === 'copy-rule') { await copyRuleName(r); return; }
   if (command === 'copy-json') { await copyRaw(r); return; }
   if (command === 'delete') { await deleteRow(r); }
@@ -619,7 +650,7 @@ function copyRaw(row: FwRow): Promise<void> {
 function copyPlatformNote(): Promise<void> {
   const p = platformInfo.value;
   return copyTo(
-    [`平台：${p.label}`, `数据来源：${p.source}`, `新增方式：${p.add}`, `删除方式：${p.remove}`, `通道说明：${p.missing}`].join('\n'),
+    [`平台：${p.label}`, `数据来源：${p.source}`, `新增方式：${p.add}`, `修改方式：${p.edit}`, `删除方式：${p.remove}`, `通道说明：${p.missing}`].join('\n'),
     '已复制平台说明',
   );
 }
@@ -712,24 +743,106 @@ async function deleteRow(row: FwRow): Promise<void> {
   }
 }
 
-/* ---------------- 新增规则（跨平台表单） ---------------- */
+/* ---------------- 编辑规则（跨平台：定位字段与删除同源，改值走 /firewall/update） ---------------- */
+
+type EditLoc = { name?: string; chain?: string; num?: number };
+
+/** 可编辑的前提：动作是标准放行 / 阻止（其他目标如 LOG / MASQUERADE 不能安全改写）且能定位原规则 */
+function editTarget(row: FwRow): EditLoc | null {
+  if (row.actKind !== 'allow' && row.actKind !== 'deny') return null;
+  const raw = row.raw;
+  const name = text(raw.name);
+  const chain = text(raw.chain);
+  const n = Number(raw.num);
+  const num = raw.num != null && Number.isFinite(n) && n > 0 ? n : 0;
+  const kind = platformKind.value;
+  if (kind === 'windows') return name ? { name } : null;
+  if (kind === 'macos') return num ? { chain: chain || 'ms-monitor', num } : null;
+  if (kind === 'linux') return chain && num ? { chain, num } : null;
+  if (num && chain) return { chain, num };
+  return name ? { name } : null;
+}
+
+function editMissing(row: FwRow): string {
+  if (row.actKind !== 'allow' && row.actKind !== 'deny') return '该规则的动作不是标准的放行 / 阻止，表单无法安全改写，请查看规则原文';
+  return `缺少编辑所需的定位字段：${deleteMissing(row)}`;
+}
+
+function editHint(row: FwRow): string {
+  const kind = platformKind.value;
+  if (kind === 'windows') {
+    const dup = duplicateNameCount(row);
+    return dup > 1
+      ? `打开编辑弹窗；目标机共有 ${dup} 条同名规则，保存会一并修改`
+      : '打开编辑弹窗，可改规则名 / 方向 / 动作 / 协议端口 / 启用状态';
+  }
+  if (kind === 'linux') return `打开编辑弹窗（iptables -R ${text(row.raw.chain)} ${row.raw.num} 原地替换）`;
+  if (kind === 'macos') return `打开编辑弹窗（重写锚点第 ${row.raw.num} 条并重载 pf）`;
+  return '打开编辑弹窗';
+}
+
+/* ---------------- 新增 / 编辑规则（跨平台表单） ---------------- */
+
+type DialogMode = 'add' | 'edit';
 
 interface AddForm {
   name: string;
   direction: 'in' | 'out';
   action: 'allow' | 'block';
-  protocol: '' | 'tcp' | 'udp';
+  /** 'any' = 任意协议（提交时转空串）；用哨兵值避免 Element Plus 把空串当「未选择」显示占位符 */
+  protocol: 'any' | 'tcp' | 'udp';
   localPort: string;
   program: string;
+  /** 'keep' = 不修改（提交时转空串）；仅 Windows 编辑时展示 */
+  enabled: 'keep' | 'true' | 'false';
 }
 
 const addOpen = ref(false);
+const dialogMode = ref<DialogMode>('add');
+/** 编辑时原规则的定位信息（提交修改接口时回传，不含可改字段） */
+const editingLoc = ref<EditLoc | null>(null);
 const saving = ref(false);
-const form = ref<AddForm>({ name: '', direction: 'in', action: 'allow', protocol: '', localPort: '', program: '' });
+const form = ref<AddForm>({ name: '', direction: 'in', action: 'allow', protocol: 'any', localPort: '', program: '', enabled: 'keep' });
+/** 协议下拉首项文案：Windows 编辑时留空（任意）表示不修改原协议与端口 */
+const protocolAnyLabel = computed(() => (isEdit.value && platformKind.value === 'windows' ? '不修改（保留原协议）' : '任意协议'));
 
+const isEdit = computed(() => dialogMode.value === 'edit');
+const dialogTitle = computed(() => (isEdit.value ? '编辑防火墙规则' : '新增防火墙规则'));
+const submitLabel = computed(() => (isEdit.value ? '保存修改' : '下发规则'));
 const showProgram = computed(() => platformKind.value === 'windows' || platformKind.value === 'other');
+/** 编辑时 Linux / macOS 不保存规则名，没有可改的名称，用只读定位信息代替名称输入框 */
+const showNameField = computed(() => !isEdit.value || platformKind.value === 'windows');
+/** 启用状态只有 Windows 有该维度 */
+const showEnabledField = computed(() => isEdit.value && platformKind.value === 'windows');
+const editLocatorText = computed(() => {
+  const loc = editingLoc.value;
+  if (!loc) return DASH;
+  const kind = platformKind.value;
+  if (kind === 'macos') return `锚点 ${loc.chain || 'ms-monitor'} · 第 ${loc.num} 条`;
+  if (kind === 'linux') return `链 ${loc.chain} · 第 ${loc.num} 条`;
+  return loc.name || DASH;
+});
+const portPlaceholder = computed(() => {
+  if (isEdit.value) return platformKind.value === 'windows' ? '留空不修改端口（需选协议）' : '留空表示不限端口（需选协议）';
+  return '留空不限；如 80 或 8000-8010';
+});
+const programPlaceholder = computed(() => (isEdit.value
+  ? '留空不修改（仅 Windows 生效）'
+  : '可选（仅 Windows 生效）'));
 
 const addNote = computed(() => {
+  if (isEdit.value) {
+    switch (platformKind.value) {
+      case 'windows':
+        return '经 netsh advfirewall set rule 修改并立即生效；协议 / 端口 / 程序路径留空表示保持原值不改写；同名规则会一并修改；启用状态可选保持 / 启用 / 停用。';
+      case 'linux':
+        return '经 iptables -R 原地替换（需要 root 或免密 sudo）；改了方向时先插入目标链再删除原链规则（删除失败自动回滚）；运行时生效、重启后不保留。';
+      case 'macos':
+        return '按锚点内序号原地替换规则行并执行 pfctl -f / -E 重载（需要 root 权限）；pf 不保存规则名与程序路径。';
+      default:
+        return '按目标机平台经 SPI 下发修改。';
+    }
+  }
   switch (platformKind.value) {
     case 'windows':
       return '经 netsh advfirewall 写入并立即生效，重启后仍保留；程序路径仅 Windows 通道使用；删除按规则名匹配，同名规则会一并删除。';
@@ -743,13 +856,37 @@ const addNote = computed(() => {
 });
 
 function openAdd(): void {
-  form.value = { name: '', direction: 'in', action: 'allow', protocol: '', localPort: '', program: '' };
+  dialogMode.value = 'add';
+  editingLoc.value = null;
+  form.value = { name: '', direction: 'in', action: 'allow', protocol: 'any', localPort: '', program: '', enabled: 'keep' };
+  addOpen.value = true;
+}
+
+function openEdit(row: FwRow): void {
+  const loc = editTarget(row);
+  if (!loc) {
+    message.warning(editMissing(row));
+    return;
+  }
+  const rawProto = text(row.raw.protocol).toLowerCase();
+  dialogMode.value = 'edit';
+  editingLoc.value = loc;
+  form.value = {
+    name: loc.name ?? '',
+    direction: row.dirKind === 'out' ? 'out' : 'in',
+    action: row.actKind === 'deny' ? 'block' : 'allow',
+    protocol: rawProto === 'tcp' || rawProto === 'udp' ? rawProto : 'any',
+    // Windows 编辑时端口留空 = 不修改原协议与端口（规则可能是多端口/动态端口）；Linux / macOS 预填已识别出的端口
+    localPort: platformKind.value === 'windows' ? '' : row.port,
+    program: '',
+    enabled: 'keep',
+  };
   addOpen.value = true;
 }
 
 function validateForm(): string {
   const f = form.value;
-  if (!f.name.trim()) return '请填写规则名';
+  if (showNameField.value && !f.name.trim()) return '请填写规则名';
   const port = f.localPort.trim();
   if (port) {
     if (f.protocol !== 'tcp' && f.protocol !== 'udp') return '填写端口时需选择 TCP 或 UDP 协议';
@@ -758,7 +895,7 @@ function validateForm(): string {
   return '';
 }
 
-async function submitAdd(): Promise<void> {
+async function submitForm(): Promise<void> {
   const f = form.value;
   const warn = validateForm();
   if (warn) {
@@ -767,22 +904,45 @@ async function submitAdd(): Promise<void> {
   }
   const id = props.hostId;
   if (!id) return;
-  const payload: FirewallRuleInput = {
-    name: f.name.trim(),
-    direction: f.direction,
-    action: f.action,
-    protocol: f.protocol,
-    localPort: f.localPort.trim(),
-    program: f.program.trim(),
-  };
   saving.value = true;
   try {
+    if (isEdit.value) {
+      const loc = editingLoc.value;
+      if (!loc) return;
+      const payload: FirewallRuleUpdate = {
+        name: loc.name ?? '',
+        chain: loc.chain,
+        num: loc.num,
+        newName: platformKind.value === 'windows' ? f.name.trim() : '',
+        direction: f.direction,
+        action: f.action,
+        protocol: f.protocol === 'any' ? '' : f.protocol,
+        localPort: f.localPort.trim(),
+        program: showProgram.value ? f.program.trim() : '',
+        enabled: showEnabledField.value && f.enabled !== 'keep' ? f.enabled : '',
+      };
+      await updateHostFirewallRule(id, payload);
+      message.success('防火墙规则已更新');
+      addOpen.value = false;
+      // 改名后旧签名不再匹配，主动清掉选中避免详情停在旧规则上
+      if (payload.newName && payload.newName !== (loc.name ?? '')) clearSelection();
+      await load(true);
+      return;
+    }
+    const payload: FirewallRuleInput = {
+      name: f.name.trim(),
+      direction: f.direction,
+      action: f.action,
+      protocol: f.protocol === 'any' ? '' : f.protocol,
+      localPort: f.localPort.trim(),
+      program: f.program.trim(),
+    };
     await addHostFirewallRule(id, payload);
     message.success('防火墙规则已下发');
     addOpen.value = false;
     await load(true);
   } catch (e) {
-    message.error(errText(e, '防火墙规则下发失败'));
+    message.error(errText(e, isEdit.value ? '防火墙规则修改失败' : '防火墙规则下发失败'));
   } finally {
     saving.value = false;
   }
@@ -823,20 +983,44 @@ watch(() => props.hostId, () => {
   sortDir.value = 'asc';
   menu.value.visible = false;
   addOpen.value = false;
+  dialogMode.value = 'add';
+  editingLoc.value = null;
+  railVisible.value = !narrow.value;
   void load(false);
 }, { immediate: true });
 
+function applyWidth(width: number): void {
+  const next = width > 0 && width < 1000;
+  if (next === narrow.value) return;
+  narrow.value = next;
+  // 进入窄容器时自动收起右栏，让规则表占满宽度；变宽后保持用户当前选择
+  if (next) railVisible.value = false;
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  const el = rootEl.value;
+  if (el) {
+    applyWidth(el.clientWidth);
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? el.clientWidth;
+        applyWidth(w);
+      });
+      resizeObserver.observe(el);
+    }
+  }
 });
 onBeforeUnmount(() => {
   reqSeq += 1;
   window.removeEventListener('keydown', onKeydown);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 });
 </script>
 
 <template>
-  <div class="fw">
+  <div ref="rootEl" class="fw">
     <!-- 顶栏：主机身份 + 平台徽标 + 手动刷新 / 新增规则 -->
     <header class="fw-head">
       <div class="fw-head__id">
@@ -869,7 +1053,7 @@ onBeforeUnmount(() => {
           v-model="keyword"
           class="fw-search__input"
           type="text"
-          placeholder="规则名、链、方向、动作、协议、端口或地址，多个用 | 分隔"
+          placeholder="规则名、链、动作、协议、端口或地址，多个用 | 分隔"
           aria-label="搜索防火墙规则"
           @focus="searchFocus = true"
           @blur="searchFocus = false"
@@ -1097,6 +1281,12 @@ onBeforeUnmount(() => {
           </section>
           <div class="fw-detail__acts">
             <ReButton
+              icon="EditPen"
+              :show-text="true"
+              :disabled="!editTarget(selectedRow)"
+              @click="openEdit(selectedRow)"
+            >编辑规则</ReButton>
+            <ReButton
               type="danger"
               icon="Delete"
               :show-text="true"
@@ -1104,8 +1294,9 @@ onBeforeUnmount(() => {
               :loading="deleting"
               @click="deleteRow(selectedRow)"
             >删除规则</ReButton>
-            <ReButton icon="CopyDocument" :show-text="true" @click="copyRaw(selectedRow)">复制 JSON</ReButton>
+            <ReButton class="fw-act-copy" icon="CopyDocument" :show-text="true" @click="copyRaw(selectedRow)">复制 JSON</ReButton>
           </div>
+          <p v-if="!editTarget(selectedRow)" class="fw-hint">{{ editMissing(selectedRow) }}</p>
           <p v-if="!deleteArgs(selectedRow)" class="fw-hint">缺少删除所需的定位字段（{{ deleteMissing(selectedRow) }}），无法删除该规则。</p>
           <p v-else class="fw-hint">{{ deleteHint(selectedRow) }}</p>
         </template>
@@ -1126,6 +1317,7 @@ onBeforeUnmount(() => {
             <div class="fw-plat__row"><span>当前平台</span><b>{{ platformInfo.label }}</b></div>
             <div class="fw-plat__row"><span>数据来源</span><b>{{ platformInfo.source }}</b></div>
             <div class="fw-plat__row"><span>新增方式</span><b>{{ platformInfo.add }}</b></div>
+            <div class="fw-plat__row"><span>修改方式</span><b>{{ platformInfo.edit }}</b></div>
             <div class="fw-plat__row"><span>删除方式</span><b>{{ platformInfo.remove }}</b></div>
             <div class="fw-plat__row"><span>通道说明</span><b>{{ platformInfo.missing }}</b></div>
           </div>
@@ -1166,25 +1358,31 @@ onBeforeUnmount(() => {
       @close="menu.visible = false"
     />
 
-    <!-- 新增规则弹窗 -->
+    <!-- 新增 / 编辑规则弹窗 -->
     <ReDialog
       v-model="addOpen"
-      title="新增防火墙规则"
-      width="560px"
+      :title="dialogTitle"
+      width="600px"
       append-to-body
       destroy-on-close
       class="fw-add-dialog"
     >
       <div class="fw-form">
-        <span class="fw-form__label">规则名</span>
-        <div class="fw-form__ctl">
-          <ReInput
-            v-model="form.name"
-            placeholder="如 允许 Web 入站（Windows 下为规则显示名）"
-            clearable
-            aria-label="规则名"
-          />
-        </div>
+        <template v-if="showNameField">
+          <span class="fw-form__label">规则名</span>
+          <div class="fw-form__ctl">
+            <ReInput
+              v-model="form.name"
+              :placeholder="isEdit ? '规则显示名（可改名）' : '如 允许 Web 入站（Windows 下为规则显示名）'"
+              clearable
+              aria-label="规则名"
+            />
+          </div>
+        </template>
+        <template v-else>
+          <span class="fw-form__label">定位</span>
+          <div class="fw-form__ctl fw-form__locator" :title="editLocatorText">{{ editLocatorText }}</div>
+        </template>
 
         <span class="fw-form__label">方向</span>
         <div class="fw-form__ctl">
@@ -1229,7 +1427,7 @@ onBeforeUnmount(() => {
         <span class="fw-form__label">协议</span>
         <div class="fw-form__ctl">
           <el-select v-model="form.protocol" aria-label="协议" class="fw-form__select">
-            <ReOption label="任意协议" value="" />
+            <ReOption :label="protocolAnyLabel" value="any" />
             <ReOption label="TCP" value="tcp" />
             <ReOption label="UDP" value="udp" />
           </el-select>
@@ -1239,7 +1437,7 @@ onBeforeUnmount(() => {
         <div class="fw-form__ctl">
           <ReInput
             v-model="form.localPort"
-            placeholder="留空表示不限制；如 80 或 8000-8010"
+            :placeholder="portPlaceholder"
             clearable
             aria-label="本地端口"
           />
@@ -1250,10 +1448,21 @@ onBeforeUnmount(() => {
           <div class="fw-form__ctl">
             <ReInput
               v-model="form.program"
-              placeholder="可选（仅 Windows 生效）；如 C:\Program Files\App\app.exe"
+              :placeholder="programPlaceholder"
               clearable
               aria-label="程序路径"
             />
+          </div>
+        </template>
+
+        <template v-if="showEnabledField">
+          <span class="fw-form__label">启用状态</span>
+          <div class="fw-form__ctl">
+            <el-select v-model="form.enabled" aria-label="启用状态" class="fw-form__select">
+              <ReOption label="不修改" value="keep" />
+              <ReOption label="启用" value="true" />
+              <ReOption label="停用" value="false" />
+            </el-select>
           </div>
         </template>
       </div>
@@ -1263,7 +1472,7 @@ onBeforeUnmount(() => {
       </p>
       <template #footer>
         <ReButton @click="addOpen = false">取消</ReButton>
-        <ReButton type="primary" :loading="saving" @click="submitAdd">下发规则</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submitForm">{{ submitLabel }}</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -1271,6 +1480,8 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .fw {
+  /* 组件只嵌在主机资产右侧工作区页签里，宽度随左栏/底栏变化：用容器查询按自身宽度自适应 */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1338,7 +1549,7 @@ onBeforeUnmount(() => {
 }
 .fw-search {
   position: relative;
-  flex: 0 1 420px;
+  flex: 0 1 460px;
   min-width: 220px;
   display: flex;
   align-items: center;
@@ -1503,10 +1714,10 @@ onBeforeUnmount(() => {
 }
 .fw-bar {
   display: flex;
-  height: 4px;
+  height: 5px;
   margin-top: 6px;
   border-radius: 999px;
-  background: var(--bg-fill);
+  background: var(--border-subtle);
   overflow: hidden;
 }
 .fw-bar i { display: block; height: 100%; }
@@ -1673,7 +1884,7 @@ onBeforeUnmount(() => {
 .fw-en > i, .fw-en > em { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); flex: 0 0 auto; }
 .fw-en.is-on { color: var(--text-primary); }
 .fw-en.is-on > i, .fw-en.is-on > em { background: var(--argus-net); }
-.fw-en.is-off { color: var(--text-tertiary); }
+.fw-en.is-off { color: var(--text-secondary); }
 .fw-muted { color: var(--text-tertiary); }
 
 .fw-tag {
@@ -1813,22 +2024,24 @@ onBeforeUnmount(() => {
   bottom: 0;
   z-index: 2;
   flex: 0 0 auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: auto -12px 0;
   padding: 10px 12px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-container);
 }
-.fw-detail__acts > * { flex: 1 1 0; }
+.fw-detail__acts > * { min-width: 0; }
+.fw-detail__acts :deep(.fw-act-copy) { grid-column: 1 / -1; }
 .fw-hint {
   flex: 0 0 auto;
   margin: -4px 0 0;
-  padding-bottom: 10px;
   font-size: 11px;
   line-height: 1.5;
   color: var(--text-tertiary);
 }
+.fw-hint:last-child { padding-bottom: 10px; }
 
 /* ---------------- 底栏 ---------------- */
 .fw-foot {
@@ -1860,8 +2073,26 @@ onBeforeUnmount(() => {
 }
 .fw-form__label { font-size: 12.5px; color: var(--text-tertiary); white-space: nowrap; }
 .fw-form__ctl { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.fw-form__locator {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px dashed var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .fw-form__ctl > :deep(.el-select),
 .fw-form__select { flex: 1 1 auto; width: 100%; }
+/* ReInput(el 布局) 根节点是 display:contents，真正的 flex 子项是内层 span.re-input__history-anchor：
+   不把它撑满时 el-input 只按默认宽度渲染，在 600px 弹窗里右侧空出一大截且占位符被截断 */
+.fw-form__ctl :deep(.re-input__history-anchor) { flex: 1 1 auto; width: 100%; min-width: 0; }
+.fw-form__ctl :deep(.el-input),
+.fw-form__ctl :deep(.el-textarea) { width: 100%; }
 .fw-form__note {
   display: flex;
   align-items: flex-start;
@@ -1878,23 +2109,31 @@ onBeforeUnmount(() => {
 .fw-form__note :deep(svg),
 .fw-form__note :deep(.re-icon) { flex: 0 0 auto; margin-top: 2px; color: var(--text-tertiary); }
 
-/* ---------------- 响应式 ---------------- */
-@media (max-width: 1120px) {
+/* ---------------- 响应式（按组件自身宽度，不按视口：主机资产工作区页签在 1440 视口下也只有约 920px 宽） ---------------- */
+@container (max-width: 1020px) {
+  /* 窄容器：搜索框独占一行，筛选与详情栏开关落到第二行，避免筛选组被挤成两行悬在搜索框右侧 */
+  .fw-toolbar { flex-wrap: wrap; row-gap: 6px; padding-bottom: 8px; }
+  .fw-search { flex: 1 1 100%; }
+  .fw-filters { margin-left: 0; flex: 1 1 100%; justify-content: flex-start; }
+}
+@container (max-width: 840px) {
   .fw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-stat:nth-child(2) { border-right: 0; }
   .fw-stat:nth-child(-n + 2) { border-bottom: 1px solid var(--border-subtle); }
-}
-@media (max-width: 980px) {
-  .fw-body { grid-template-columns: minmax(0, 1fr); }
-  .fw-rail { display: none; }
   .fw-head { flex-wrap: wrap; }
   .fw-head__title { max-width: 60%; }
 }
-@media (max-width: 640px) {
+@container (max-width: 620px) {
   .fw-stats { grid-template-columns: minmax(0, 1fr); }
   .fw-stat { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .fw-stat:last-child { border-bottom: 0; }
   .fw-form { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .fw-foot { gap: 10px; }
+}
+@media (max-width: 900px) {
+  /* 视口本身很窄时主从左右分栏放不下：详情栏改为堆到表格下方，不再挤压表格宽度 */
+  .fw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .fw-body.is-rail-hidden { grid-template-rows: minmax(0, 1fr); }
+  .fw-rail { height: auto; max-height: 46%; border-left: 0; border-top: 1px solid var(--border-subtle); padding-bottom: 0; }
 }
 </style>

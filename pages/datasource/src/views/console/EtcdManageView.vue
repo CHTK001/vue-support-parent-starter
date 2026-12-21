@@ -1,12 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console" >
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Coin" :size="18" class="dsm-title-icon dsm-etcd-icon" />
-        <span class="dsm-title">etcd 配置中心管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      title="etcd 配置中心管理"
+      icon="Coin"
+      badge="ET"
+      :status-text="loading ? '刷新中' : gap ? '读取失败' : '就绪'"
+      :status-tone="gap ? 'error' : loading ? 'loading' : 'running'"
+      :meta="source ? `${source.host}:${source.port || 2379}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="Coin"
+      :sidebar-width="340"
+      :sidebar-min="260"
+      :sidebar-max="560"
+      storage-key="etcd-side-width"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="etcd"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '键值浏览']"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
@@ -17,26 +36,11 @@
         />
 
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-        <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+                <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" tip="新建租约" icon="Timer" data-testid="dsm-btn-lease" :disabled="!source" @click="openLeaseDialog" />
         <ReButton layout="square" type="primary" tip="新建键" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
-      :sidebar-width="340"
-      :min-width="260"
-      :max-width="560"
-      storage-key="etcd-side-width"
-    >
       <template #sidebar>
         <div class="dsm-sidebar">
         <!-- 侧栏搜索（Redis 模板）：按目录/键名过滤当前前缀下的条目 -->
@@ -99,133 +103,133 @@
         </div>
       </template>
 
-      <template #default>
-        <div class="dsm-content">
-        <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
-        <div class="dsm-info-card re-surface">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 2379}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">当前前缀</span><span class="dsm-info-value mono">{{ activePrefix || "/" }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <ReTag :type="!source ? 'info' : (gap ? 'danger' : (probed ? 'success' : 'info'))">{{ !source ? "未选择" : (gap ? "读取失败" : (probed ? "正常" : "检测中")) }}</ReTag>
-          </div>
-          <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ status.version || "未探测" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">当前 revision</span><span class="dsm-info-value mono">{{ status.revision ?? "—" }}</span></div>
-        </div>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
 
-        <div class="dsm-tabs">
-          <div class="dsm-tab" :class="{ active: activeTab === 'keys' }" @click="activeTab = 'keys'">键</div>
-          <div class="dsm-tab" :class="{ active: activeTab === 'leases' }" @click="switchTab('leases')">租约</div>
-          <div class="dsm-tab" :class="{ active: activeTab === 'cluster' }" @click="switchTab('cluster')">集群</div>
+      <div v-else class="dsm-content">
+      <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
+      <div class="dsm-info-card re-surface">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 2379}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">当前前缀</span><span class="dsm-info-value mono">{{ activePrefix || "/" }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <ReTag :type="!source ? 'info' : (gap ? 'danger' : (probed ? 'success' : 'info'))">{{ !source ? "未选择" : (gap ? "读取失败" : (probed ? "正常" : "检测中")) }}</ReTag>
         </div>
+        <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ status.version || "未探测" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">当前 revision</span><span class="dsm-info-value mono">{{ status.revision ?? "—" }}</span></div>
+      </div>
 
-        <div v-if="activeTab === 'keys'" class="dsm-section">
-          <div class="dsm-section-title">
-            键列表 - {{ activePrefix || "/" }}（{{ keys.length }}）
-            <div class="dsm-section-actions">
-              <ReButton v-if="activePrefix" text @click="enterPrefix(parentOf(activePrefix))"><template #icon><ReIcon name="ArrowUp" size="12" /></template>上一层</ReButton>
-              <ReButton text @click="loadKeys"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
-            </div>
+      <div class="dsm-tabs">
+        <div class="dsm-tab" :class="{ active: activeTab === 'keys' }" @click="activeTab = 'keys'">键</div>
+        <div class="dsm-tab" :class="{ active: activeTab === 'leases' }" @click="switchTab('leases')">租约</div>
+        <div class="dsm-tab" :class="{ active: activeTab === 'cluster' }" @click="switchTab('cluster')">集群</div>
+      </div>
+
+      <div v-if="activeTab === 'keys'" class="dsm-section">
+        <div class="dsm-section-title">
+          键列表 - {{ activePrefix || "/" }}（{{ keys.length }}）
+          <div class="dsm-section-actions">
+            <ReButton v-if="activePrefix" text @click="enterPrefix(parentOf(activePrefix))"><template #icon><ReIcon name="ArrowUp" size="12" /></template>上一层</ReButton>
+            <ReButton text @click="loadKeys"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
           </div>
-          <ReTable
-            :data="keyRows"
-            :columns="keyColumns"
-            :loading="loading"
-            stripe
-            border
-            height="360px"
-            :context-menu="keyTableMenu"
-            @context-menu-select="onKeyTableMenuSelect"
-            :config="{ pagination: { enable: false } }"
-          >
-            <template #col-key="{ row }">
-              <ReButton text type="primary" @click="selectKey((row as EtcdKeyRow).key)">{{ (row as EtcdKeyRow).key }}</ReButton>
-            </template>
-            <template #col-lease="{ row }">
-              <ReTag v-if="(row as EtcdKeyRow).lease" type="warning">TTL {{ (row as EtcdKeyRow).lease }}</ReTag>
-              <span v-else>—</span>
-            </template>
-            <template #col-actions="{ row }">
-              <ReButton text @click="openDetail((row as EtcdKeyRow).key)">查看</ReButton>
-              <ReButton text type="primary" @click="openEdit((row as EtcdKeyRow).key)">编辑</ReButton>
-              <ReButton text type="danger" @click="confirmDelete((row as EtcdKeyRow).key)">删除</ReButton>
-            </template>
-          </ReTable>
         </div>
-
-        <div v-if="activeTab === 'keys' && activeKey" class="dsm-section">
-          <div class="dsm-section-title">
-            键详情 - {{ activeKey }}
-            <div class="dsm-section-actions">
-              <ReButton text type="primary" :disabled="!detail" @click="openEdit(activeKey)"><template #icon><ReIcon name="Edit" size="12" /></template>编辑</ReButton>
-              <ReButton text type="danger" :disabled="!detail" @click="confirmDelete(activeKey)"><template #icon><ReIcon name="Delete" size="12" /></template>删除</ReButton>
-            </div>
-          </div>
-          <template v-if="detail">
-            <div class="dsm-node-detail">
-              <div class="dsm-detail-row"><span class="dsm-detail-label">创建 revision</span><span class="dsm-detail-value mono">{{ detail.createRevision ?? "—" }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">修改 revision</span><span class="dsm-detail-value mono">{{ detail.modRevision ?? "—" }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">键版本 (version)</span><span class="dsm-detail-value mono">{{ detail.version ?? "—" }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">绑定租约</span><span class="dsm-detail-value mono">{{ detail.lease || "未绑定" }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">剩余 TTL</span><span class="dsm-detail-value mono">{{ detail.ttlSeconds == null ? "—" : detail.ttlSeconds + " 秒" }}</span></div>
-              <div class="dsm-detail-row"><span class="dsm-detail-label">值长度</span><span class="dsm-detail-value mono">{{ detail.valueLength }} 字节</span></div>
-            </div>
-            <div class="dsm-data-section">
-              <div class="dsm-data-title">值{{ detail.binary ? "（二进制）" : "" }}</div>
-              <pre class="dsm-data-content">{{ detail.value }}</pre>
-            </div>
+        <ReTable
+          :data="keyRows"
+          :columns="keyColumns"
+          :loading="loading"
+          stripe
+          border
+          height="360px"
+          :context-menu="keyTableMenu"
+          @context-menu-select="onKeyTableMenuSelect"
+          :config="{ pagination: { enable: false } }"
+        >
+          <template #col-key="{ row }">
+            <ReButton text type="primary" @click="selectKey((row as EtcdKeyRow).key)">{{ (row as EtcdKeyRow).key }}</ReButton>
           </template>
-          <div v-else class="dsm-empty-inline">正在读取…</div>
-        </div>
+          <template #col-lease="{ row }">
+            <ReTag v-if="(row as EtcdKeyRow).lease" type="warning">TTL {{ (row as EtcdKeyRow).lease }}</ReTag>
+            <span v-else>—</span>
+          </template>
+          <template #col-actions="{ row }">
+            <ReButton layout="square" icon="View" tip="查看" aria-label="查看" @click="openDetail((row as EtcdKeyRow).key)" />
+            <ReButton layout="square" type="primary" icon="Edit" tip="编辑" aria-label="编辑" @click="openEdit((row as EtcdKeyRow).key)" />
+            <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="confirmDelete((row as EtcdKeyRow).key)" />
+          </template>
+        </ReTable>
+      </div>
 
-        <div v-if="activeTab === 'leases'" class="dsm-section">
-          <div class="dsm-section-title">
-            租约（{{ leases.length }}）
-            <div class="dsm-section-actions">
-              <ReButton text @click="loadLeases"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
-            </div>
+      <div v-if="activeTab === 'keys' && activeKey" class="dsm-section">
+        <div class="dsm-section-title">
+          键详情 - {{ activeKey }}
+          <div class="dsm-section-actions">
+            <ReButton text type="primary" :disabled="!detail" @click="openEdit(activeKey)"><template #icon><ReIcon name="Edit" size="12" /></template>编辑</ReButton>
+            <ReButton text type="danger" :disabled="!detail" @click="confirmDelete(activeKey)"><template #icon><ReIcon name="Delete" size="12" /></template>删除</ReButton>
           </div>
-          <ReTable :data="leases" :columns="leaseColumns" :loading="loading" stripe border height="360px" :config="{ pagination: { enable: false } }">
-            <template #col-leaseId="{ row }"><span class="mono">{{ (row as EtcdLease).id }}</span></template>
-            <template #col-ttl="{ row }">
-              <ReTag type="warning">{{ (row as EtcdLease).ttl ?? "—" }} / {{ (row as EtcdLease).grantedTtl ?? "—" }} 秒</ReTag>
-            </template>
-            <template #col-actions="{ row }">
-              <ReButton text @click="showLeaseKeys(row as EtcdLease)">查看键</ReButton>
-              <ReButton text type="danger" @click="confirmRevoke(row as EtcdLease)">撤销</ReButton>
-            </template>
-          </ReTable>
         </div>
+        <template v-if="detail">
+          <div class="dsm-node-detail">
+            <div class="dsm-detail-row"><span class="dsm-detail-label">创建 revision</span><span class="dsm-detail-value mono">{{ detail.createRevision ?? "—" }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">修改 revision</span><span class="dsm-detail-value mono">{{ detail.modRevision ?? "—" }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">键版本 (version)</span><span class="dsm-detail-value mono">{{ detail.version ?? "—" }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">绑定租约</span><span class="dsm-detail-value mono">{{ detail.lease || "未绑定" }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">剩余 TTL</span><span class="dsm-detail-value mono">{{ detail.ttlSeconds == null ? "—" : detail.ttlSeconds + " 秒" }}</span></div>
+            <div class="dsm-detail-row"><span class="dsm-detail-label">值长度</span><span class="dsm-detail-value mono">{{ detail.valueLength }} 字节</span></div>
+          </div>
+          <div class="dsm-data-section">
+            <div class="dsm-data-title">值{{ detail.binary ? "（二进制）" : "" }}</div>
+            <pre class="dsm-data-content">{{ detail.value }}</pre>
+          </div>
+        </template>
+        <div v-else class="dsm-empty-inline">正在读取…</div>
+      </div>
 
-        <div v-if="activeTab === 'cluster'" class="dsm-section">
-          <div class="dsm-section-title">
-            集群成员（{{ members.length }}）
-            <div class="dsm-section-actions">
-              <ReButton text @click="loadMembers"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
-            </div>
-          </div>
-          <ReTable :data="members" :columns="memberColumns" :loading="loading" stripe border height="260px" :config="{ pagination: { enable: false } }">
-            <template #col-memberId="{ row }"><span class="mono">{{ shortId((row as EtcdMember).id) }}</span></template>
-            <template #col-role="{ row }">
-              <ReTag v-if="(row as EtcdMember).leader" type="warning">Leader</ReTag>
-              <span v-else>Follower</span>
-            </template>
-            <template #col-healthy="{ row }">
-              <ReTag :type="(row as EtcdMember).healthy ? 'success' : 'danger'">{{ (row as EtcdMember).healthy ? "健康" : "不可达" }}</ReTag>
-            </template>
-          </ReTable>
-          <div class="dsm-member-detail">
-            <div class="dsm-detail-row"><span class="dsm-detail-label">etcd 版本</span><span class="dsm-detail-value mono">{{ status.version || "—" }}</span></div>
-            <div class="dsm-detail-row"><span class="dsm-detail-label">leader</span><span class="dsm-detail-value mono">{{ shortId(status.leader) || "—" }}</span></div>
-            <div class="dsm-detail-row"><span class="dsm-detail-label">数据文件大小</span><span class="dsm-detail-value mono">{{ formatBytes(status.dbSize) }}</span></div>
-            <div class="dsm-detail-row"><span class="dsm-detail-label">实际使用</span><span class="dsm-detail-value mono">{{ formatBytes(status.dbSizeInUse) }}</span></div>
-            <div class="dsm-detail-row"><span class="dsm-detail-label">raft index / term</span><span class="dsm-detail-value mono">{{ status.raftIndex ?? "—" }} / {{ status.raftTerm ?? "—" }}</span></div>
+      <div v-if="activeTab === 'leases'" class="dsm-section">
+        <div class="dsm-section-title">
+          租约（{{ leases.length }}）
+          <div class="dsm-section-actions">
+            <ReButton text @click="loadLeases"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
           </div>
         </div>
+        <ReTable :data="leases" :columns="leaseColumns" :loading="loading" stripe border height="360px" :config="{ pagination: { enable: false } }">
+          <template #col-leaseId="{ row }"><span class="mono">{{ (row as EtcdLease).id }}</span></template>
+          <template #col-ttl="{ row }">
+            <ReTag type="warning">{{ (row as EtcdLease).ttl ?? "—" }} / {{ (row as EtcdLease).grantedTtl ?? "—" }} 秒</ReTag>
+          </template>
+          <template #col-actions="{ row }">
+            <ReButton text @click="showLeaseKeys(row as EtcdLease)">查看键</ReButton>
+            <ReButton text type="danger" @click="confirmRevoke(row as EtcdLease)">撤销</ReButton>
+          </template>
+        </ReTable>
+      </div>
+
+      <div v-if="activeTab === 'cluster'" class="dsm-section">
+        <div class="dsm-section-title">
+          集群成员（{{ members.length }}）
+          <div class="dsm-section-actions">
+            <ReButton text @click="loadMembers"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
+          </div>
         </div>
-      </template>
-    </ReLayout>
+        <ReTable :data="members" :columns="memberColumns" :loading="loading" stripe border height="260px" :config="{ pagination: { enable: false } }">
+          <template #col-memberId="{ row }"><span class="mono">{{ shortId((row as EtcdMember).id) }}</span></template>
+          <template #col-role="{ row }">
+            <ReTag v-if="(row as EtcdMember).leader" type="warning">Leader</ReTag>
+            <span v-else>Follower</span>
+          </template>
+          <template #col-healthy="{ row }">
+            <ReTag :type="(row as EtcdMember).healthy ? 'success' : 'danger'">{{ (row as EtcdMember).healthy ? "健康" : "不可达" }}</ReTag>
+          </template>
+        </ReTable>
+        <div class="dsm-member-detail">
+          <div class="dsm-detail-row"><span class="dsm-detail-label">etcd 版本</span><span class="dsm-detail-value mono">{{ status.version || "—" }}</span></div>
+          <div class="dsm-detail-row"><span class="dsm-detail-label">leader</span><span class="dsm-detail-value mono">{{ shortId(status.leader) || "—" }}</span></div>
+          <div class="dsm-detail-row"><span class="dsm-detail-label">数据文件大小</span><span class="dsm-detail-value mono">{{ formatBytes(status.dbSize) }}</span></div>
+          <div class="dsm-detail-row"><span class="dsm-detail-label">实际使用</span><span class="dsm-detail-value mono">{{ formatBytes(status.dbSizeInUse) }}</span></div>
+          <div class="dsm-detail-row"><span class="dsm-detail-label">raft index / term</span><span class="dsm-detail-value mono">{{ status.raftIndex ?? "—" }} / {{ status.raftTerm ?? "—" }}</span></div>
+        </div>
+      </div>
+      </div>
+    </DsWincWorkbench>
 
     <!-- 键编辑弹窗 -->
     <ReDialog v-model="keyVisible" :title="keyDialogMode === 'create' ? '新建键' : keyDialogMode === 'edit' ? '编辑键' : '键详情'" width="680px">
@@ -300,17 +304,18 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
-import ReLayout from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
 import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { copyToClipboard } from "../../utils/clipboard";
 import DsmContextMenu from "../../components/console/DsmContextMenu.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import {
   deleteEtcdKey,
   fetchEtcdKey,
@@ -332,6 +337,8 @@ import {
 defineOptions({ name: "EtcdManageView" });
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** 弹出新页面（standalone /full 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 键列表行（附推导出的显示名） */
 interface EtcdKeyRow extends EtcdKey {

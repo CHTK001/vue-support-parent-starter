@@ -203,6 +203,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  width: 100%;
   min-height: 28px;
   margin: 0;
   padding: 0 8px;
@@ -343,7 +344,48 @@
   color: var(--ws-text-muted, var(--text-secondary));
 }
 
-/* ---------- 5. 窄屏 ---------- */
+/* ---------- 5. Winc 工作台外壳配套（DsWincWorkbench） ---------- */
+.data-workspace.data-console > .ds-winc {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 控制台内 ReLayout 内容区是纵向 flex 容器：
+   .dsm-content / .ngm-main / .prm-main / .dsw-main 等子页靠 flex:1 + overflow:auto 滚动，
+   纯 block 容器里 flex:1 不生效、内容会被 overflow:hidden 直接裁掉。 */
+.data-workspace.data-console .re-layout__content {
+  display: flex;
+  flex-direction: column;
+}
+
+.data-workspace.data-console .re-layout__content > * {
+  min-height: 0;
+}
+
+/* Winc 状态栏（26px 通栏 --ws-frame）：左组吃剩余宽度，右组 ReLayoutStatusBar 贴右不换行 */
+.data-workspace.data-console .re-layout__statusbar {
+  gap: 12px;
+  min-width: 0;
+  padding: 0 10px 0 14px;
+}
+
+.data-workspace.data-console .re-layout__statusbar > :first-child {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.data-workspace.data-console .re-layout__statusbar > :last-child {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+/* ---------- 6. 窄屏 ---------- */
 @media (max-width: 900px) {
   .data-workspace.data-console :is(.dsm-toolbar, .dbm-toolbar, .workspace-tools) {
     flex-wrap: wrap;

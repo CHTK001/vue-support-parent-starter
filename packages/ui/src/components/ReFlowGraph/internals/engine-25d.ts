@@ -61,7 +61,7 @@ type NodeVisual = {
   badges: string[];
 };
 type NodeView = { group: THREE.Group; outline: THREE.Line; imageKey: string };
-type EdgeView = { line: THREE.Line; arrow: THREE.Mesh; label?: THREE.Sprite; activeLine?: THREE.Line };
+type EdgeView = { line: THREE.Line; arrow: THREE.Line; label?: THREE.Sprite; activeLine?: THREE.Line };
 type DragState =
   | { kind: "node"; id: string; offset: { x: number; y: number }; start: EngineSnapshot; moved: boolean }
   | { kind: "pan"; startX: number; startY: number; lastX: number; lastY: number; centerX: number; centerY: number; moved: boolean }
@@ -77,17 +77,23 @@ type FlowNodeEventAdapter = {
 };
 
 const MAX_HISTORY = 100;
-/** 盘片栈造型：底座薄板 / 中间彩带 / 顶盖薄板，层间留缝 */
+/** 层叠块：白色薄板夹一条彩色薄带，读起来是「一沓数据层」而不是实心方块 */
 const SLAB_RADIUS = 12;
-const SLAB_BOTTOM = 14;
-const SLAB_MIDDLE = 40;
-const SLAB_TOP = 12;
-const SLAB_GAP = 7;
-const SLAB_TOP_Z = SLAB_BOTTOM + SLAB_GAP + SLAB_MIDDLE + SLAB_GAP + SLAB_TOP;
-/** 展台比块体外扩的边距（玻璃托板 + 四角托架都按它定位） */
-const PLATE_MARGIN = 30;
-/** 地面名牌离块体底边的距离 */
-const PILL_GAP = 16;
+/** 各层厚度（自下而上：白板 / 彩带 / 顶盖） */
+const LAYER_WHITE = 10;
+const LAYER_ACCENT = 8;
+const LAYER_GAP = 3;
+const LAYER_TOP = 12;
+/** 层叠块总高（顶盖顶面所在 z），端口与名牌都按它定位 */
+const SLAB_TOP_Z = LAYER_WHITE + LAYER_GAP + LAYER_ACCENT + LAYER_GAP + LAYER_TOP;
+/** 彩带相对白板的内收量：内收才只在层缝里露出一条细线，外放会变成一圈 U 形框 */
+const ACCENT_INSET = 7;
+/** 玻璃展台比块体外扩的边距 */
+const PLATE_MARGIN = 22;
+/** 展台厚度 */
+const PLATE_DEPTH = 3;
+/** 地面名牌离展台底边的距离 */
+const PILL_GAP = 10;
 
 function copy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -198,6 +204,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private renderFrame = 0;
   private disposed = false;
   private pointerDownHit?: EntityHit;
+  private hoveredNodeId?: string;
   private pointerDownX = 0;
   private pointerDownY = 0;
   private activePointerId?: number;
@@ -745,9 +752,11 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   getScale(): number { return this.scale; }
 
   fit(): void {
+    // 层叠块垫了玻璃展台、正下方还有贴地名牌，取景必须把这两者也算进画面，否则边缘节点被裁掉
+    const inset = PLATE_MARGIN + 14;
     const all = [...this.nodes.values()].map((node) => {
       const visual = this.visuals.get(node.id)!;
-      return { left: node.x, top: node.y, right: node.x + visual.width, bottom: node.y + visual.height };
+      return { left: node.x - inset, top: node.y - inset, right: node.x + visual.width + inset, bottom: node.y + visual.height + inset };
     });
     if (!all.length) return;
     const left = Math.min(...all.map((box) => box.left)); const right = Math.max(...all.map((box) => box.right));
@@ -1060,13 +1069,11 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const modelKind = this.nodeModelKind(node);
     if (modelKind === "slab") {
       /*
-       * 盘片栈（isometric 层叠板）：底层浅板 + 中层类型色彩带 + 顶层浅盖板，
-       * 底部一圈浅色托架当「展台」，名字落在栈体下方一枚渐变胶囊里。
-       * 参考图的语言是「平台 + 层叠数据块 + 彩色标签」，这里一一对应。
+       * 等距展台造型：玻璃托板 + 白/彩交替层叠块 + 贴地渐变名牌。
+       * 参考图的语言是「浅色平台 → 层叠数据块 → 地面彩色标签」，这里一一对应；
+       * 块体本身不带文字，信息全部交给地面名牌，避免在斜面上压字。
        */
-      const accent = color;
-      const surface = toThreeColor("var(--bg-container)", this.container, "#ffffff");
-      this.addSlabStack(group, visual, accent, surface, id);
+      this.addSlabStack(group, visual, color, id);
       const pill = this.makeNodePill(node, visual);
       pill.userData = { kind: "node", id } satisfies EntityHit;
       group.add(pill);
@@ -1105,10 +1112,24 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       const loopLine = new THREE.Line(outlineGeometry.clone(), new THREE.LineDashedMaterial({ color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"), dashSize: 6, gapSize: 4 }));
       loopLine.computeLineDistances(); loopLine.position.z = 1; group.add(loopLine);
     }
+    /*
+     * 端口只在悬停 / 选中时出现：参考图是「干净的展台图」，常驻四颗小球会把它变成编辑器截图。
+     * 但命中体不能跟着隐藏——否则连线拖拽会失效，所以用透明球占位、可见球做提示。
+     */
     const ports = visual.diamond ? ["top", "right", "bottom"] : ["top", "right", "bottom", "left"];
+    const showPorts = this.selected.has(id) || this.hoveredNodeId === id;
     ports.forEach((port) => {
       const point = this.portLocalPoint(port, visual.width, visual.height);
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(3.4, 12, 10), new THREE.MeshStandardMaterial({ color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"), roughness: 0.35 }));
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(3.4, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: toThreeColor("var(--brand-500)", this.container, "#4f7cff"),
+          roughness: 0.35,
+          transparent: true,
+          opacity: showPorts ? 1 : 0,
+          depthWrite: showPorts,
+        }),
+      );
       sphere.position.set(point.x, point.y, 2);
       sphere.userData = { kind: "port", id, port } satisfies EntityHit;
       group.add(sphere);
@@ -1130,38 +1151,74 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   }
 
   /**
-   * 盘片栈：底座浅板 + 中层类型色彩带 + 顶层浅盖板，叠在一张虚拟「展台」上。
+   * 层叠块 + 玻璃展台。
    *
-   * <p>层与层之间留 5px 缝，缝里透出下一层的边，三层读起来是一沓盘片而不是实心方块；
-   * 展台由半透明托盘 + 四角 L 形托架画出，对应参考图里那块浅色平台。</p>
+   * <p>参考图里每块数据都是「几层薄板摞起来」，层间露出下一层的边，侧面看是条纹而不是实心墙；
+   * 底下垫一块比块体稍大的半透明玻璃托板承载。自下而上：白板 → 彩带 → 顶盖，
+   * 白板与顶盖同宽，彩带四周内收，只在层缝里露出一条细色带。</p>
    */
-  private addSlabStack(group: THREE.Group, visual: NodeVisual, accent: THREE.Color, surface: THREE.Color, id: string): void {
-    const plate = (z: number, depth: number, color: THREE.Color, inset: number) => {
+  private addSlabStack(group: THREE.Group, visual: NodeVisual, accent: THREE.Color, id: string): void {
+    const surface = toThreeColor("var(--bg-container)", this.container, "#ffffff");
+    const white = surface.clone().lerp(new THREE.Color("#ffffff"), 0.5);
+    const plate = (width: number, height: number, z: number, depth: number, color: THREE.Color) => {
       const geometry = new THREE.ExtrudeGeometry(
-        roundedShape(visual.width - inset, visual.height - inset, Math.max(4, SLAB_RADIUS - inset / 2), visual.diamond),
-        { depth, bevelEnabled: true, bevelSegments: 1, bevelSize: 1.1, bevelThickness: 1.1, curveSegments: 10 },
+        roundedShape(width, height, SLAB_RADIUS, visual.diamond),
+        { depth, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.8, bevelThickness: 0.8, curveSegments: 10 },
       );
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.66, metalness: 0.03 }));
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.02 }));
       mesh.position.z = z;
       mesh.userData = { kind: "node", id } satisfies EntityHit;
       group.add(mesh);
       return mesh;
     };
 
-    // 展台托盘：极淡的底板投影，托住整个栈
-    const tray = new THREE.Mesh(
-      new THREE.PlaneGeometry(visual.width + 26, visual.height + 26),
-      new THREE.MeshBasicMaterial({ color: toThreeColor("var(--text-primary)", this.container, "#20242b"), transparent: true, opacity: 0.05, depthWrite: false }),
+    // 玻璃托板：比块体大一圈的半透明浅色板，托住整个层叠块（参考图里那块浅色平台）
+    const plateWidth = visual.width + PLATE_MARGIN * 2;
+    const plateHeight = visual.height + PLATE_MARGIN * 2;
+    const trayGeometry = new THREE.ExtrudeGeometry(
+      roundedShape(plateWidth, plateHeight, SLAB_RADIUS + 6, visual.diamond),
+      { depth: PLATE_DEPTH, bevelEnabled: true, bevelSegments: 1, bevelSize: 1, bevelThickness: 1, curveSegments: 12 },
     );
-    tray.position.set(2, -3, -1.5);
+    const tray = new THREE.Mesh(
+      trayGeometry,
+      new THREE.MeshStandardMaterial({
+        color: surface.clone().lerp(accent, 0.08),
+        roughness: 0.5,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.66,
+      }),
+    );
+    tray.position.z = -PLATE_DEPTH - 4;
     tray.userData = { kind: "node", id } satisfies EntityHit;
     group.add(tray);
 
-    // 三层盘片：底层 → 彩带（比白板略宽，正面整条露出来）→ 顶盖（收一圈）
-    plate(0, SLAB_BOTTOM, surface.clone(), 0);
-    plate(SLAB_BOTTOM + SLAB_GAP, SLAB_MIDDLE, accent.clone(), -2);
-    const topZ = SLAB_BOTTOM + SLAB_GAP + SLAB_MIDDLE + SLAB_GAP;
-    plate(topZ, SLAB_TOP, surface.clone(), 10);
+    // 托板四角 L 形托架（参考图平台的勾边）
+    const armColor = toThreeColor("var(--border-default)", this.container, "#d7dce5");
+    const armLength = Math.min(22, plateWidth * 0.1);
+    const hw = plateWidth / 2;
+    const hh = plateHeight / 2;
+    const corners: Array<[number, number, number, number]> = [
+      [-hw, -hh, 1, 1], [hw, -hh, -1, 1], [-hw, hh, 1, -1], [hw, hh, -1, -1],
+    ];
+    corners.forEach(([x, y, sx, sy]) => {
+      const arm = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + armLength * sx, y, -PLATE_DEPTH - 4.4),
+          new THREE.Vector3(x, y, -PLATE_DEPTH - 4.4),
+          new THREE.Vector3(x, y + armLength * sy, -PLATE_DEPTH - 4.4),
+        ]),
+        new THREE.LineBasicMaterial({ color: armColor, transparent: true, opacity: 0.8 }),
+      );
+      arm.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(arm);
+    });
+
+    // 自下而上：白板 → 彩带（四周内收）→ 顶盖
+    let z = 0;
+    plate(visual.width, visual.height, z, LAYER_WHITE, white); z += LAYER_WHITE + LAYER_GAP;
+    plate(visual.width - ACCENT_INSET * 2, visual.height - ACCENT_INSET * 2, z, LAYER_ACCENT, accent.clone()); z += LAYER_ACCENT + LAYER_GAP;
+    plate(visual.width, visual.height, z, LAYER_TOP, white.clone().lerp(accent, 0.05));
 
     // 顶面高光 + 状态环
     const canvas = document.createElement("canvas");
@@ -1174,37 +1231,16 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       new THREE.PlaneGeometry(visual.width - 4, visual.height - 4),
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
     );
-    face.position.z = topZ + SLAB_TOP + 0.4;
+    face.position.z = SLAB_TOP_Z + 0.4;
     face.userData = { kind: "node", id } satisfies EntityHit;
     group.add(face);
-
-    // 展台托架：四角 L 形（参考图里那块平台的边框）
-    const armColor = toThreeColor("var(--border-default)", this.container, "#d7dce5");
-    const armLength = Math.min(22, visual.width * 0.12);
-    const hw = visual.width / 2 + 11;
-    const hh = visual.height / 2 + 11;
-    const corners: Array<[number, number, number, number]> = [
-      [-hw, -hh, 1, 1], [hw, -hh, -1, 1], [-hw, hh, 1, -1], [hw, hh, -1, -1],
-    ];
-    corners.forEach(([x, y, sx, sy]) => {
-      const arm = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x + armLength * sx, y, -0.5),
-          new THREE.Vector3(x, y, -0.5),
-          new THREE.Vector3(x, y + armLength * sy, -0.5),
-        ]),
-        new THREE.LineBasicMaterial({ color: armColor, transparent: true, opacity: 0.9 }),
-      );
-      arm.userData = { kind: "node", id } satisfies EntityHit;
-      group.add(arm);
-    });
   }
 
   /**
-   * 节点名牌：渐变胶囊 + 白字，压在栈体下方（图面内，跟着视角一起倾斜）。
+   * 地面名牌：斜置的渐变平行四边形 + 白字，压在层叠块正下方（参考图里贴地的彩色标签）。
    *
-   * <p>参考图里名字在彩色标签上、块体本身不带字：块保持纯几何，标签承担
-   * 名称与副文案（状态文本 / 摘要 / 类型），两种信息不再挤同一张卡面。</p>
+   * <p>名牌画成平行四边形而不是胶囊，是为了跟等距投影的块体同向——胶囊在 45° 视角下会显得歪。
+   * 文字沿块体方向排布，块体本身保持纯几何，两类信息不挤同一张卡面。</p>
    */
   private makeNodePill(node: FlowNode, visual: NodeVisual): THREE.Mesh {
     const label = node.label || "";
@@ -1212,47 +1248,54 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const lines = second ? [label, second] : [label];
     const canvas = document.createElement("canvas");
     canvas.width = 1024;
-    canvas.height = lines.length > 1 ? 208 : 136;
+    canvas.height = lines.length > 1 ? 300 : 200;
+    const skew = 26;
     const ctx = canvas.getContext("2d");
     if (ctx) {
       const accent = toThreeColor(visual.color, this.container, "#4f7cff");
-      const light = accent.clone().lerp(new THREE.Color("#ffffff"), 0.22).getStyle();
-      const deep = accent.clone().multiplyScalar(0.82).getStyle();
+      const light = accent.clone().lerp(new THREE.Color("#ffffff"), 0.28).getStyle();
+      const deep = accent.clone().multiplyScalar(0.86).getStyle();
       const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
       gradient.addColorStop(0, light);
       gradient.addColorStop(1, deep);
+      // 平行四边形：左右两边同向斜切，与等距块体的侧壁平行
       ctx.beginPath();
-      ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, 34);
+      ctx.moveTo(skew + 8, 8);
+      ctx.lineTo(canvas.width - 8, 8);
+      ctx.lineTo(canvas.width - skew - 8, canvas.height - 8);
+      ctx.lineTo(8, canvas.height - 8);
+      ctx.closePath();
       ctx.fillStyle = gradient;
       ctx.fill();
 
       const ink = cssValue(this.container, "--text-inverse", "#ffffff");
       const font = cssValue(this.container, "--font-family-base", "sans-serif");
-      const textLeft = 40;
+      const textLeft = skew + 42;
       ctx.fillStyle = ink;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       if (lines.length > 1) {
-        ctx.font = `600 46px ${font}`;
-        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2 - 28, canvas.width - textLeft - 34);
-        ctx.globalAlpha = 0.85;
-        ctx.font = `400 34px ${font}`;
-        this.drawEllipsis(ctx, lines[1], textLeft, canvas.height / 2 + 32, canvas.width - textLeft - 34);
+        ctx.font = `600 62px ${font}`;
+        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2 - 34, canvas.width - textLeft - 46);
+        ctx.globalAlpha = 0.86;
+        ctx.font = `400 44px ${font}`;
+        this.drawEllipsis(ctx, lines[1], textLeft, canvas.height / 2 + 42, canvas.width - textLeft - 46);
         ctx.globalAlpha = 1;
       } else {
-        ctx.font = `600 50px ${font}`;
-        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2, canvas.width - textLeft - 34);
+        ctx.font = `600 68px ${font}`;
+        this.drawEllipsis(ctx, lines[0], textLeft, canvas.height / 2, canvas.width - textLeft - 46);
       }
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const pillWidth = Math.max(88, visual.width * 0.86);
+    const pillWidth = Math.max(96, visual.width * 1.02);
     const pillHeight = pillWidth * (canvas.height / canvas.width);
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(pillWidth, pillHeight),
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     );
-    mesh.position.set(0, -visual.height / 2 - pillHeight / 2 - 12, 1.5);
+    // 贴到块体下方的地面上（z 压到展台以下，读起来是「落在平台上」而不是「浮在半空」）
+    mesh.position.set(0, -visual.height / 2 - PLATE_MARGIN - pillHeight / 2 - PILL_GAP + 6, -PLATE_DEPTH - 4);
     return mesh;
   }
 
@@ -1336,6 +1379,37 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     image.src = url;
   }
 
+  /** 折线倒圆角：每个拐角用一段二次贝塞尔替换，返回加密后的采样点 */
+  private roundedPath(corners: THREE.Vector3[], radius: number): THREE.Vector3[] {
+    if (corners.length < 3 || radius <= 0) return corners;
+    const output: THREE.Vector3[] = [corners[0]];
+    for (let i = 1; i < corners.length - 1; i++) {
+      const prev = corners[i - 1];
+      const corner = corners[i];
+      const next = corners[i + 1];
+      const toPrev = prev.clone().sub(corner);
+      const toNext = next.clone().sub(corner);
+      const lenPrev = toPrev.length();
+      const lenNext = toNext.length();
+      if (lenPrev < 1e-3 || lenNext < 1e-3) { output.push(corner); continue; }
+      const r = Math.min(radius, lenPrev / 2, lenNext / 2);
+      const start = corner.clone().addScaledVector(toPrev.normalize(), r);
+      const end = corner.clone().addScaledVector(toNext.normalize(), r);
+      const steps = 8;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const oneMinusT = 1 - t;
+        output.push(new THREE.Vector3(
+          oneMinusT * oneMinusT * start.x + 2 * oneMinusT * t * corner.x + t * t * end.x,
+          oneMinusT * oneMinusT * start.y + 2 * oneMinusT * t * corner.y + t * t * end.y,
+          oneMinusT * oneMinusT * start.z + 2 * oneMinusT * t * corner.z + t * t * end.z,
+        ));
+      }
+    }
+    output.push(corners[corners.length - 1]);
+    return output;
+  }
+
   private rebuildEdges(): void {
     // Edge redraws can happen while a port drag is active (for example, selection or
     // trace updates). Keep the live preview out of the disposable edge group, then
@@ -1354,11 +1428,19 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
         fromSize: { width: fv.width, height: fv.height }, toSize: { width: tv.width, height: tv.height },
       });
       const a = this.portWorldPoint(from, fv, ports.fromPort); const b = this.portWorldPoint(to, tv, ports.toPort);
+      /*
+       * 正交折线（先横后竖 / 先竖后横）贴在网格平面上：参考图的连线是细线 + 开口 V 箭头，
+       * 折点用二次贝塞尔倒圆角，避免直角处出现「断线感」。z 压到展台以下，线从块体底下穿过。
+       */
+      const LINE_Z = -PLATE_DEPTH - 5;
       const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
       const mid = horizontal ? (a.x + b.x) / 2 : (a.y + b.y) / 2;
-      const points = horizontal
-        ? [a, new THREE.Vector3(mid, a.y, -2), new THREE.Vector3(mid, b.y, -2), b]
-        : [a, new THREE.Vector3(a.x, mid, -2), new THREE.Vector3(b.x, mid, -2), b];
+      const corner1 = horizontal ? new THREE.Vector3(mid, a.y, LINE_Z) : new THREE.Vector3(a.x, mid, LINE_Z);
+      const corner2 = horizontal ? new THREE.Vector3(mid, b.y, LINE_Z) : new THREE.Vector3(b.x, mid, LINE_Z);
+      const points = this.roundedPath(
+        [new THREE.Vector3(a.x, a.y, LINE_Z), corner1, corner2, new THREE.Vector3(b.x, b.y, LINE_Z)],
+        Math.min(14, Math.abs(corner2.y - corner1.y) / 2 || 14),
+      );
       const colorToken = FLOW_EDGE_COLORS[edge.kind ?? "normal"];
       const isTraceUp = trace.up.has(edge.id); const isTraceDown = trace.down.has(edge.id);
       let color = toThreeColor(colorToken, this.container, "#4f7cff");
@@ -1390,14 +1472,24 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
         activeLine.computeLineDistances();
         this.edgeLayer.add(activeLine);
       }
-      const direction = new THREE.Vector2(b.x - points[points.length - 2].x, b.y - points[points.length - 2].y).normalize();
-      const back = new THREE.Vector2(b.x, b.y).addScaledVector(direction, -10);
-      const perp = new THREE.Vector2(-direction.y, direction.x).multiplyScalar(4.5);
-      const arrowGeometry = new THREE.BufferGeometry();
-      arrowGeometry.setAttribute("position", new THREE.Float32BufferAttribute([
-        b.x, b.y, -1, back.x + perp.x, back.y + perp.y, -1, back.x - perp.x, back.y - perp.y, -1,
-      ], 3));
-      const arrow = new THREE.Mesh(arrowGeometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: faded, opacity: faded ? 0.24 : 1 }));
+      // 开口 V 箭头：两条短线，不带填充三角，与参考图的细线箭头一致
+      const tip = points[points.length - 1];
+      const prev = points[points.length - 2] ?? tip;
+      const direction = new THREE.Vector2(tip.x - prev.x, tip.y - prev.y);
+      if (direction.lengthSq() < 1e-6) direction.set(0, -1);
+      direction.normalize();
+      const arrowSize = 13;
+      const spread = Math.PI / 7;
+      const wing = (angle: number) => {
+        const dx = direction.x * Math.cos(angle) - direction.y * Math.sin(angle);
+        const dy = direction.x * Math.sin(angle) + direction.y * Math.cos(angle);
+        return new THREE.Vector3(tip.x - dx * arrowSize, tip.y - dy * arrowSize, LINE_Z);
+      };
+      const arrowGeometry = new THREE.BufferGeometry().setFromPoints([wing(spread), tip, wing(-spread)]);
+      const arrow = new THREE.Line(
+        arrowGeometry,
+        new THREE.LineBasicMaterial({ color, transparent: faded, opacity: faded ? 0.24 : 1 }),
+      );
       arrow.userData = { kind: "edge", id: edge.id } satisfies EntityHit;
       this.edgeLayer.add(arrow);
       let label: THREE.Sprite | undefined;
@@ -1475,7 +1567,14 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
 
   private portWorldPoint(node: FlowNode, visual: NodeVisual, port: string): THREE.Vector3 {
     const point = this.portLocalPoint(port, visual.width, visual.height);
-    return new THREE.Vector3(node.x + visual.width / 2 + point.x, -(node.y + visual.height / 2) + point.y, 1);
+    /*
+     * 端口锚点落在块体的**地面投影**上（z 与连线同层），这样连线是贴地走的，
+     * 视觉上从展台底下穿出来，与参考图里「线在地面网格上」一致。
+     * y 方向按块高收进 14%，避免线头正好压在展台四角托架上。
+     */
+    const sideInset = visual.height * 0.14;
+    const y = port === "top" ? point.y - sideInset : port === "bottom" ? point.y + sideInset : point.y;
+    return new THREE.Vector3(node.x + visual.width / 2 + point.x, -(node.y + visual.height / 2) + y, -PLATE_DEPTH - 5);
   }
 
   private findOpenSpot(width: number, height: number): { x: number; y: number } {
@@ -1537,12 +1636,16 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private buildGrid(): void {
     this.clearGroup(this.gridLayer);
     if (!this.gridVisible) { this.render(); return; }
+    /*
+     * 等距网格：参考图的背景是极淡的细线格，压在块体下方当「桌面」。
+     * 步长 40、透明度 0.28，太亮会抢主体，太暗又看不出透视关系。
+     */
     const vertices: number[] = []; const extent = 5000; const step = 40;
     for (let i = -extent; i <= extent; i += step) {
-      vertices.push(-extent, i, -25, extent, i, -25, i, -extent, -25, i, extent, -25);
+      vertices.push(-extent, i, -40, extent, i, -40, i, -extent, -40, i, extent, -40);
     }
     const geometry = new THREE.BufferGeometry(); geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-    const material = new THREE.LineBasicMaterial({ color: toThreeColor("var(--border-subtle)", this.container, "#e3e7ee"), transparent: true, opacity: 0.38 });
+    const material = new THREE.LineBasicMaterial({ color: toThreeColor("var(--border-subtle)", this.container, "#e3e7ee"), transparent: true, opacity: 0.28 });
     this.gridLayer.add(new THREE.LineSegments(geometry, material));
     this.render();
   }
@@ -1789,8 +1892,31 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       this.render(); return;
     }
     const hit = this.hitTest(event);
+    const hovered = hit?.kind === "node" || hit?.kind === "port" ? hit.id : undefined;
+    if (hovered !== this.hoveredNodeId) {
+      const previous = this.hoveredNodeId;
+      this.hoveredNodeId = hovered;
+      // 端口小球只在悬停/选中时可见，切换悬停要重绘涉及的两个节点
+      if (previous) this.refreshPortVisibility(previous);
+      if (hovered) this.refreshPortVisibility(hovered);
+    }
     this.renderer.domElement.style.cursor = hit?.kind === "port" ? "crosshair" : hit?.kind === "node" ? (this.readonlyMode || !this.interaction.nodeDraggable ? "pointer" : "grab") : "default";
   };
+
+  /** 端口可见性跟随「悬停或选中」，只改材质不重建几何 */
+  private refreshPortVisibility(id: string): void {
+    const view = this.nodeViews.get(id);
+    if (!view) return;
+    const show = this.selected.has(id) || this.hoveredNodeId === id;
+    view.group.traverse((object) => {
+      if (object.userData?.kind !== "port") return;
+      const material = (object as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (!material) return;
+      material.opacity = show ? 1 : 0;
+      material.depthWrite = show;
+      material.needsUpdate = true;
+    });
+  }
 
   private readonly onPointerUp = (event: PointerEvent): void => {
     if (event.pointerId !== this.activePointerId) return;

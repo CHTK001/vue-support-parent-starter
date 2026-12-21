@@ -51,14 +51,14 @@
           <div class="ngl-embed-label">嵌入链接</div>
           <div class="ngl-embed-row">
             <input class="ngl-embed-input" data-testid="ngl-embed-url" :value="embedUrl" readonly @focus="selectText" />
-            <ReButton data-testid="ngl-btn-copy-url" @click="copyText(embedUrl, '链接')">复制</ReButton>
+            <ReButton layout="square" size="small" icon="CopyDocument" tip="复制嵌入链接" aria-label="复制嵌入链接" data-testid="ngl-btn-copy-url" @click="copyText(embedUrl, '链接')" />
           </div>
         </div>
         <div class="ngl-embed-block">
           <div class="ngl-embed-label">iframe 片段</div>
           <div class="ngl-embed-row">
             <input class="ngl-embed-input" data-testid="ngl-embed-snippet" :value="iframeSnippet" readonly @focus="selectText" />
-            <ReButton data-testid="ngl-btn-copy-snippet" @click="copyText(iframeSnippet, 'iframe 片段')">复制</ReButton>
+            <ReButton layout="square" size="small" icon="CopyDocument" tip="复制 iframe 片段" aria-label="复制 iframe 片段" data-testid="ngl-btn-copy-snippet" @click="copyText(iframeSnippet, 'iframe 片段')" />
           </div>
         </div>
         <div class="ngl-embed-foot">

@@ -177,6 +177,10 @@ export default createVite({
     // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表运行期配置。
     "@pages/datasource-hub": "pages/datasource-hub",
     "@pages/osgi": "pages/osgi",
+    // Nginx 控制台「上游与证书」联动 acme-starter（/v1/cert/**）：复用 @pages/acme 的 API 与对话框；
+    // ApplyCertDialog 通过 @pages/server/api 查主机台账，因此两个页面包都要在采集宿主可解析。
+    "@pages/acme": "pages/acme",
+    "@pages/server": "pages/server",
   },
   server: {
     port: 19096,

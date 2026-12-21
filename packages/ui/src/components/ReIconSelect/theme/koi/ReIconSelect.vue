@@ -16,6 +16,8 @@ import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import ReIcon from "../../../ReIcon/theme/koi/ReIcon.vue";
 import { ANIMATED_ICON_NAMES } from "../../../ReIcon/animated/registry";
 import { COLORFUL_ICON_NAMES, isColorfulIconName } from "../../../ReIcon/colorful/names";
+import { KUBAI_ICON_NAMES } from "../../../ReIcon/kubai/registry";
+import { chartIcons } from "../../../ReIcon/iconData";
 
 defineOptions({ name: "ReIconSelect", inheritAttrs: true });
 
@@ -102,7 +104,7 @@ const ICONIFY_ICON_NAMES: string[] = [
 
 const visible = ref(false);
 const searchText = ref("");
-const activeTab = ref<"local" | "ele" | "iconify" | "anim" | "color">("local");
+const activeTab = ref<"local" | "ele" | "iconify" | "anim" | "color" | "kubai" | "chart">("local");
 const currentPage = ref(1);
 
 /** 图标主题 CSS 变量（照搬目标站 --koi-select-icon-*） */
@@ -116,6 +118,8 @@ const sourceIcons = computed(() => {
   if (activeTab.value === "iconify") return ICONIFY_ICON_NAMES;
   if (activeTab.value === "anim") return [...ANIMATED_ICON_NAMES];
   if (activeTab.value === "color") return [...COLORFUL_ICON_NAMES];
+  if (activeTab.value === "kubai") return [...KUBAI_ICON_NAMES];
+  if (activeTab.value === "chart") return [...chartIcons];
   return ELE_ICON_NAMES;
 });
 
@@ -157,9 +161,15 @@ watch(visible, async (v) => {
     return;
   }
   // 已有值落在彩色品牌图标时直接切到「彩色」页签，并定位到它所在页
-  if (!isColorfulIconName(props.modelValue)) return;
-  activeTab.value = "color";
-  const index = COLORFUL_ICON_NAMES.indexOf(props.modelValue);
+  if (isColorfulIconName(props.modelValue)) {
+    activeTab.value = "color";
+  } else if (chartIcons.includes(props.modelValue)) {
+    activeTab.value = "chart";
+  } else {
+    return;
+  }
+  const source = activeTab.value === "color" ? COLORFUL_ICON_NAMES : chartIcons;
+  const index = source.indexOf(props.modelValue);
   // 切页签会触发上面那个 watcher 把页码清成 1，等这一拍过去再定位
   await nextTick();
   if (index >= 0) currentPage.value = Math.floor(index / props.pageSize) + 1;
@@ -228,6 +238,8 @@ watch(filteredTotal, (total) => {
         <ElTabPane label="Iconify" name="iconify" />
         <ElTabPane label="动画" name="anim" />
         <ElTabPane label="彩色" name="color" />
+        <ElTabPane label="Kubai" name="kubai" />
+        <ElTabPane label="图表" name="chart" />
       </ElTabs>
 
       <ElScrollbar max-height="260px">
@@ -312,8 +324,24 @@ watch(filteredTotal, (total) => {
 }
 
 .koi-select-icon-tabs {
+  min-width: 0;
+
   :deep(.el-tabs__header) {
     margin-bottom: 0;
+  }
+
+  :deep(.el-tabs__nav-wrap) {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  :deep(.el-tabs__nav) {
+    min-width: max-content;
+  }
+
+  :deep(.el-tabs__item) {
+    padding: 0 10px;
+    white-space: nowrap;
   }
 
   :deep(.el-tabs__nav-wrap:after) {
@@ -357,6 +385,11 @@ watch(filteredTotal, (total) => {
     border-color: color-mix(in srgb, var(--koi-select-icon-color) 68%, var(--el-border-color));
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: -2px;
+  }
+
   &.is-active {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--koi-select-icon-color) 32%, transparent) inset;
   }
@@ -387,6 +420,7 @@ watch(filteredTotal, (total) => {
     box-shadow: var(--el-box-shadow-light);
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
+    overflow: hidden;
   }
 }
 </style>

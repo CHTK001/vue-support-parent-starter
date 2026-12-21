@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { ElButton, ElCard, ElEmpty, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from "element-plus";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { ElButton, ElCard, ElDialog, ElEmpty, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from "element-plus";
 import { ArrowLeft, Delete } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
-import DlFlowGraph from "../components/DlFlowGraph.vue";
+import type { FlowNode } from "@repo/ui/re-flow-graph";
+import DlServicePulse from "../components/DlServicePulse.vue";
+import PipelineEditor from "../components/PipelineEditor.vue";
 import { createDatalakeApi } from "../api/datalakeApi";
-import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
-import { readPipelineSinks } from "../utils/pipelineForm";
-import type { DatalakeCollector, DatalakePipeline, DatalakeSink, DlCollectorSpec, DlService, DlSpiCatalog } from "../types/datalake";
+import { useDatalakeRealtime } from "../composables/useDatalakeRealtime";
+import { PIPELINE_STAGES, STAGE_LABELS, readPipelineSinks, readPipelineStages, writePipelineSinks } from "../utils/pipelineForm";
+import type { DatalakeCollector, DatalakePipeline, DatalakeSink, DatalakeStage, DeltaConfigRow, DlCollectorSpec, DlService, DlSpiCatalog, DlSubscription } from "../types/datalake";
 
 defineOptions({ name: "DatalakeServiceConfig" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
@@ -51,6 +53,8 @@ const enabled = ref(false);
 const collectors = ref<CollectorDraft[]>([]);
 const pipelines = ref<DatalakePipeline[]>([]);
 const sinks = ref<DatalakeSink[]>([]);
+const stages = ref<DatalakeStage[]>([]);
+const subscriptions = ref<DlSubscription[]>([]);
 const spi = ref<DlSpiCatalog>({});
 const loading = ref(false);
 const saving = ref(false);
@@ -72,15 +76,216 @@ const toggling = ref(false);
 const initialRouteId = String(route.params.id ?? "new");
 const isNew = computed(() => initialRouteId === "new");
 
+/* ---------- 全局实时通道：脉搏与运行态共用一条 SSE + Socket ---------- */
+const realtime = useDatalakeRealtime(props.apiBase);
+watch(() => realtime.services.value, (list) => {
+  if (isNew.value) return;
+  const found = list.find((row) => row.id === id.value);
+  if (found?.runtime) runtime.value = found.runtime;
+});
+
+/** 脉搏活动检测：计数较上一帧增长时点亮最多 3 条下游连线，约 1.6 秒后回落 */
+const pulseActive = ref(false);
+let pulseTimer: ReturnType<typeof setTimeout> | undefined;
+let prevRuntimeTotal: number | undefined;
+watch(() => [runtime.value?.received, runtime.value?.delivered, runtime.value?.eventTotal, runtime.value?.failed, runtime.value?.dropped], () => {
+  const total = Math.max(
+    runtime.value?.eventTotal ?? 0,
+    (runtime.value?.received ?? 0) + (runtime.value?.delivered ?? 0),
+    (runtime.value?.failed ?? 0) + (runtime.value?.dropped ?? 0),
+  );
+  if (prevRuntimeTotal !== undefined && total > prevRuntimeTotal) {
+    pulseActive.value = true;
+    if (pulseTimer) clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(() => { pulseActive.value = false; }, 1600);
+  }
+  prevRuntimeTotal = total;
+});
+
+/** 脉搏用的服务快照：采集器取当前草稿（未保存的编辑也能在图上看到），运行态取实时 */
+const pulseService = computed<DlService>(() => ({
+  id: id.value || "new",
+  name: name.value || id.value,
+  pipelineId: pipelineId.value,
+  enabled: enabled.value,
+  runtime: runtime.value ?? { running: false },
+  collectors: collectors.value.flatMap((draft) => {
+    try { return [toSpec(draft)]; } catch { return [{ kind: draft.kind, type: draft.type, config: {}, sources: [] }]; }
+  }),
+}));
+
+/** 点击脉搏节点：记录选中节点并把对应配置区滚动到视口 */
+const activeNodeKey = ref("");
+function onPulseNodeClick(node: FlowNode): void {
+  const data = node.data ?? {};
+  const kind = String(data.nodeKind ?? "");
+  if (kind === "collector") activeNodeKey.value = `collector-${Number(data.index ?? -1)}`;
+  else if (kind === "stage") activeNodeKey.value = `stage-${String(data.stage ?? "")}-${Number(data.index ?? 0)}`;
+  else if (kind === "sink") activeNodeKey.value = `sink-${Number(data.index ?? -1)}`;
+  else if (kind === "subscriber") activeNodeKey.value = `sub-${String(data.subscriberId ?? "")}`;
+  else activeNodeKey.value = node.id;
+  const targetId = kind === "collector" ? "sec-collectors" : kind === "subscriber" ? "sec-subscribers" : "sec-pipeline";
+  if (kind === "sink" && !data.sinkType) {
+    openSinkDialog();
+  }
+  void nextTick(() => {
+    document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+/* ---------- 编排配置（属于服务管理配置）：直通默认、版本切换、新增 Sink、编排器编辑 ---------- */
+const pipelineEditor = ref<InstanceType<typeof PipelineEditor> | null>(null);
+const savingPipeline = ref(false);
+const versions = ref<DeltaConfigRow[]>([]);
+const versionsLoading = ref(false);
+const versionValue = ref<"current" | string>("current");
+const PASS_THROUGH_DSL = JSON.stringify({ stages: { default: { filter: [], parser: [], cleaner: [], standardizer: [], decision: [], sink: [] } } }, null, 2);
+const historicalVersion = computed<DeltaConfigRow | null>(() => {
+  if (versionValue.value === "current") return null;
+  return versions.value.find((row) => String(row.version) === versionValue.value) ?? null;
+});
+const currentDsl = computed(() => historicalVersion.value?.content ?? selectedPipeline.value?.dsl ?? "");
+const isPreviewingVersion = computed(() => historicalVersion.value !== null);
+
+function parseObj(text?: string): Record<string, unknown> {
+  if (!text) return {};
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  } catch { return {}; }
+}
+const stageSummary = computed(() => {
+  try {
+    const parsed = readPipelineStages(parseObj(currentDsl.value));
+    return PIPELINE_STAGES.map((stage) => ({ key: stage, label: STAGE_LABELS[stage] ?? stage, items: (parsed[stage] ?? []).filter((item) => item.type) }))
+      .filter((group) => group.items.length > 0);
+  } catch { return []; }
+});
+const passThrough = computed(() => stageSummary.value.length === 0);
+const sinkSummary = computed(() => readPipelineSinks(parseObj(currentDsl.value)).filter((item) => item.type));
+const hasRealtimeSink = computed(() => sinkSummary.value.some((item) => item.type === "realtime"));
+const pipelineVersionsOptions = computed(() => [
+  { label: "当前配置", value: "current" },
+  ...versions.value.map((row) => ({ label: `v${row.version}${row.createdAt ? ` · ${String(row.createdAt).slice(5, 16).replace("T", " ")}` : ""}`, value: String(row.version) })),
+]);
+
+async function loadVersions(): Promise<void> {
+  if (!pipelineId.value) { versions.value = []; return; }
+  versionsLoading.value = true;
+  try { versions.value = await api.deltaConfigVersions(pipelineId.value); } catch { versions.value = []; }
+  finally { versionsLoading.value = false; }
+}
+watch(pipelineId, () => { versionValue.value = "current"; activeNodeKey.value = ""; void loadVersions(); });
+
+function openPipelineEditor(): void {
+  if (!pipelineId.value) { msgError("请先在「基本信息」里选择管线，或点「创建直通编排」"); return; }
+  const row = pipelines.value.find((item) => item.id === pipelineId.value);
+  if (!row) { msgError("当前绑定的管线不存在，请重新选择"); return; }
+  pipelineEditor.value?.open(row);
+}
+async function savePipelineFromEditor(pipeline: string, dsl: string, overwrite: boolean): Promise<void> {
+  if (savingPipeline.value) return;
+  if (overwrite) {
+    try { await message.confirm(`管线配置「${pipeline}」已存在，是否覆盖？`, "覆盖配置", "覆盖保存"); } catch { return; }
+  }
+  savingPipeline.value = true;
+  try {
+    await api.savePipeline(pipeline, dsl);
+    pipelineEditor.value?.close();
+    msgSuccess(`编排「${pipeline}」已保存`);
+    if (!pipelineId.value) pipelineId.value = pipeline;
+    versionValue.value = "current";
+    await load();
+    await loadVersions();
+  } catch (error) { msgError(error instanceof Error ? error.message : String(error)); }
+  finally { savingPipeline.value = false; }
+}
+async function createPassThrough(): Promise<void> {
+  if (savingPipeline.value) return;
+  const pid = (pipelineId.value || `${id.value.trim() || "svc"}-pipeline`).trim();
+  if (!pid) { msgError("请先填写服务 ID 或选择管线"); return; }
+  if (pipelines.value.some((item) => item.id === pid)) {
+    pipelineId.value = pid;
+    msgSuccess(`已绑定现有编排「${pid}」`);
+    return;
+  }
+  try { await message.confirm(`将创建直通编排「${pid}」（过滤/解析/清洗/标准化/决策全部为空，数据默认全部通过）并绑定到当前服务？`, "创建直通编排", "创建并绑定"); } catch { return; }
+  savingPipeline.value = true;
+  try {
+    await api.savePipeline(pid, PASS_THROUGH_DSL);
+    pipelineId.value = pid;
+    msgSuccess(`已创建直通编排「${pid}」`);
+    await load();
+    await loadVersions();
+  } catch (error) { msgError(error instanceof Error ? error.message : String(error)); }
+  finally { savingPipeline.value = false; }
+}
+async function applyVersion(): Promise<void> {
+  const version = historicalVersion.value;
+  if (!version || !pipelineId.value) return;
+  const content = version.content ?? "";
+  if (!content.trim()) { msgError("该版本无配置内容，无法切换"); return; }
+  try { await message.confirm(`将编排「${pipelineId.value}」切换为 v${version.version}？当前配置会先另存一版（新版本在上）。`, "切换编排版本", "切换"); } catch { return; }
+  savingPipeline.value = true;
+  try {
+    await api.savePipeline(pipelineId.value, content);
+    msgSuccess(`已切换到 v${version.version}（当前为新版本）`);
+    versionValue.value = "current";
+    await load();
+    await loadVersions();
+  } catch (error) { msgError(error instanceof Error ? error.message : String(error)); }
+  finally { savingPipeline.value = false; }
+}
+
+/* 新增 Sink（写回当前管线 DSL 的 stages.default.sink） */
+const sinkDialogVisible = ref(false);
+const addingSink = ref(false);
+const sinkForm = ref({ type: "", configText: "{}" });
+const sinkTypeOptions = computed(() => {
+  const names = new Set<string>();
+  sinks.value.forEach((item) => names.add(item.type));
+  (spi.value.sinks ?? []).forEach((item) => names.add(item.name));
+  return [...names].filter(Boolean).sort();
+});
+function openSinkDialog(): void {
+  if (!pipelineId.value) { msgError("请先绑定管线或创建直通编排后再添加 Sink"); return; }
+  if (isPreviewingVersion.value) { msgError("正在查看历史版本，请先切回当前配置再新增 Sink"); return; }
+  sinkForm.value = { type: sinkTypeOptions.value[0] ?? "realtime", configText: "{}" };
+  sinkDialogVisible.value = true;
+}
+async function addSink(): Promise<void> {
+  if (addingSink.value) return;
+  const type = sinkForm.value.type.trim();
+  if (!type) { msgError("请选择 Sink 类型"); return; }
+  let config: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(sinkForm.value.configText.trim() || "{}");
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Sink 参数必须是 JSON 对象");
+    config = parsed as Record<string, unknown>;
+  } catch (error) { msgError(error instanceof Error ? error.message : String(error)); return; }
+  if (!pipelineId.value) { msgError("请先绑定管线"); return; }
+  const base = parseObj(selectedPipeline.value?.dsl);
+  const existing = readPipelineSinks(base);
+  if (existing.some((item) => item.type === type)) { msgError(`当前管线已包含同类型 Sink「${type}」`); return; }
+  const next = writePipelineSinks(base, [...existing, { type, config: { ...config } }]);
+  addingSink.value = true;
+  try {
+    await api.savePipeline(pipelineId.value, next);
+    msgSuccess(`已新增 Sink「${type}」`);
+    sinkDialogVisible.value = false;
+    await load();
+    await loadVersions();
+  } catch (error) { msgError(error instanceof Error ? error.message : String(error)); }
+  finally { addingSink.value = false; }
+}
+
+/** 订阅节点清单（仅 realtime Sink 才有订阅客户端参与） */
+const subscriberChips = computed(() => (hasRealtimeSink.value ? subscriptions.value : []));
+
 const passiveOptions = computed(() => ["HTTP", ...(spi.value.collectors ?? []).filter((item) => item.note === "passive").map((item) => item.name)]);
 const activeOptions = computed(() => (spi.value.collectors ?? []).filter((item) => item.note === "active").map((item) => item.name));
 const scriptEngines = computed(() => (spi.value.scripts ?? []).map((item) => item.name));
 const selectedPipeline = computed(() => pipelines.value.find((row) => row.id === pipelineId.value));
-const pipelineGraph = computed(() => buildPipelineGraph(selectedPipeline.value?.dsl));
-const pipelineSinks = computed(() => {
-  try { return readPipelineSinks(JSON.parse(selectedPipeline.value?.dsl ?? "")); } catch { return []; }
-});
-const activeSinks = computed(() => pipelineSinks.value.filter((item) => item.type));
 function isSinkRegistered(type: string): boolean {
   return sinks.value.some((item) => item.type === type);
 }
@@ -197,14 +402,16 @@ async function load(): Promise<void> {
   loading.value = true;
   try {
     await loadCollectors();
-    const results = await Promise.allSettled([api.listPipelines(), api.listSinks(), api.getSpi(), api.listServices()]);
-    const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    const results = await Promise.allSettled([api.listPipelines(), api.listSinks(), api.getSpi(), api.listServices(), api.listSubscriptions(), api.listStages()]);
+    const failed = results.slice(0, 4).filter((result): result is PromiseRejectedResult => result.status === "rejected");
     loadError.value = failed.length
       ? `配置数据读取失败：${failed.map((result) => (result.reason instanceof Error ? result.reason.message : String(result.reason))).filter((text, index, list) => list.indexOf(text) === index).join("；")}`
       : "";
     if (results[0].status === "fulfilled") pipelines.value = results[0].value;
     if (results[1].status === "fulfilled") sinks.value = results[1].value;
     if (results[2].status === "fulfilled") spi.value = results[2].value;
+    if (results[4].status === "fulfilled") subscriptions.value = results[4].value;
+    if (results[5].status === "fulfilled") stages.value = results[5].value;
     const routeId = initialRouteId;
     if (routeId !== "new") id.value = routeId;
     if (routeId !== "new" && results[3].status === "rejected") {
@@ -354,8 +561,9 @@ async function unbindGlobalCollector(protocol: string, source: string): Promise<
   }
 }
 
-function goPipelines(): void { void router.push("/datalake/pipelines"); }
 function back(): void { void router.push("/datalake/services"); }
+function goHistory(): void { void router.push({ path: "/datalake/history", query: { serviceId: id.value } }); }
+function goSubscriptions(): void { void router.push("/datalake/subscriptions"); }
 
 /** 运行态只读刷新：配置页不启停改配置，只呈现当前实例计数与逐采集器状态 */
 async function refreshRuntime(): Promise<void> {
@@ -462,8 +670,8 @@ onMounted(() => { void load(); });
       <ElEmpty v-else-if="notFound" description="服务不存在" :image-size="80" />
 
       <div v-else class="dl-cfg-grid">
-      <ElCard class="dl-cfg-card" shadow="never">
-        <template #header><span class="dl-cfg-card-title">基本信息</span></template>
+      <ElCard class="dl-cfg-card dl-cfg-card--info" shadow="never">
+        <template #header><span class="dl-cfg-card-title"><span class="dl-cfg-no">01</span>基本信息</span></template>
         <div class="dl-cfg-field">
           <label for="dl-service-id">服务 ID</label>
           <ElInput id="dl-service-id" v-model="id" :disabled="!isNew" placeholder="如 orders-service" />
@@ -502,10 +710,10 @@ onMounted(() => { void load(); });
         </div>
       </ElCard>
 
-      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
+      <ElCard id="sec-collectors" class="dl-cfg-card dl-cfg-card--collectors" shadow="never">
         <template #header>
           <div class="dl-cfg-card-head">
-            <span class="dl-cfg-card-title">采集器（{{ collectors.length }}）</span>
+            <span class="dl-cfg-card-title"><span class="dl-cfg-no">02</span>采集器（{{ collectors.length }}）</span>
             <div class="dl-cfg-head-actions">
               <ReButton size="small" icon="Plus" tip="添加被动采集器（HTTP 入站等）" show-text @click="addCollector('passive')">被动</ReButton>
               <ReButton size="small" icon="Plus" tip="添加主动采集器（TCP/UDP/KCP/EIP/Modbus/脚本）" show-text @click="addCollector('active')">主动</ReButton>
@@ -513,7 +721,7 @@ onMounted(() => { void load(); });
           </div>
         </template>
         <ElEmpty v-if="!collectors.length" description="还没有采集器" :image-size="64" />
-        <div v-for="(collector, index) in collectors" :key="collector.key" class="dl-cfg-collector">
+        <div v-for="(collector, index) in collectors" :key="collector.key" class="dl-cfg-collector" :class="[`is-${collector.kind}`, { 'is-picked': activeNodeKey === `collector-${index}` }]">
           <div class="dl-cfg-collector-head">
             <ElTag size="small" :type="collector.kind === 'active' ? 'warning' : 'success'">{{ collector.kind === "active" ? "主动" : "被动" }}</ElTag>
             <ElSelect v-model="collector.type" style="width: 170px">
@@ -576,33 +784,121 @@ onMounted(() => { void load(); });
         </div>
       </ElCard>
 
-      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
-        <template #header>
-          <div class="dl-cfg-card-head">
-            <span class="dl-cfg-card-title">编排与 Sink（来自管线 {{ pipelineId || "未选择" }}）</span>
-            <ReButton size="small" icon="SetUp" tip="跳到编排管理维护处理段与 Sink" show-text @click="goPipelines">去编排管理</ReButton>
+      <div class="dl-cfg-wide dl-cfg-wide--pulse">
+        <ElCard id="sec-pulse" class="dl-cfg-card dl-cfg-card--pulse" shadow="never">
+          <template #header>
+            <div class="dl-cfg-card-head">
+              <span class="dl-cfg-card-title"><span class="dl-cfg-no">03</span>实时脉搏 · ReFlowGraph</span>
+              <span class="dl-cfg-live" :class="{ 'is-on': pulseActive, 'is-run': runtime?.running }"><i />{{ pulseActive ? "数据流动中" : runtime?.running ? "实时监听中" : "服务未运行" }}</span>
+              <div class="dl-cfg-head-actions">
+                <ReButton v-if="!isNew" size="small" icon="Clock" tip="查看本服务的数据历史" show-text @click="goHistory">数据历史</ReButton>
+              </div>
+            </div>
+          </template>
+          <p class="dl-cfg-hint">采集器 → 处理子进程（过滤 / 解析 / 清洗 / 标准化 / 决策）→ Sink → 订阅客户端，来自当前编排的实时数据；有流量时高亮活动的前 3 条连线。点击任意节点可定位到下方对应配置区。</p>
+          <div class="dl-cfg-pulse-shell">
+            <DlServicePulse
+              :service="pulseService"
+              :dsl="currentDsl"
+              :subscribers="subscriptions"
+              :sinks="sinks"
+              :active="pulseActive"
+              height="272px"
+              :compact="false"
+              :fit="true"
+              @node-click="onPulseNodeClick"
+            />
           </div>
-        </template>
-        <div class="dl-cfg-graph-shell">
-          <DlFlowGraph
-            v-if="selectedPipeline"
-            :data="pipelineGraph"
-            :node-types="dlNodeTypes"
-            height="210px"
-          />
-          <ElEmpty v-else description="选择一条管线后展示编排" :image-size="64" />
-        </div>
-        <div class="dl-cfg-sinks">
-          <ElTag v-for="sink in activeSinks" :key="sink.type" size="small" :type="isSinkRegistered(sink.type) ? 'success' : 'info'">
-            {{ sink.type }}{{ sink.config.table ? ` · ${sink.config.table}` : "" }}
-          </ElTag>
-        </div>
-      </ElCard>
+        </ElCard>
+      </div>
 
-      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
+      <div id="sec-pipeline" class="dl-cfg-wide dl-cfg-wide--pipeline">
+        <ElCard class="dl-cfg-card dl-cfg-card--pipeline" shadow="never">
+          <template #header>
+            <div class="dl-cfg-card-head">
+              <span class="dl-cfg-card-title"><span class="dl-cfg-no">04</span>编排配置</span>
+              <span class="dl-cfg-pipe-chip" :class="{ 'is-empty': !selectedPipeline }">{{ pipelineId || "未绑定管线" }}</span>
+              <div class="dl-cfg-head-actions">
+                <ElSelect v-model="versionValue" class="dl-cfg-version" :loading="versionsLoading" placeholder="版本" aria-label="编排版本切换">
+                  <ElOption v-for="option in pipelineVersionsOptions" :key="option.value" :label="option.label" :value="option.value" />
+                </ElSelect>
+                <ElButton v-if="isPreviewingVersion" size="small" type="warning" plain :loading="savingPipeline" @click="applyVersion">切换到此版本</ElButton>
+                <ReButton size="small" icon="EditPen" tip="用编排器编辑处理段与 Sink" show-text :disabled="!pipelineId" @click="openPipelineEditor">编辑编排</ReButton>
+                <ReButton size="small" icon="Plus" tip="向当前编排追加一个 Sink" show-text :disabled="!pipelineId" @click="openSinkDialog">新增 Sink</ReButton>
+                <ReButton v-if="!selectedPipeline" size="small" icon="MagicStick" tip="创建处理段全空的直通编排并绑定当前服务" show-text :loading="savingPipeline" @click="createPassThrough">创建直通编排</ReButton>
+              </div>
+            </div>
+          </template>
+          <div v-if="isPreviewingVersion" class="dl-cfg-version-note">
+            <ElTag size="small" type="warning">历史版本 v{{ historicalVersion?.version }}</ElTag>
+            <span>只读预览（{{ historicalVersion?.operator || "未知操作者" }} · {{ historicalVersion?.createdAt || "—" }}）：脉搏图同步展示该版本内容；点「切换到此版本」将把它恢复为新的当前配置。</span>
+          </div>
+          <p v-if="!pipelineId" class="dl-cfg-hint">当前服务尚未绑定管线：点右上「创建直通编排」生成默认全过（所有处理段为空）的编排并绑定，或先在「基本信息」里选择已有管线。</p>
+          <div v-else class="dl-cfg-flowline" :class="{ 'is-preview': isPreviewingVersion }">
+            <template v-if="passThrough">
+              <span class="dl-cfg-flow-pass"><i />直通 · 默认全部通过</span>
+            </template>
+            <template v-for="group in stageSummary" :key="group.key">
+              <span class="dl-cfg-flow-group">
+                <em>{{ group.label }}</em>
+                <button
+                  v-for="(item, index) in group.items"
+                  :key="`${group.key}-${index}`"
+                  type="button"
+                  class="dl-cfg-flow-chip"
+                  :class="{ 'is-picked': activeNodeKey === `stage-${group.key}-${index}` }"
+                  :title="`${group.label} · ${item.type}`"
+                  @click="activeNodeKey = `stage-${group.key}-${index}`"
+                >{{ item.type }}</button>
+              </span>
+              <span class="dl-cfg-flow-arrow" aria-hidden="true">→</span>
+            </template>
+            <span class="dl-cfg-flow-sinks">
+              <template v-if="sinkSummary.length">
+                <button
+                  v-for="(sink, index) in sinkSummary"
+                  :key="`${sink.type}-${index}`"
+                  type="button"
+                  class="dl-cfg-flow-chip dl-cfg-flow-chip--sink"
+                  :class="{ 'is-picked': activeNodeKey === `sink-${index}`, 'is-missing': !isSinkRegistered(sink.type) }"
+                  :title="`Sink ${sink.type}`"
+                  @click="activeNodeKey = `sink-${index}`"
+                >{{ sink.type }}<small>{{ isSinkRegistered(sink.type) ? (sink.config.table ? String(sink.config.table) : "已注册") : "未注册" }}</small></button>
+              </template>
+              <button v-else type="button" class="dl-cfg-flow-chip dl-cfg-flow-chip--add" title="新增 Sink" @click="openSinkDialog">+ 新增 Sink</button>
+            </span>
+            <template v-if="hasRealtimeSink">
+              <span class="dl-cfg-flow-arrow" aria-hidden="true">→</span>
+              <span id="sec-subscribers" class="dl-cfg-flow-subs">
+                <em>订阅客户端</em>
+                <template v-if="subscriberChips.length">
+                  <button
+                    v-for="sub in subscriberChips"
+                    :key="sub.subscriberId"
+                    type="button"
+                    class="dl-cfg-flow-chip dl-cfg-flow-chip--sub"
+                    :class="{ 'is-picked': activeNodeKey === `sub-${sub.subscriberId}`, 'is-missing': !sub.enabled }"
+                    @click="activeNodeKey = `sub-${sub.subscriberId}`"
+                  >{{ sub.subscriberId }}</button>
+                </template>
+                <small v-else class="dl-cfg-flow-empty">暂无订阅客户端</small>
+              </span>
+            </template>
+          </div>
+          <div class="dl-cfg-pipe-foot">
+            <span class="dl-cfg-hint">
+              {{ passThrough ? "处理段为空：入站数据默认全部通过，直接投递给 Sink。" : `共 ${stageSummary.reduce((sum, group) => sum + group.items.length, 0)} 个处理器 · ${sinkSummary.length} 个 Sink。` }}
+              已保留 {{ versions.length }} 个历史版本{{ versions.length > 1 ? "，可在右上角切换预览并恢复" : "" }}。
+            </span>
+            <ReButton size="small" icon="Bell" tip="查看订阅客户端注册表" show-text @click="goSubscriptions">订阅客户端</ReButton>
+          </div>
+        </ElCard>
+      </div>
+
+      <ElCard class="dl-cfg-card dl-cfg-card--global" shadow="never">
         <template #header>
           <div class="dl-cfg-card-head">
-            <span class="dl-cfg-card-title">全局采集器绑定</span>
+            <span class="dl-cfg-card-title"><span class="dl-cfg-no">05</span>全局采集器绑定</span>
             <ReButton size="small" icon="Refresh" tip="重新发现宿主可用的全局采集器" show-text :loading="loading" @click="refreshCollectors">重新发现</ReButton>
           </div>
         </template>
@@ -637,15 +933,15 @@ onMounted(() => { void load(); });
         </div>
       </ElCard>
 
-      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
-        <template #header><span class="dl-cfg-card-title">入站联调</span></template>
+      <ElCard class="dl-cfg-card dl-cfg-card--ingest" shadow="never">
+        <template #header><span class="dl-cfg-card-title"><span class="dl-cfg-no">06</span>入站联调</span></template>
         <p class="dl-cfg-hint">向已绑定源的 HTTP 入站采集器发一条真实事件；未绑定或未运行时后端会明确拒绝，结果以响应为准。</p>
         <div v-if="passiveSources.length" class="dl-cfg-ingest-sources">
           <ElTag v-for="source in passiveSources" :key="source" size="small" class="dl-cfg-ingest-chip" @click="ingestSource = source">{{ source }}</ElTag>
         </div>
         <div class="dl-cfg-field">
           <label for="dl-ingest-source">源标识</label>
-          <ElInput id="dl-ingest-source" v-model="ingestSource" placeholder="如 svc.src（点上面的已绑定源可填入）" />
+          <ElInput id="dl-ingest-source" v-model="ingestSource" placeholder="如 svc.src（可点上方源填入）" />
         </div>
         <div class="dl-cfg-field">
           <label for="dl-ingest-token">入站令牌（可选）</label>
@@ -662,6 +958,26 @@ onMounted(() => { void load(); });
       </ElCard>
       </div>
     </div>
+
+    <ElDialog v-model="sinkDialogVisible" title="新增 Sink" width="500px" append-to-body>
+      <p class="dl-cfg-hint dl-cfg-dialog-hint">Sink 将追加到管线「{{ pipelineId }}」的 <code>stages.default.sink</code>，同类型 Sink 只保留一个。</p>
+      <div class="dl-cfg-field">
+        <label for="dl-sink-type">Sink 类型</label>
+        <ElSelect id="dl-sink-type" v-model="sinkForm.type" filterable allow-create default-first-option placeholder="选择或输入已注册的 Sink 类型" style="width: 100%">
+          <ElOption v-for="type in sinkTypeOptions" :key="type" :label="type" :value="type" />
+        </ElSelect>
+      </div>
+      <div class="dl-cfg-field">
+        <label for="dl-sink-config">实现参数（JSON 对象）</label>
+        <ElInput id="dl-sink-config" v-model="sinkForm.configText" type="textarea" :rows="5" placeholder='如 { "table": "dl_orders" }' aria-label="Sink 实现参数" />
+      </div>
+      <template #footer>
+        <ElButton @click="sinkDialogVisible = false">取消</ElButton>
+        <ElButton type="primary" :loading="addingSink" @click="addSink">添加 Sink</ElButton>
+      </template>
+    </ElDialog>
+
+    <PipelineEditor ref="pipelineEditor" @save="savePipelineFromEditor" />
   </div>
 </template>
 
@@ -669,44 +985,152 @@ onMounted(() => { void load(); });
 <style scoped>
 .dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; color: var(--text-primary); padding-right: 2px; }
 .dl-cfg-hero { flex: 0 0 auto; }
-.dl-cfg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 2px 4px 0; }
-.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: 16px; align-items: start; }
+.dl-cfg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 2px 8px 0; }
+.dl-cfg-grid { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .dl-cfg-card { min-width: 0; border-radius: var(--radius-xl); border-color: var(--border-subtle); background: var(--bg-container); box-shadow: var(--shadow-sm); overflow: hidden; }
-.dl-cfg-card :deep(.el-card__header) { padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); }
+.dl-cfg-card :deep(.el-card__header) { padding: 13px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-container); }
 .dl-cfg-card :deep(.el-card__body) { padding: 16px; }
-.dl-cfg-card--wide { grid-column: span 1; }
-.dl-cfg-card-head { display: flex; align-items: center; gap: var(--space-2); }
-.dl-cfg-card-title { font-weight: 600; }
-.dl-cfg-head-actions { margin-left: auto; display: flex; gap: var(--space-2); }
-.dl-cfg-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
-.dl-cfg-field label { color: var(--text-secondary); font-size: var(--font-size-small); }
-.dl-cfg-hint { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-cfg-collector { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
-.dl-cfg-collector-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dl-cfg-card--info { grid-column: 1; grid-row: 1; }
+.dl-cfg-card--collectors { grid-column: 2; grid-row: 1; }
+.dl-cfg-wide { min-width: 0; }
+.dl-cfg-wide--pulse { grid-column: 1 / -1; grid-row: 2; }
+.dl-cfg-wide--pipeline { grid-column: 1 / -1; grid-row: 3; }
+.dl-cfg-card--ingest { grid-column: 1; grid-row: 4; }
+.dl-cfg-card--global { grid-column: 2; grid-row: 4; }
+
+/* 实时脉搏 */
+.dl-cfg-live { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--bg-fill); color: var(--text-tertiary); font-size: 11.5px; font-weight: 600; }
+.dl-cfg-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); }
+.dl-cfg-live.is-run i { background: var(--status-success); }
+.dl-cfg-live.is-on { color: var(--brand-600); border-color: var(--brand-300); background: var(--brand-50); }
+.dl-cfg-live.is-on i { background: var(--brand-500); animation: dl-cfg-live-pulse 1.1s var(--ease-out) infinite; }
+@keyframes dl-cfg-live-pulse { from { box-shadow: 0 0 0 0 var(--brand-300); } to { box-shadow: 0 0 0 6px transparent; } }
+.dl-cfg-pulse-shell { margin-top: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-fill); overflow: hidden; }
+
+/* 编排配置 */
+.dl-cfg-pipe-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--bg-fill); color: var(--text-secondary); font-family: var(--font-family-mono); font-size: 11.5px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-cfg-pipe-chip.is-empty { color: var(--text-tertiary); border-style: dashed; }
+.dl-cfg-version { width: 190px; }
+.dl-cfg-version-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-warning); border-radius: var(--radius-md); background: var(--bg-fill); color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.dl-cfg-flowline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-fill); }
+.dl-cfg-flowline.is-preview { border-style: dashed; }
+.dl-cfg-flow-pass { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--brand-300); background: var(--brand-50); color: var(--brand-600); font-size: 12px; font-weight: 650; }
+.dl-cfg-flow-pass i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-500); }
+.dl-cfg-flow-group, .dl-cfg-flow-subs, .dl-cfg-flow-sinks { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dl-cfg-flow-group em, .dl-cfg-flow-subs em { font-style: normal; font-size: 11px; font-weight: 650; letter-spacing: 0.02em; color: var(--text-tertiary); }
+.dl-cfg-flow-arrow { color: var(--text-tertiary); font-size: 13px; font-family: var(--font-family-mono); }
+.dl-cfg-flow-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-family: var(--font-family-mono); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.dl-cfg-flow-chip small { font-size: 10.5px; font-weight: 500; color: var(--text-tertiary); }
+.dl-cfg-flow-chip:hover { border-color: var(--brand-300); color: var(--brand-600); }
+.dl-cfg-flow-chip.is-picked { border-color: var(--brand-400); background: var(--brand-50); color: var(--brand-600); }
+.dl-cfg-flow-chip.is-missing { border-style: dashed; color: var(--text-tertiary); }
+.dl-cfg-flow-chip--sink { border-color: var(--brand-300); }
+.dl-cfg-flow-chip--add { border-style: dashed; border-color: var(--brand-300); color: var(--brand-600); }
+.dl-cfg-flow-empty { font-size: 11.5px; color: var(--text-tertiary); }
+.dl-cfg-pipe-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.dl-cfg-dialog-hint { margin-bottom: 12px; }
+.dl-cfg-dialog-hint code { font-family: var(--font-family-mono); color: var(--text-secondary); }
+.dl-cfg-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dl-cfg-card-title { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 680; letter-spacing: -0.01em; color: var(--text-primary); }
+.dl-cfg-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  border: 1px solid var(--brand-300);
+  font-family: var(--font-family-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.dl-cfg-head-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.dl-cfg-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.dl-cfg-field label { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.dl-cfg-hint { margin: 0; color: var(--text-tertiary); font-size: 12px; line-height: 1.65; }
+
+/* 采集器子卡 */
+.dl-cfg-collector {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  padding: 12px 14px 12px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.dl-cfg-collector::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand-400); }
+.dl-cfg-collector.is-active::before { background: var(--status-warning); }
+.dl-cfg-collector:hover { border-color: var(--brand-300); }
+.dl-cfg-collector.is-picked { border-color: var(--brand-400); background: var(--brand-50); box-shadow: inset 0 0 0 1px var(--brand-300); }
+.dl-cfg-collector-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 9px; border-bottom: 1px dashed var(--border-subtle); }
 .dl-cfg-sources { flex: 1 1 180px; min-width: 140px; }
-.dl-cfg-subfield { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--font-size-small); color: var(--text-tertiary); }
-.dl-cfg-subfield--active { align-items: center; }
+.dl-cfg-subfield { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-tertiary); }
+.dl-cfg-subfield > span { font-weight: 550; white-space: nowrap; }
 .dl-cfg-script { flex: 1 1 220px; }
-.dl-cfg-sinks { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
-.dl-cfg-graph-shell { overflow-x: auto; }
-.dl-cfg-ingest-sources { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
-.dl-cfg-ingest-chip { cursor: pointer; }
-.dl-cfg-ingest-result { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); white-space: pre-wrap; word-break: break-all; font-size: var(--font-size-small); }
-.dl-cfg-ingest-actions { display: flex; justify-content: flex-end; }
-.dl-cfg-runtime { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-cfg-runtime-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
-.dl-cfg-runtime-line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--font-size-small); }
-.dl-cfg-runtime-collector { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--font-size-small); }
-.dl-cfg-global-list { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
-.dl-cfg-global { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-cfg-global header { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.dl-cfg-global-meta { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
-.dl-cfg-global-mappings { display: flex; flex-direction: column; gap: var(--space-2); }
-.dl-cfg-global-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); background: var(--bg-fill); border-radius: var(--radius-sm); }
-.dl-cfg-global-row code { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
-.dl-cfg-global-bind { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+
+/* 运行态 */
+.dl-cfg-runtime {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-fill);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dl-cfg-runtime-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 650; color: var(--text-secondary); }
+.dl-cfg-runtime-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+.dl-cfg-runtime-collector { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; padding-top: 7px; border-top: 1px dashed var(--border-subtle); }
+
+/* 全局采集器 */
+.dl-cfg-global-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.dl-cfg-global { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--bg-container); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dl-cfg-global header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dl-cfg-global header strong { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.dl-cfg-global-meta { flex: 1 1 100%; color: var(--text-tertiary); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.dl-cfg-global-mappings { display: flex; flex-direction: column; gap: 6px; }
+.dl-cfg-global-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg-fill); border-radius: var(--radius-sm); min-width: 0; }
+.dl-cfg-global-row code { font-family: var(--font-family-mono); font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-cfg-global-bind { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-subtle); }
 .dl-cfg-global-bind > :first-child { flex: 0 1 170px; }
 .dl-cfg-global-bind > :nth-child(2) { flex: 1 1 200px; }
 .dl-cfg-global-bind > :nth-child(3) { flex: 0 1 200px; }
-@media (max-width: 1100px) { .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* 入站联调 */
+.dl-cfg-ingest-sources { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.dl-cfg-ingest-chip { cursor: pointer; }
+.dl-cfg-ingest-result {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 220px;
+  overflow: auto;
+}
+.dl-cfg-ingest-actions { display: flex; justify-content: flex-end; }
+
+@media (max-width: 1100px) {
+  .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); }
+  .dl-cfg-card--info, .dl-cfg-card--ingest, .dl-cfg-card--collectors, .dl-cfg-card--global, .dl-cfg-wide--pulse, .dl-cfg-wide--pipeline { grid-column: auto; grid-row: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-cfg-collector, .dl-cfg-flow-chip { transition: none; }
+  .dl-cfg-live.is-on i { animation: none; }
+}
 </style>

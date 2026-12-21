@@ -42,3 +42,4 @@
 - **跨包引用只有一个**：`ApplyCertDialog.vue` 的 `queryHosts` 来自 `@pages/server/api`。新增跨包调用必须走包 `exports` 的公开子路径，禁止深导入 `@pages/server/src/**`。
 - **datetime 是副本**：`views/shared/datetime.ts` 与 `@pages/server` 那份内容一致，属项目「页面包之间不深导入内部文件」口径下的有意复制；两处要同步修改时一起改。
 - **坑**：本包 `package.json` 声明了 `@pages/server` 依赖，但工作区未重新 `pnpm install` 时 node_modules 里没有该链接——dev/构建靠 vite alias 解析，`vue-tsc` 靠 tsconfig paths 解析，因此不安装也能跑；若将来改用 node 原生解析（如 SSR 直跑）需要先安装。
+- **被 Nginx 控制台联动（2026-12-19）**：`pages/datasource/src/components/console/nginx/NginxGatewayPanel.vue` 直接复用本包 `api/acmeApi.ts`（`getAccountList / getCertPage / renewCert / retryValidation / triggerRenewCheck / certStatusInfo`）与 `ApplyCertDialog / CertDetailDialog / DownloadDialog`（`defineAsyncComponent` 按需加载）；对话框由对方先以关闭态挂载、在 `@vue:mounted` 后再置 `v-model=true`（其内部 `watch(dialogVisible)` 才会加载数据）。采集宿主（collect-scheduler）已补 `@pages/acme`、`@pages/server` 别名与 tsconfig paths。

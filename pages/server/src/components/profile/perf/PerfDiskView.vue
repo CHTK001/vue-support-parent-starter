@@ -14,7 +14,7 @@ import PerfHead from "./PerfHead.vue";
 import type { ChartSeries, DevicePage } from "./types";
 import type { PerfDiskDetail, PerfDiskIoRow, PerfDiskRow, PerfHist, PerfInfo, PerfSample } from "./usePerfFeed";
 import { fmtRespMs, physDiskType } from "./devices";
-import { MISSING, clamp, fin, fmt1, fmtAgo, fmtClock, fmtRate, fmtSpan, volumeOf } from "./format";
+import { MISSING, clamp, fin, fmt1, fmtAgo, fmtClock, fmtCount, fmtRate, fmtSpan, volumeOf } from "./format";
 
 const props = withDefaults(defineProps<{
   disk: PerfDiskRow;
@@ -180,6 +180,9 @@ const healthMeters = computed(() => {
   const p = phys.value;
   const temp = fin(p?.temperatureC) ? p!.temperatureC! : null;
   const maxT = fin(p?.temperatureMaxC) ? p!.temperatureMaxC! : null;
+  const critT = fin(p?.criticalTemperatureC) ? p!.criticalTemperatureC! : null;
+  const spare = fin(p?.sparePercent) ? p!.sparePercent! : null;
+  const spareTh = fin(p?.spareThresholdPercent) ? p!.spareThresholdPercent! : null;
   return [
     {
       key: "life",
@@ -193,9 +196,15 @@ const healthMeters = computed(() => {
       label: "温度",
       value: temp != null ? `${Math.round(temp)} °C` : MISSING,
       meter: temp != null ? clamp(temp) : 0,
-      note: `警告 ${maxT != null ? `${Math.round(maxT)} °C` : MISSING} - 严重 ${MISSING} °C`,
+      note: `警告 ${maxT != null ? `${Math.round(maxT)} °C` : MISSING} - 严重 ${critT != null ? `${Math.round(critT)} °C` : MISSING}`,
     },
-    { key: "spare", label: "可用备用空间", value: MISSING, meter: 0, note: "阈值 —" },
+    {
+      key: "spare",
+      label: "可用备用空间",
+      value: spare != null ? `${Math.round(spare)}%` : MISSING,
+      meter: spare != null ? clamp(spare) : 0,
+      note: `阈值 ${spareTh != null ? `${Math.round(spareTh)}%` : MISSING}`,
+    },
   ];
 });
 const healthPct = computed(() => {
@@ -212,15 +221,17 @@ const healthFacts = computed(() => {
   const readB = fin(p?.readTotalBytes) ? p!.readTotalBytes! : (ioRow.value && fin(ioRow.value.readBytes) ? ioRow.value.readBytes : null);
   const writeB = fin(p?.writeTotalBytes) ? p!.writeTotalBytes! : (ioRow.value && fin(ioRow.value.writtenBytes) ? ioRow.value.writtenBytes : null);
   const hours = p?.powerOnHours;
-  const mediaErr = fin(p?.readErrorsUncorrected) || fin(p?.writeErrorsUncorrected)
-    ? String((p!.readErrorsUncorrected ?? 0) + (p!.writeErrorsUncorrected ?? 0))
-    : MISSING;
+  const mediaErr = fin(p?.mediaErrors)
+    ? fmtCount(p!.mediaErrors!)
+    : (fin(p?.readErrorsUncorrected) || fin(p?.writeErrorsUncorrected)
+      ? String((p!.readErrorsUncorrected ?? 0) + (p!.writeErrorsUncorrected ?? 0))
+      : MISSING);
   return [
     { title: "读取总量", value: readB != null ? fmtBytesShort(readB) : MISSING },
     { title: "写入总量", value: writeB != null ? fmtBytesShort(writeB) : MISSING },
     { title: "通电时间", value: fin(hours) ? `${Math.round(hours)} 小时` : MISSING },
-    { title: "通电次数", value: MISSING },
-    { title: "不安全关机", value: MISSING },
+    { title: "通电次数", value: fin(p?.powerCycles) ? fmtCount(p!.powerCycles!) : MISSING },
+    { title: "不安全关机", value: fin(p?.unsafeShutdowns) ? fmtCount(p!.unsafeShutdowns!) : MISSING },
     { title: "介质错误", value: mediaErr },
   ];
 });
@@ -246,34 +257,73 @@ const deviceLeft = computed(() => {
 });
 const deviceRight = computed(() => {
   const p = phys.value;
+  const logical = fin(p?.logicalSectorBytes) && p!.logicalSectorBytes! > 0 ? p!.logicalSectorBytes! : null;
+  const physical = fin(p?.physicalSectorBytes) && p!.physicalSectorBytes! > 0 ? p!.physicalSectorBytes! : null;
+  const sector = logical != null && physical != null
+    ? `${logical} / ${physical} 字节`
+    : (logical != null ? `${logical} 字节` : (physical != null ? `${physical} 字节` : MISSING));
   return [
     { label: "接口", value: String(p?.busType ?? "").trim() || MISSING },
     { label: "传输模式", value: String(p?.mediaType ?? "").trim() || MISSING },
     { label: "标准", value: String(props.disk.fsType ?? "").trim() || MISSING },
-    { label: "扇区大小", value: MISSING },
+    { label: "扇区大小", value: sector },
     { label: "支持的功能", value: MISSING },
   ];
 });
 
-/** SMART 表某项的（数值 / 原始值）：只有存储可靠性计数器确实提供的项才填，其余保持「—」 */
+/** SMART 表某项的（数值 / 原始值）：来自 NVMe 健康日志 / ATA SMART 属性（Linux smartctl）或存储可靠性计数器（Windows），通道未上报时保持「—」 */
 function smartCell(group: string, row: string): { value: string; raw: string } {
   const p = phys.value;
   const none = { value: MISSING, raw: MISSING };
   if (!p) return none;
+  const n = (v: unknown): number | null => (fin(v) ? v : null);
+  const plain = (v: unknown) => (n(v) != null ? { value: fmtCount(n(v)!), raw: String(Math.round(n(v)!)) } : none);
+  const deg = (v: unknown) => (n(v) != null ? { value: `${Math.round(n(v)!)} °C`, raw: String(n(v)) } : none);
+  const pct = (v: unknown) => (n(v) != null ? { value: `${Math.round(n(v)!)} %`, raw: String(n(v)) } : none);
+  const mins = (v: unknown) => (n(v) != null ? { value: `${fmtCount(n(v)!)} 分钟`, raw: String(Math.round(n(v)!)) } : none);
   if (group === "health") {
-    if (row === "已用寿命" && fin(p.wearPercent)) return { value: `${Math.round(p.wearPercent)} %`, raw: String(p.wearPercent) };
-    if (row === "介质与数据完整性错误" && (fin(p.readErrorsUncorrected) || fin(p.writeErrorsUncorrected))) {
-      const n = (p.readErrorsUncorrected ?? 0) + (p.writeErrorsUncorrected ?? 0);
-      return { value: String(n), raw: String(n) };
+    if (row === "严重警告") {
+      const hasSignal = n(p.mediaErrors) != null || n(p.criticalTempTimeMin) != null || (n(p.temperatureC) != null && n(p.criticalTemperatureC) != null);
+      if (!hasSignal) return none;
+      const bad = (n(p.mediaErrors) ?? 0) > 0 || (n(p.criticalTempTimeMin) ?? 0) > 0
+        || (n(p.temperatureC) != null && n(p.criticalTemperatureC) != null && p.temperatureC! >= p.criticalTemperatureC!);
+      return { value: bad ? "是" : "否", raw: bad ? "1" : "0" };
     }
+    if (row === "可用备用空间") return pct(p.sparePercent);
+    if (row === "可用备用空间阈值") return pct(p.spareThresholdPercent);
+    if (row === "已用寿命") return pct(p.wearPercent);
+    if (row === "介质与数据完整性错误") {
+      if (n(p.mediaErrors) != null) return plain(p.mediaErrors);
+      if (fin(p.readErrorsUncorrected) || fin(p.writeErrorsUncorrected)) {
+        const t = (p.readErrorsUncorrected ?? 0) + (p.writeErrorsUncorrected ?? 0);
+        return { value: String(t), raw: String(t) };
+      }
+      return none;
+    }
+    if (row === "错误日志条目") return plain(p.errorLogEntries);
     return none;
   }
   if (group === "usage") {
-    if (row === "通电时间" && fin(p.powerOnHours)) return { value: `${Math.round(p.powerOnHours)} h`, raw: String(p.powerOnHours) };
+    if (row === "读取数据单位") return plain(p.dataUnitsRead);
+    if (row === "写入数据单位") return plain(p.dataUnitsWritten);
+    if (row === "主机读取命令") return plain(p.hostReadCommands);
+    if (row === "主机写入命令") return plain(p.hostWriteCommands);
+    if (row === "控制器忙碌时间") return mins(p.controllerBusyMinutes);
+    if (row === "通电次数") return plain(p.powerCycles);
+    if (row === "通电时间" && fin(p.powerOnHours)) return { value: `${fmtCount(p.powerOnHours)} h`, raw: String(Math.round(p.powerOnHours!)) };
+    if (row === "不安全关机次数") return plain(p.unsafeShutdowns);
     return none;
   }
   if (group === "temp") {
-    if (row === "综合温度" && fin(p.temperatureC)) return { value: `${Math.round(p.temperatureC)} °C`, raw: String(p.temperatureC) };
+    if (row === "综合温度") return deg(p.temperatureC);
+    if (row === "温度传感器 1") return deg(p.sensor1C);
+    if (row === "温度传感器 2") return deg(p.sensor2C);
+    if (row === "警告温度时间") return mins(p.warningTempTimeMin);
+    if (row === "严重温度时间") return mins(p.criticalTempTimeMin);
+    if (row === "热管理温度 1 转换次数") return plain(p.thermalMgmtT1Transitions);
+    if (row === "热管理温度 2 转换次数") return plain(p.thermalMgmtT2Transitions);
+    if (row === "热管理温度 1 总时间") return mins(p.thermalMgmtT1TimeMin);
+    if (row === "热管理温度 2 总时间") return mins(p.thermalMgmtT2TimeMin);
     return none;
   }
   return none;
@@ -366,7 +416,7 @@ const smartGroups = computed(() => [
               <b :class="{ 'is-muted': healthText === MISSING }">{{ healthText }}</b>
             </div>
             <div class="disk-meter__track"><i :style="{ width: `${healthPct}%` }" /></div>
-            <small class="disk-meter__note">{{ phys ? "物理磁盘健康状态（Get-PhysicalDisk）" : "通道未提供物理磁盘健康状态" }}</small>
+            <small class="disk-meter__note">{{ phys ? "物理磁盘健康状态（系统存储健康上报）" : "通道未提供物理磁盘健康状态" }}</small>
           </div>
           <div v-for="m in healthMeters" :key="m.key" class="disk-meter">
             <div class="disk-meter__cap">
@@ -424,7 +474,7 @@ const smartGroups = computed(() => [
             </div>
           </div>
         </div>
-        <p class="pv-note">S.M.A.R.T. 读数来自存储可靠性计数器（由 SYSTEM 级特权采集器读取后合并）；固件未上报的项（可用备用空间、通电次数、警告 / 严重温度时间、热管理转换次数等）显示「—」。</p>
+        <p class="pv-note">S.M.A.R.T. 读数来自 NVMe 健康日志 / ATA SMART 属性（Linux 经 smartctl，Windows 经 SYSTEM 级存储可靠性计数器）；固件或通道未上报的项（如支持的功能）显示「—」。</p>
       </section>
     </template>
   </div>

@@ -1,19 +1,28 @@
 
 <template>
   <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
-    <!-- 顶栏 -->
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="DataLine" :size="18" class="dsm-title-icon dsm-prom-icon" />
-        <span class="dsm-title">Prometheus 服务管理</span>
-        <span class="prm-state" :class="stateClass">
-          <i class="prm-state-dot" />
-          {{ statusText }}
-        </span>
-        <span v-if="metaText" class="prm-meta">{{ metaText }}</span>
-      </div>
-
-      <div class="dsm-toolbar-right">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 页签条 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      title="Prometheus 服务管理"
+      icon="DataLine"
+      badge="PR"
+      :status-text="statusText"
+      :status-tone="statusTone"
+      :meta="metaText"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      :show-sidebar="false"
+      :loading="overviewLoading"
+      refresh-tip="刷新总览"
+      refresh-test-id="prm-btn-refresh"
+      language="PromQL"
+      :workspace="source?.name || 'Prometheus 控制台'"
+      :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
+      :status-items="workspaceStatusItems"
+      @update:model-value="onWorkspaceTabChange"
+      @refresh="reloadOverview"
+    >
+      <template #toolbar>
         <div class="dsm-db-select">
           <ReSelect :model-value="datasourceId" data-testid="prm-select-source" placeholder="选择实例" @change="onSwitchSource">
             <ReOption
@@ -25,55 +34,14 @@
           </ReSelect>
         </div>
 
-        <ReButton
-          layout="square"
-          icon="Refresh"
-          tip="刷新"
-          data-testid="prm-btn-refresh"
-          :loading="overviewLoading"
-          @click="reloadOverview"
-        />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-        <ConsolePopoutButton />
-      </div>
-    </div>
-
-    <!-- 重试要重新 bind + 重取总览：只 reloadOverview 的话，数据源类型不匹配
-         这类 gap 永远清不掉，按钮就是死的（与 etcd/neo4j/nacos/zk/redis/influx 对齐） -->
-    <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
-
-    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏 -->
-    <ReLayout
-      v-else
-      class="dsm-body"
-      :title="source?.name || 'Prometheus 控制台'"
-      icon="DataLine"
-      storage-key="datasource.prometheus.explorer.width.v1"
-      :sidebar-width="208"
-      :min-width="172"
-      :max-width="340"
-      :tabs="workspaceTabs"
-      :model-value="activeTab"
-      @update:model-value="onWorkspaceTabChange"
-    >
-      <template #sidebar>
-        <nav class="prm-nav-list" aria-label="Prometheus 控制台分区">
-          <button
-            v-for="t in tabs"
-            :key="t.name"
-            class="prm-nav-item"
-            :class="{ active: activeTab === t.name }"
-            type="button"
-            :data-testid="`prm-tab-${t.name}`"
-            @click="goTab(t.name)"
-          >
-            <ReIcon :name="t.icon" :size="14" class="prm-nav-icon" />
-            <span>{{ t.label }}</span>
-          </button>
-        </nav>
       </template>
 
-      <section class="prm-main">
+      <!-- 重试要重新 bind + 重取总览：只 reloadOverview 的话，数据源类型不匹配
+           这类 gap 永远清不掉，按钮就是死的（与 etcd/neo4j/nacos/zk/redis/influx 对齐） -->
+      <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
+
+      <section v-else class="prm-main">
         <PromOverviewPanel
           v-if="activeTab === 'overview'"
           v-loading="overviewLoading"
@@ -85,18 +53,7 @@
         <PromConfigPanel v-else-if="activeTab === 'config'" :datasource-id="datasourceId" />
         <PromLayoutPanel v-else-if="activeTab === 'layout'" :datasource-id="datasourceId" />
       </section>
-
-      <template #status-left>
-        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
-        <span v-if="source" class="re-layout__status-item">{{ source.host }}:{{ source.port || 9090 }}</span>
-      </template>
-      <template #status-right>
-        <span v-if="overview?.version" class="re-layout__status-item">v{{ overview.version }}</span>
-        <span v-if="overview?.revision" class="re-layout__status-item">{{ overview.revision.slice(0, 8) }}</span>
-        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
-        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
-      </template>
-    </ReLayout>
+    </DsWincWorkbench>
   </div>
 </template>
 
@@ -109,13 +66,10 @@ import "@repo/ui/surface";
 import { message } from "@repo/core";
 import { computed, onMounted, ref } from "vue";
 
-import ReButton from "@repo/ui/re-button";
-import ReIcon from "@repo/ui/re-icon";
-import ReLayout from "@repo/ui/re-layout";
 import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import { ReOption } from "@repo/ui/re-kit";
-import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
@@ -144,7 +98,7 @@ const activeTab = ref<(typeof tabs)[number]["name"]>("overview");
 
 /** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `prm-tab-${t.name}` })),
 );
 const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
 
@@ -161,6 +115,22 @@ const statusText = computed(() => {
     return "状态未知";
   }
   return overview.value.reachable ? "运行中" : "不可达";
+});
+
+/** 顶栏状态语义色（DsWincWorkbench statusTone） */
+const statusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  if (overviewLoading.value && !overview.value) return "loading";
+  if (!overview.value) return "unknown";
+  return overview.value.reachable ? "running" : "stopped";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的实例地址 / 版本 / Revision */
+const workspaceStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (source.value) items.push({ id: "endpoint", label: `${source.value.host}:${source.value.port || 9090}`, title: "实例地址" });
+  if (overview.value?.version) items.push({ id: "version", label: `v${overview.value.version}`, title: "Prometheus 版本" });
+  if (overview.value?.revision) items.push({ id: "revision", label: overview.value.revision.slice(0, 8), title: "Revision" });
+  return items;
 });
 
 const stateClass = computed(() => ({
@@ -369,73 +339,14 @@ onMounted(async () => {
   min-height: 0;
 }
 
-.prm-nav {
-  width: 180px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-container);
-  overflow: hidden;
-}
-
-.dsm-view-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
-.prm-nav-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-}
-
-.prm-nav-list {
-  flex: 1;
-  padding: 6px 0;
-  overflow-y: auto;
-}
-
-.prm-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 0.15s;
-
-  &:hover {
-    background: var(--bg-hover);
-  }
-
-  &.active {
-    background: var(--brand-50);
-    color: var(--brand-600);
-    font-weight: 600;
-  }
-}
-
-.prm-nav-icon {
-  flex-shrink: 0;
-}
-
+/* 主体 ReLayout：分区只在顶部页签条（左侧导航与页签重复已删），内容区吃满宽度并自滚动 */
 .prm-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: auto;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .prm-main > * {

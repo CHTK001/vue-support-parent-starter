@@ -331,6 +331,7 @@ const showMinimap = computed(() => !!minimapComponent);
             active: tab.id === panel.activeTabId,
             'before-active': panel.tabs[i + 1]?.id === panel.activeTabId,
             'has-subtitle': !!tab.subtitle,
+            'is-closable': !!tab.closable,
           }"
           role="tab"
           :aria-selected="tab.id === panel.activeTabId"
@@ -451,7 +452,7 @@ const showMinimap = computed(() => !!minimapComponent);
   gap: 7px;
   height: 26px;
   max-width: 220px;
-  padding: 0 8px 0 10px;
+  padding: 0 10px;
   box-sizing: border-box;
   font-size: 13px;
   line-height: 1;
@@ -474,6 +475,9 @@ const showMinimap = computed(() => !!minimapComponent);
   background: var(--ws-tab-fill, var(--brand-50));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-tab-edge, var(--border-default)) 55%, transparent);
   font-weight: 400;
+}
+.panel-tab.is-closable {
+  padding-right: 6px;
 }
 .panel-tab.has-subtitle {
   height: 32px;

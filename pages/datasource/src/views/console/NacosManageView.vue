@@ -1,12 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console" >
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Setting" :size="18" class="dsm-title-icon dsm-nacos-icon" />
-        <span class="dsm-title">Nacos 配置中心管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      title="Nacos 配置中心管理"
+      icon="Setting"
+      badge="NA"
+      :status-text="loading ? '刷新中' : gap ? '读取失败' : '就绪'"
+      :status-tone="gap ? 'error' : loading ? 'loading' : 'running'"
+      :meta="source ? `${source.host}:${source.port || 8848}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="Setting"
+      :sidebar-width="340"
+      :sidebar-min="260"
+      :sidebar-max="560"
+      storage-key="nacos-side-width"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="Nacos"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '配置与实例']"
+      @refresh="reloadAll"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
@@ -17,25 +36,10 @@
         />
 
         <ReButton layout="square" icon="Connection" tip="测试连接" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-        <ReButton layout="square" icon="Refresh" tip="刷新" data-testid="dsm-btn-refresh" :loading="loading" @click="reloadAll" />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+                <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" type="primary" icon="Plus" tip="新建配置" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="reloadAll" />
-
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
-      :sidebar-width="340"
-      :min-width="260"
-      :max-width="560"
-      storage-key="nacos-side-width"
-    >
       <template #sidebar>
         <div class="dsm-sidebar">
         <!-- 侧栏搜索（Redis 模板）：过滤命名空间，回车或点查询触发重载 -->
@@ -103,83 +107,83 @@
         </div>
       </template>
 
-      <template #default>
-        <div class="dsm-content">
-        <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
-        <div class="dsm-info-card re-surface">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 8848}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">命名空间</span><span class="dsm-info-value">{{ activeNsName }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <div class="dsm-info-status">
-              <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
-              <span class="dsm-info-sub">服务版本 {{ nacosVersion || "未探测" }}</span>
-            </div>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="reloadAll" />
+
+      <div v-else class="dsm-content">
+      <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
+      <div class="dsm-info-card re-surface">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 8848}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">命名空间</span><span class="dsm-info-value">{{ activeNsName }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <div class="dsm-info-status">
+            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
+            <span class="dsm-info-sub">服务版本 {{ nacosVersion || "未探测" }}</span>
           </div>
         </div>
+      </div>
 
-        <div v-if="activeView === 'configs'" class="dsm-section">
-          <div class="dsm-section-title">
-            配置列表
-            <div class="dsm-section-actions">
-              <ReInput v-model="searchKeyword" placeholder="按 Data ID 过滤" style="width: 200px" clearable />
-            </div>
+      <div v-if="activeView === 'configs'" class="dsm-section">
+        <div class="dsm-section-title">
+          配置列表
+          <div class="dsm-section-actions">
+            <ReInput v-model="searchKeyword" placeholder="按 Data ID 过滤" style="width: 200px" clearable />
           </div>
-          <ReTable
-            v-model:page="configPage"
-            v-model:page-size="configPageSize"
-            :data="configs"
-            :columns="configColumns"
-            :loading="loading"
-            :total="configTotal"
-            :context-menu="configMenu"
-            stripe
-            border
-            height="400px"
-            @context-menu-select="onMenuSelect"
-          >
-            <template #col-actions="{ row }">
-              <ReButton text @click="viewConfig(row as unknown as NacosConfig)">查看</ReButton>
-              <ReButton text type="primary" @click="editConfig(row as unknown as NacosConfig)">编辑</ReButton>
-              <ReButton text type="danger" @click="deleteConfig(row as unknown as NacosConfig)">删除</ReButton>
-            </template>
-          </ReTable>
         </div>
+        <ReTable
+          v-model:page="configPage"
+          v-model:page-size="configPageSize"
+          :data="configs"
+          :columns="configColumns"
+          :loading="loading"
+          :total="configTotal"
+          :context-menu="configMenu"
+          stripe
+          border
+          height="400px"
+          @context-menu-select="onMenuSelect"
+        >
+          <template #col-actions="{ row }">
+            <ReButton layout="square" icon="View" tip="查看" aria-label="查看" @click="viewConfig(row as unknown as NacosConfig)" />
+            <ReButton layout="square" type="primary" icon="Edit" tip="编辑" aria-label="编辑" @click="editConfig(row as unknown as NacosConfig)" />
+            <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="deleteConfig(row as unknown as NacosConfig)" />
+          </template>
+        </ReTable>
+      </div>
 
-        <div v-if="activeView === 'services'" class="dsm-section">
-          <div class="dsm-section-title">服务列表<span class="dsm-section-hint">点击服务名查看实例</span></div>
-          <ReTable :data="services" :columns="serviceColumns" :loading="loading" :pagination="false" stripe border height="400px">
-            <template #col-name="{ row }">
-              <ReButton text type="primary" @click="openInstances(row as unknown as NacosService)">
-                {{ (row as unknown as NacosService).name }}
-              </ReButton>
-            </template>
-          </ReTable>
-        </div>
+      <div v-if="activeView === 'services'" class="dsm-section">
+        <div class="dsm-section-title">服务列表<span class="dsm-section-hint">点击服务名查看实例</span></div>
+        <ReTable :data="services" :columns="serviceColumns" :loading="loading" :pagination="false" stripe border height="400px">
+          <template #col-name="{ row }">
+            <ReButton text type="primary" @click="openInstances(row as unknown as NacosService)">
+              {{ (row as unknown as NacosService).name }}
+            </ReButton>
+          </template>
+        </ReTable>
+      </div>
 
-        <div v-if="activeView === 'clusters'" class="dsm-section">
-          <div class="dsm-section-title">集群节点</div>
-          <ReTable :data="clusters" :columns="clusterColumns" :loading="loading" :pagination="false" stripe border height="400px">
-            <template #col-role="{ row }">
-              <ReTag :type="(row as unknown as NacosClusterNode).role === 'LEADER' ? 'warning' : 'info'" >
-                {{ (row as unknown as NacosClusterNode).role || "—" }}
-              </ReTag>
-            </template>
-            <template #col-status="{ row }">
-              <ReTag :type="(row as unknown as NacosClusterNode).status === 'UP' ? 'success' : 'danger'" >
-                {{ (row as unknown as NacosClusterNode).status || "—" }}
-              </ReTag>
-            </template>
-            <template #col-leader="{ row }">
-              <ReTag v-if="(row as unknown as any).leader" type="warning" ><ReIcon name="Star" size="11" /> Leader</ReTag>
-              <span v-else>—</span>
-            </template>
-          </ReTable>
-        </div>
-        </div>
-      </template>
-    </ReLayout>
+      <div v-if="activeView === 'clusters'" class="dsm-section">
+        <div class="dsm-section-title">集群节点</div>
+        <ReTable :data="clusters" :columns="clusterColumns" :loading="loading" :pagination="false" stripe border height="400px">
+          <template #col-role="{ row }">
+            <ReTag :type="(row as unknown as NacosClusterNode).role === 'LEADER' ? 'warning' : 'info'" >
+              {{ (row as unknown as NacosClusterNode).role || "—" }}
+            </ReTag>
+          </template>
+          <template #col-status="{ row }">
+            <ReTag :type="(row as unknown as NacosClusterNode).status === 'UP' ? 'success' : 'danger'" >
+              {{ (row as unknown as NacosClusterNode).status || "—" }}
+            </ReTag>
+          </template>
+          <template #col-leader="{ row }">
+            <ReTag v-if="(row as unknown as any).leader" type="warning" ><ReIcon name="Star" size="11" /> Leader</ReTag>
+            <span v-else>—</span>
+          </template>
+        </ReTable>
+      </div>
+      </div>
+    </DsWincWorkbench>
 
     <ReDialog v-model="configVisible" :title="dialogTitle" width="700px">
       <div class="dsm-config-form">
@@ -283,19 +287,20 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
-import ReLayout from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReOption } from "@repo/ui/re-kit";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
 import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { copyToClipboard } from "../../utils/clipboard";
 import DsmContextMenu from "../../components/console/DsmContextMenu.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import {
   deleteNacosConfig,
   fetchNacosClusterNodes,
@@ -319,6 +324,8 @@ import {
 } from "../../api/zkNacosApi";
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** 弹出新页面（standalone /full 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "Nacos 配置中心"));

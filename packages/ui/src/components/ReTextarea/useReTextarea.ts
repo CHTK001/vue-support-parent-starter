@@ -249,6 +249,8 @@ export function useDraft(options: {
 }) {
   const restored = ref(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** 业务主动清过草稿：卸载时不要再把当前内容写回去 */
+  let cleared = false;
 
   function key(): string | null {
     const id = options.id();
@@ -272,7 +274,7 @@ export function useDraft(options: {
   }
 
   function scheduleSave(): void {
-    if (!key()) {
+    if (!key() || cleared) {
       return;
     }
     if (timer) {
@@ -300,6 +302,11 @@ export function useDraft(options: {
 
   function clearDraft(): void {
     const storageKey = key();
+    cleared = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     if (!storageKey) {
       return;
     }
@@ -327,6 +334,7 @@ export function useDraft(options: {
     () => options.id(),
     () => {
       restored.value = false;
+      cleared = false;
       restoreDraft();
     }
   );
@@ -334,7 +342,9 @@ export function useDraft(options: {
   onBeforeUnmount(() => {
     if (timer) {
       clearTimeout(timer);
-      save();
+      if (!cleared) {
+        save();
+      }
     }
   });
 

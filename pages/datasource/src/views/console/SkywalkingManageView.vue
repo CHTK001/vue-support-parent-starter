@@ -1,19 +1,28 @@
 
 <template>
   <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
-    <!-- 顶栏 -->
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="DataLine" :size="18" class="dsm-title-icon dsm-sky-icon" />
-        <span class="dsm-title">SkyWalking 链路管理</span>
-        <span class="dsw-state" :class="stateClass">
-          <i class="dsw-state-dot" />
-          {{ statusText }}
-        </span>
-        <span v-if="metaText" class="dsw-meta">{{ metaText }}</span>
-      </div>
-
-      <div class="dsm-toolbar-right">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 页签条 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      title="SkyWalking 链路管理"
+      icon="DataLine"
+      badge="SW"
+      :status-text="statusText"
+      :status-tone="statusTone"
+      :meta="metaText"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      :show-sidebar="false"
+      :loading="overviewLoading"
+      refresh-tip="刷新总览"
+      refresh-test-id="dsw-btn-refresh"
+      language="SkyWalking"
+      :workspace="source?.name || 'SkyWalking 控制台'"
+      :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
+      :status-items="workspaceStatusItems"
+      @update:model-value="onWorkspaceTabChange"
+      @refresh="reloadOverview"
+    >
+      <template #toolbar>
         <div class="dsm-db-select">
           <ReSelect
             :model-value="datasourceId"
@@ -25,53 +34,12 @@
           </ReSelect>
         </div>
 
-        <ReButton
-          layout="square"
-          icon="Refresh"
-          tip="刷新"
-          data-testid="dsw-btn-refresh"
-          :loading="overviewLoading"
-          @click="reloadOverview"
-        />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-        <ConsolePopoutButton />
-      </div>
-    </div>
-
-    <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
-
-    <!-- IDE 工作台：左资源管理器（分区清单）| 右页签条 + 内容区 + 底部状态栏 -->
-    <ReLayout
-      v-else
-      class="dsm-body"
-      :title="source?.name || 'SkyWalking 控制台'"
-      icon="DataLine"
-      storage-key="datasource.skywalking.explorer.width.v1"
-      :sidebar-width="200"
-      :min-width="168"
-      :max-width="320"
-      :tabs="workspaceTabs"
-      :model-value="activeTab"
-      @update:model-value="onWorkspaceTabChange"
-    >
-      <template #sidebar>
-        <nav class="dsw-nav-list" aria-label="SkyWalking 控制台分区">
-          <button
-            v-for="t in tabs"
-            :key="t.name"
-            class="dsw-nav-item"
-            :class="{ active: activeTab === t.name }"
-            type="button"
-            :data-testid="`dsw-tab-${t.name}`"
-            @click="goTab(t.name)"
-          >
-            <ReIcon :name="t.icon" :size="14" class="dsw-nav-icon" />
-            <span>{{ t.label }}</span>
-          </button>
-        </nav>
       </template>
 
-      <section class="dsw-main">
+      <MiddlewareGap v-if="gap" :text="gap" @retry="onGapRetry" />
+
+      <section v-else class="dsw-main">
         <!-- 总览 -->
         <div v-if="activeTab === 'overview'" class="dsw-view">
           <div class="dsw-info-card re-surface">
@@ -313,19 +281,7 @@
           </ReTable>
         </div>
       </section>
-
-      <template #status-left>
-        <span class="re-layout__status-item">{{ source?.name || "未选择数据源" }}</span>
-        <span v-if="source" class="re-layout__status-item">{{ source.host }}:{{ source.port || 12800 }}</span>
-      </template>
-      <template #status-right>
-        <span v-if="overview?.version" class="re-layout__status-item">v{{ overview.version }}</span>
-        <span v-if="overview?.serviceCount != null" class="re-layout__status-item">{{ overview.serviceCount }} 服务</span>
-        <span v-if="overview?.alarmCount != null" class="re-layout__status-item">{{ overview.alarmCount }} 告警</span>
-        <span class="re-layout__status-item" :class="stateClass">{{ statusText }}</span>
-        <span class="re-layout__status-item">{{ activeTabLabel }}</span>
-      </template>
-    </ReLayout>
+    </DsWincWorkbench>
 
     <!-- 服务详情（实例 / 端点）弹窗 -->
     <ReDialog
@@ -435,10 +391,9 @@ import { computed, onMounted, ref } from "vue";
 import ReTag from "@repo/ui/re-tag";
 
 import ReButton from "@repo/ui/re-button";
-import ReLayout from "@repo/ui/re-layout";
 import type { ReLayoutTab } from "@repo/ui/re-layout";
-import ConsolePopoutButton from "../../components/console/ConsolePopoutButton.vue";
 import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
@@ -498,7 +453,7 @@ const activeTab = ref<(typeof tabs)[number]["name"]>("overview");
 
 /** ReLayout 页签条数据：id 与 activeTab 同名，图标沿用分区图标 */
 const workspaceTabs = computed<ReLayoutTab[]>(() =>
-  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false })),
+  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `dsw-tab-${t.name}` })),
 );
 const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
 
@@ -535,6 +490,24 @@ const stateClass = computed(() => ({
   "is-unknown": !overviewLoading.value && !overview.value,
   "is-loading": overviewLoading.value,
 }));
+
+/** 顶栏状态语义色（DsWincWorkbench statusTone） */
+const statusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  if (overviewLoading.value && !overview.value) return "loading";
+  if (!overview.value) return "unknown";
+  return overview.value.available ? "running" : "stopped";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的版本 / 服务数 / 告警数 */
+const workspaceStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  const o = overview.value;
+  if (source.value) items.push({ id: "endpoint", label: `${source.value.host}:${source.value.port || 12800}`, title: "OAP 地址" });
+  if (o?.version) items.push({ id: "version", label: `v${o.version}`, title: "OAP 版本" });
+  if (o?.serviceCount != null) items.push({ id: "services", label: `${o.serviceCount} 服务`, title: "服务数" });
+  if (o?.alarmCount != null) items.push({ id: "alarms", label: `${o.alarmCount} 告警`, title: "活跃告警" });
+  return items;
+});
 
 const metaText = computed(() => {
   const o = overview.value;
@@ -1027,17 +1000,16 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 100%;
-  background: var(--bg-fill);
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .dsm-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .dsm-toolbar-left {
@@ -1123,80 +1095,21 @@ onMounted(async () => {
   text-overflow: ellipsis;
 }
 
-/* 主体布局：侧栏 + 内容 */
+/* 主体布局交给 ReLayout：只保留页面自己的高度链，父级不再写 display:flex，否则会覆盖 ReLayout 的纵向结构。
+   导航行 / 选中态 / 1px 分隔线由主题层 data-console-ide.css 统一成 IDE 皮肤（--ws-* 令牌）。 */
 .dsm-body {
-  display: flex;
   flex: 1;
-  gap: 6px;
-  overflow: hidden;
   min-height: 0;
-}
-
-.dsw-nav {
-  width: 190px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-container);
   overflow: hidden;
-}
-
-.dsw-nav-header {
-  padding: 12px 0 0 0;
-  flex-shrink: 0;
-}
-
-.dsw-nav-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-  padding: 0 14px;
-  display: block;
-}
-
-.dsw-nav-list {
-  flex: 1;
-  padding: 6px 0;
-  overflow-y: auto;
-}
-
-.dsw-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 0.15s;
-
-  &:hover {
-    background: var(--bg-hover);
-  }
-
-  &.active {
-    background: var(--brand-50);
-    color: var(--brand-600);
-    font-weight: 600;
-  }
-}
-
-.dsw-nav-icon {
-  flex-shrink: 0;
 }
 
 .dsw-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: auto;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .dsw-view {

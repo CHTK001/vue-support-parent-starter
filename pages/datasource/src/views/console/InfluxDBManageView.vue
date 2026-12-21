@@ -1,13 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
-    <!-- 顶部工具栏 -->
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="DataAnalysis" :size="18" class="dsm-title-icon" />
-        <span class="dsm-title">InfluxDB 时序数据库管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具栏）+ 连接树侧栏 + 内容区（本页自带工作区页签）+ Winc 状态栏 -->
+    <DsWincWorkbench
+      :title="connectionName"
+      icon="DataAnalysis"
+      badge="IX"
+      :status-text="workbenchStatusText"
+      :status-tone="workbenchStatusTone"
+      :meta="source ? `${source.host}:${source.port || 8086}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="DataAnalysis"
+      storage-key="datasource.influxdb.explorer.width.v1"
+      :sidebar-width="250"
+      :sidebar-min="200"
+      :sidebar-max="420"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      :language="useSql ? 'SQL / InfluxQL' : 'Flux'"
+      :workspace="connectionName"
+      :breadcrumb="['数据源中心', connectionName, activeBucket || '总览']"
+      :status-items="workbenchStatusItems"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <!-- 查询方言：与「服务端是不是 v3」无关，可按实例实际支持情况就地切换 -->
         <div class="dsm-dialect" data-testid="dsm-dialect-switch">
           <button
@@ -33,19 +51,13 @@
           </button>
         </div>
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" @click="testConnection" />
-        <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" @click="refresh" />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" :steps="autoRefreshSteps" />
         <ReButton layout="square" type="primary" :tip="useSql ? 'SQL 查询' : 'Flux 查询'" icon="Search" data-testid="dsm-btn-query" @click="openQuery" />
         <ReButton layout="square" type="primary" :tip="databaseModel ? '新建数据库' : '新建 Bucket'" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" :loading="bucketSaving" @click="openCreateBucket" />
         <ReButton layout="square" tip="写入数据" icon="EditPen" data-testid="dsm-btn-write" :disabled="!source" :loading="writeSaving" @click="openWritePoint" />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <div class="dsm-body">
-      <!-- 左侧连接树 -->
-      <div class="dsm-sidebar">
+      <template #sidebar>
         <div class="dsm-tree">
           <div class="dsm-tree-node dsm-tree-root" @click="toggleNode('root')">
             <ReIcon :name="expandedNodes.has('root') ? 'ArrowDown' : 'ArrowRight'" size="12" />
@@ -97,9 +109,11 @@
             </div>
           </div>
         </div>
-      </div>
+      </template>
 
-      <!-- 右侧内容区 -->
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
+
+      <!-- 右侧内容区（工作区页签仍由本页提供：可多开、可关闭） -->
       <div class="dsm-content">
         <!-- 工作区页签（对齐 jdbc dbm-tabs）：总览 + 查询页签 + 打开表 + 设计表，可多开、切换保留 -->
         <div class="dsm-tabs">
@@ -465,7 +479,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </DsWincWorkbench>
 
     <!-- 新建 / 编辑 Bucket 弹窗 -->
     <ReDialog v-model="bucketDialogVisible" :title="bucketForm.id ? '编辑保留期' : (isV3 ? '新建数据库' : '新建 Bucket')" width="460px">
@@ -535,8 +549,6 @@
  * @author CH
  * @since 4.0.0
  */
-// 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
-import "@repo/ui/surface";
 import { message } from "@repo/core";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { EditPen, CopyDocument, Delete } from "@element-plus/icons-vue";
@@ -551,8 +563,10 @@ import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { copyToClipboard } from "../../utils/clipboard";
@@ -580,6 +594,8 @@ import {
 import { useInfluxdbQuery, type Column } from "../../composables/useInfluxdbQuery";
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** 弹出新页面（/influxdb/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "InfluxDB 时序数据库"));
@@ -627,6 +643,29 @@ const dialect = ref<"flux" | "sql">("flux");
  * 这两种实例上即便登记了「v2」，也必须走 InfluxQL——否则只会拿到一串 403。</p>
  */
 const useSql = computed(() => dialect.value === "sql" || isV3.value || isV1.value);
+
+/** 顶栏状态语义色：gap=异常；探测完成=运行中；未探测=加载中 */
+const workbenchStatusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  if (gap.value) return "error";
+  if (probed.value) return "running";
+  return "loading";
+});
+
+/** 顶栏状态文案（真实探测结果：读取失败 / 正常 / 检测中） */
+const workbenchStatusText = computed(() => {
+  if (gap.value) return "读取失败";
+  if (probed.value) return "正常";
+  return "检测中";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的 Bucket 数量 / 当前 Bucket / 版本 */
+const workbenchStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (buckets.value.length) items.push({ id: "buckets", label: `${buckets.value.length} ${databaseModel.value ? "库" : "Buckets"}`, title: "存储桶数量" });
+  if (activeBucket.value) items.push({ id: "bucket", label: activeBucket.value, title: "当前 Bucket" });
+  if (influxVersion.value) items.push({ id: "version", label: influxVersion.value, title: "InfluxDB 版本" });
+  return items;
+});
 const buckets = ref<InfluxdbBucket[]>([]);
 
 /** 桶/测量行右键菜单（第九批统一 zk 模板）：侧栏共用一个菜单实例，按 kind 切换条目 */
@@ -1765,8 +1804,8 @@ watch(source, applyConnectionInfo);
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 100%;
-  background: var(--bg-fill);
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .dsm-toolbar {
@@ -1837,23 +1876,10 @@ watch(source, applyConnectionInfo);
   cursor: not-allowed;
 }
 
+/* 主体交给 ReLayout：父级只保留高度链，不写 display:flex / gap，否则会覆盖 ReLayout 的纵向结构 */
 .dsm-body {
-  display: flex;
   flex: 1;
-  gap: 16px;
   min-height: 0;
-}
-
-/* 左侧连接树卡（对齐 jdbc .dbm-sidebar） */
-.dsm-sidebar {
-  width: 280px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xl, 16px);
-  box-shadow: var(--el-box-shadow-light, var(--shadow-sm));
   overflow: hidden;
 }
 
@@ -1957,16 +1983,17 @@ watch(source, applyConnectionInfo);
 
 .dsm-tab-close:hover { opacity: 1; color: var(--el-color-danger); }
 
-/* 右侧内容区（对齐 jdbc .dbm-content）：单张 16px 卡，内部各视图整块滚动 */
+/* 右侧内容区：IDE 扁平画布（ReLayout 的编辑器区），内部各视图整块滚动 */
 .dsm-content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xl, 16px);
-  box-shadow: var(--el-box-shadow-light, var(--shadow-sm));
+  background: var(--ws-card, var(--bg-elevated));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
 }
 

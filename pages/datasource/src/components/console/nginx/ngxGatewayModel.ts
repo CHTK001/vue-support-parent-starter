@@ -89,6 +89,83 @@ export interface GatewayModel {
   issues: GatewayIssue[];
 }
 
+/** ACME 证书最小形状（来自 @pages/acme 的 AcmeCertificate，只取匹配与展示需要的字段） */
+export interface AcmeCertLike {
+  acmeCertId?: number;
+  acmeCertPrimaryDomain: string;
+  acmeCertSan?: string | null;
+  acmeCertStatus?: string | null;
+  acmeCertNotAfter?: string | null;
+  acmeCertRenewAt?: string | null;
+}
+
+/** 域名归一：小写、去协议、去端口、去尾部点号 */
+export function normalizeDomain(input?: string | null): string {
+  return String(input ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, "")
+    .replace(/\.$/, "")
+    .replace(/:\d+$/, "");
+}
+
+/** 一张 ACME 证书覆盖的全部域名（主域名 + SAN） */
+export function acmeDomainsOf(cert: AcmeCertLike): string[] {
+  const out = [normalizeDomain(cert.acmeCertPrimaryDomain)];
+  for (const part of String(cert.acmeCertSan ?? "").split(/[,\s]+/)) {
+    const d = normalizeDomain(part);
+    if (d) out.push(d);
+  }
+  return Array.from(new Set(out.filter(Boolean)));
+}
+
+/**
+ * ACME 域名是否覆盖给定域名：
+ * 精确相等，或通配符 `*.example.com` 覆盖同一级子域（`a.example.com`，不含 `example.com` 自身与多级子域）。
+ */
+export function domainMatches(acmeDomain: string, candidate: string): boolean {
+  const a = normalizeDomain(acmeDomain);
+  const b = normalizeDomain(candidate);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (!a.startsWith("*.")) return false;
+  const base = a.slice(2);
+  if (!b.endsWith(`.${base}`)) return false;
+  return b.slice(0, -(base.length + 1)).split(".").length === 1;
+}
+
+/** 从 Nginx 证书引用里提取可用于匹配 ACME 证书的域名候选（server_name + 证书路径里的域名段） */
+export function certDomainCandidates(cert: CertificateView): string[] {
+  const out: string[] = [];
+  for (const site of cert.sites || []) {
+    const d = normalizeDomain(site);
+    if (d && d !== "(未命名站点)") out.push(d);
+  }
+  const path = String(cert.certPath || "").replace(/\\/g, "/");
+  // /etc/letsencrypt/live/<domain>/fullchain.pem、/etc/nginx/ssl/<domain>.crt 之类的路径
+  const matches = path.match(/(?:^|\/)((?:\*\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+)(?:\.(?:pem|crt|cer|key)|\/|$)/gi) || [];
+  for (const raw of matches) {
+    const d = normalizeDomain(raw.replace(/^.*\//, "").replace(/\.(?:pem|crt|cer|key)$/i, ""));
+    if (d.includes(".")) out.push(d);
+  }
+  return Array.from(new Set(out));
+}
+
+/** 给一条 Nginx 证书引用匹配 ACME 托管证书（任一域名命中即算同一张证书的托管记录） */
+export function matchAcmeCert<T extends AcmeCertLike>(cert: CertificateView, acmeCerts: T[]): T | null {
+  const candidates = certDomainCandidates(cert);
+  if (!candidates.length) return null;
+  for (const acme of acmeCerts) {
+    const domains = acmeDomainsOf(acme);
+    if (candidates.some((cand) => domains.some((d) => domainMatches(d, cand)))) {
+      return acme;
+    }
+  }
+  return null;
+}
+
 /** 单文件配置树（file 为绝对路径） */
 export interface GatewayTreeSource {
   file: string;

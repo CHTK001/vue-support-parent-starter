@@ -1,18 +1,24 @@
 <script setup lang="ts">
 /**
- * Nginx 网关资源面板 —— 参考 nginx-ui 新增的「上游负载均衡 / 四层代理 / SSL 证书」视图。
+ * Nginx 网关资源面板 —— 参考 nginx-ui 新增的「上游负载均衡 / 四层代理 / SSL 证书」视图，
+ * 证书部分与 {@code acme-starter}（`/v1/cert/**`，前端 `@pages/acme`）联动实现申请、管理与续期。
  *
- * <p>纯前端推导：读取 `/config/files` → 并发解析每个文件的 `/config/tree` → 用
+ * <p>配置侧纯前端推导：读取 `/config/files` → 并发解析每个文件的 `/config/tree` → 用
  * {@link buildGatewayModel} 汇总 upstream、stream server 与 ssl_certificate；同时用
  * `/sites` 关联「哪些站点在用这个 upstream」并标出 HTTPS 缺证书等只读体检提示。</p>
  *
- * <p>只读展示，不新增后端接口、不改配置；每条资源都带「在配置中打开」入口，
- * 由宿主跳到配置页签并定位到对应文件。</p>
+ * <p>证书侧：加载 ACME 证书台账与账户，按域名把配置里的 ssl_certificate 引用与 ACME 证书
+ * 自动匹配；命中后可就地续期 / 查看详情 / 下载，未命中可一键带入域名发起申请（复用
+ * `@pages/acme` 的申请、详情、下载对话框，异步按需加载）；面板顶部还提供「申请证书」与
+ * 「触发续期检查」入口。ACME 服务不可用时只降级该分区，不影响配置解析与上游展示。</p>
+ *
+ * <p>操作按钮一律为方形图标按钮（tip 提示），顶部与小节说明文字收进 info 图标的 tip。</p>
  *
  * @author CH
  * @since 4.0.0.44
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
+import { ElMessageBox } from "element-plus";
 import { message } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
@@ -20,6 +26,16 @@ import ReErrorState from "@repo/ui/re-error-state";
 import ReIcon from "@repo/ui/re-icon";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
+import {
+  getAccountList,
+  getCertPage,
+  renewCert,
+  retryValidation,
+  triggerRenewCheck,
+  certStatusInfo,
+  type AcmeAccount,
+  type AcmeCertificate,
+} from "@pages/acme/src/api/acmeApi";
 import {
   fetchNginxConfigFiles,
   fetchNginxConfigTree,
@@ -29,6 +45,9 @@ import {
 import { copyToClipboard } from "../../../utils/clipboard";
 import {
   buildGatewayModel,
+  certDomainCandidates,
+  matchAcmeCert,
+  normalizeDomain,
   type CertificateView,
   type GatewayModel,
   type GatewayTreeSource,
@@ -37,6 +56,11 @@ import {
 } from "./ngxGatewayModel";
 
 defineOptions({ name: "NginxGatewayPanel" });
+
+/** ACME 对话框异步按需加载：首屏不拉 @pages/acme 的对话框代码（ApplyCertDialog 还依赖 @pages/server/api） */
+const ApplyCertDialog = defineAsyncComponent(() => import("@pages/acme/src/views/acme/components/ApplyCertDialog.vue"));
+const CertDetailDialog = defineAsyncComponent(() => import("@pages/acme/src/views/acme/components/CertDetailDialog.vue"));
+const DownloadDialog = defineAsyncComponent(() => import("@pages/acme/src/views/acme/components/DownloadDialog.vue"));
 
 const props = defineProps<{
   /** 数据源 ID */
@@ -48,7 +72,7 @@ const emit = defineEmits<{
   (e: "edit", payload: { file: string; nodePath?: string }): void;
 }>();
 
-/** 一次最多解析的配置文件数（避免极端目录把并发拖满；超出部分在页面提示） */
+/** 一次最多解析的配置文件数（避免极端目录把并发拖满；超出部分在 tip 中说明） */
 const MAX_FILES = 80;
 
 const loading = ref(false);
@@ -69,6 +93,318 @@ const emptyText = computed(() =>
     : "配置里没有 upstream / stream / ssl_certificate 声明。在「配置」页签里添加后，这里会自动汇总。",
 );
 
+/* ==================== 说明文字（全部收进 info 图标的 tip） ==================== */
+
+const barTip = computed(
+  () =>
+    `解析自 ${scannedFiles.value} 个 Nginx 配置文件${skippedFiles.value ? `（另有 ${skippedFiles.value} 个文件未扫描）` : ""}：`
+    + "负载均衡上游、四层转发、SSL 证书引用，并与 acme-starter 的 ACME 证书台账联动（申请 / 管理 / 续期）。",
+);
+const hintIssues = "只读体检提示，不改配置；点行尾的图标按钮定位到所在配置文件。";
+const hintUpstream = "upstream 块：负载均衡策略、节点权重 / 最大失败次数、备用（backup）与下线（down）状态。";
+const hintStreams = "stream { server { listen …; proxy_pass …; } } 四层 TCP / UDP 代理转发。";
+const hintCerts = "配置中的 ssl_certificate / ssl_certificate_key 引用，按域名与 ACME 托管证书自动匹配。";
+const hintAcme = "来自 acme-starter 的证书台账：可续期、查看详情、下载证书；续期由后端异步执行。";
+
+/* ==================== ACME 证书台账 ==================== */
+
+const acmeCerts = ref<AcmeCertificate[]>([]);
+const acmeAccounts = ref<AcmeAccount[]>([]);
+const acmeLoading = ref(false);
+const acmeLoaded = ref(false);
+const acmeError = ref("");
+const renewChecking = ref(false);
+const renewingId = ref<number | null>(null);
+
+/**
+ * 对话框「先以关闭态挂载、再打开」：ApplyCertDialog / CertDetailDialog 都是在
+ * `watch(dialogVisible)` false→true 时才加载数据；若用 v-if 随打开一起挂载，
+ * 组件初始 modelValue 就是 true，watch 不会触发（详情会永远停在「加载中」）。
+ */
+const applyMounted = ref(false);
+const applyVisible = ref(false);
+const applyInit = ref<Partial<AcmeCertificate> | null>(null);
+const detailMounted = ref(false);
+const detailVisible = ref(false);
+const detailCertId = ref<number | null>(null);
+const downloadVisible = ref(false);
+const downloadCert = ref<AcmeCertificate | null>(null);
+
+/** 首次挂载后待自动打开的目标：异步组件挂载完成（@vue:mounted）后再置 visible=true，内部 watch 才会触发 */
+const pendingDialog = ref<"apply" | "detail" | "">("");
+
+function showApplyDialog(init: Partial<AcmeCertificate> | null): void {
+  applyInit.value = init;
+  if (applyMounted.value) {
+    applyVisible.value = true;
+    return;
+  }
+  pendingDialog.value = "apply";
+  applyMounted.value = true;
+}
+
+function showDetailDialog(certId: number): void {
+  detailCertId.value = certId;
+  if (detailMounted.value) {
+    detailVisible.value = true;
+    return;
+  }
+  pendingDialog.value = "detail";
+  detailMounted.value = true;
+}
+
+/** ApplyCertDialog 异步块真正挂载完成 → 再打开，触发其内部 watch(dialogVisible) 加载账户 / 主机 */
+function onApplyDialogMounted(): void {
+  if (pendingDialog.value === "apply") {
+    pendingDialog.value = "";
+    void nextTick(() => { applyVisible.value = true; });
+  }
+}
+
+function onDetailDialogMounted(): void {
+  if (pendingDialog.value === "detail") {
+    pendingDialog.value = "";
+    void nextTick(() => { detailVisible.value = true; });
+  }
+}
+
+/** 每条 Nginx 证书引用 → 匹配到的 ACME 证书 */
+const acmeByCertId = computed<Record<string, AcmeCertificate>>(() => {
+  const map: Record<string, AcmeCertificate> = {};
+  for (const cert of certificates.value) {
+    const hit = matchAcmeCert(cert, acmeCerts.value);
+    if (hit) map[cert.id] = hit;
+  }
+  return map;
+});
+
+function acmeOf(cert: CertificateView): AcmeCertificate | undefined {
+  return acmeByCertId.value[cert.id];
+}
+
+/** 某张 ACME 证书被哪些 Nginx 配置引用（用于「ACME 证书」清单的引用状态） */
+function acmeUsedBy(acme: AcmeCertificate): string[] {
+  const out: string[] = [];
+  for (const cert of certificates.value) {
+    const hit = acmeByCertId.value[cert.id];
+    if (hit && hit.acmeCertId === acme.acmeCertId) {
+      out.push(cert.sites.join("、") || shortFile(cert.certPath));
+    }
+  }
+  return out;
+}
+
+const acmeStateText = computed(() => {
+  if (acmeLoading.value && !acmeLoaded.value) return "ACME 加载中…";
+  if (acmeError.value) return "ACME 服务不可用";
+  if (!acmeLoaded.value) return "";
+  return `ACME ${acmeCerts.value.length} 张证书 · ${acmeAccounts.value.length} 个账户`;
+});
+
+const acmeMissingAccounts = computed(
+  () => acmeLoaded.value && !acmeError.value && acmeAccounts.value.length === 0,
+);
+
+function fmtDate(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(String(value).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
+function daysLeft(value?: string | null): number | null {
+  if (!value) return null;
+  const t = new Date(String(value).replace(" ", "T")).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.ceil((t - Date.now()) / 86400000);
+}
+
+function acmeExpiryText(acme: AcmeCertificate): string {
+  const days = daysLeft(acme.acmeCertNotAfter);
+  const expire = days == null
+    ? ""
+    : `到期 ${fmtDate(acme.acmeCertNotAfter)}（${days >= 0 ? `剩余 ${days} 天` : `已过期 ${-days} 天`}）`;
+  const renewAt = acme.acmeCertRenewAt ? `续期于 ${fmtDate(acme.acmeCertRenewAt)}` : "";
+  return [expire, renewAt].filter(Boolean).join(" · ") || "暂无到期信息";
+}
+
+function acmeStatusOf(acme: AcmeCertificate) {
+  return certStatusInfo(acme.acmeCertStatus);
+}
+
+async function loadAcme(silent = false): Promise<void> {
+  if (!silent) acmeLoading.value = true;
+  try {
+    const [page, accounts] = await Promise.all([
+      getCertPage({ page: 1, pageSize: 200 }),
+      getAccountList().catch<AcmeAccount[]>(() => []),
+    ]);
+    acmeCerts.value = page?.records || [];
+    acmeAccounts.value = accounts || [];
+    acmeError.value = "";
+    acmeLoaded.value = true;
+  } catch (e) {
+    acmeError.value = (e as Error)?.message || String(e);
+  } finally {
+    if (!silent) acmeLoading.value = false;
+  }
+}
+
+/** 归一待申请域名列表：保留通配符前缀，去掉空值与非法项 */
+function applyDomainList(domains?: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of domains || []) {
+    const d = normalizeDomain(raw);
+    if (!d) continue;
+    if (d.includes("*") && !d.startsWith("*.")) continue;
+    if (!out.includes(d)) out.push(d);
+  }
+  return out;
+}
+
+/**
+ * 打开「申请证书」对话框：带入域名 / SAN 与默认账户，其余由 ApplyCertDialog 处理。
+ * 域名留空时仍打开（右上角「申请证书」入口在没有可推导域名的配置里也能直接发起）。
+ */
+function openApplyCert(domains?: string[], quiet = false): void {
+  const list = applyDomainList(domains);
+  const primary = list[0] || "";
+  if (!primary && !quiet) {
+    message.info("未能从当前配置推导域名，请在对话框里填写主域名");
+  }
+  if (acmeMissingAccounts.value) {
+    message.warning("还没有 ACME 账户，请先到「安全证书」页新建账户后再申请");
+  }
+  const init: Partial<AcmeCertificate> = primary
+    ? {
+        acmeAccountId: acmeAccounts.value[0]?.acmeAccountId,
+        acmeCertPrimaryDomain: primary,
+        acmeCertSan: list.length > 1 ? list.slice(1).join(",") : "",
+        acmeCertChallengeType: primary.startsWith("*.") ? "DNS-01" : "HTTP-01",
+      }
+    : { acmeAccountId: acmeAccounts.value[0]?.acmeAccountId };
+  showApplyDialog(init);
+}
+
+/** 为一条配置里的 ssl_certificate 引用申请 ACME 托管证书（带入 server_name / 证书路径域名） */
+function applyForCertRef(cert: CertificateView): void {
+  openApplyCert(certDomainCandidates(cert));
+}
+
+/** 续期（带确认）：续期由后端异步执行，完成后静默刷新 ACME 台账 */
+async function renewAcme(acme: AcmeCertificate): Promise<void> {
+  const id = acme.acmeCertId;
+  if (!id) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认续期「${acme.acmeCertPrimaryDomain}」的证书？续期由后端异步执行，完成后状态会自动更新。`,
+      "续期证书",
+      { type: "warning", confirmButtonText: "续期", cancelButtonText: "取消" },
+    );
+  } catch {
+    return;
+  }
+  await doRenew(id, acme.acmeCertPrimaryDomain);
+}
+
+async function doRenew(certId: number, label?: string): Promise<void> {
+  renewingId.value = certId;
+  try {
+    await renewCert(certId);
+    message.success(`已提交「${label || `证书 #${certId}`}」续期`);
+    await loadAcme(true);
+  } catch (e) {
+    message.error(`续期失败：${(e as Error)?.message || String(e)}`);
+  } finally {
+    renewingId.value = null;
+  }
+}
+
+/** 触发后端批量续期检查（过期 / 临近续期窗口的证书会被处理） */
+async function runRenewCheck(): Promise<void> {
+  renewChecking.value = true;
+  try {
+    const result = await triggerRenewCheck();
+    message.success(result || "已触发续期检查");
+    await loadAcme(true);
+  } catch (e) {
+    message.error(`续期检查失败：${(e as Error)?.message || String(e)}`);
+  } finally {
+    renewChecking.value = false;
+  }
+}
+
+function openCertDetail(acme: AcmeCertificate): void {
+  if (!acme.acmeCertId) return;
+  showDetailDialog(acme.acmeCertId);
+}
+
+function openDownload(acme: AcmeCertificate): void {
+  downloadCert.value = acme;
+  downloadVisible.value = true;
+}
+
+function findAcmeById(certId: number | null | undefined): AcmeCertificate | undefined {
+  if (certId == null) return undefined;
+  return acmeCerts.value.find((item) => item.acmeCertId === certId);
+}
+
+function onApplySuccess(): void {
+  void loadAcme(true);
+}
+
+function onViewCertFromApply(certId: number): void {
+  applyVisible.value = false;
+  void loadAcme(true);
+  // 详情组件若已挂载：先关再在下一次 tick 打开，确保内部 watch(dialogVisible) 重新触发加载
+  if (detailMounted.value) {
+    detailVisible.value = false;
+    detailCertId.value = certId;
+    void nextTick(() => { detailVisible.value = true; });
+    return;
+  }
+  showDetailDialog(certId);
+}
+
+function onDetailRefresh(): void {
+  void loadAcme(true);
+}
+
+async function onDetailRenew(certId: number): Promise<void> {
+  const label = findAcmeById(certId)?.acmeCertPrimaryDomain;
+  await doRenew(certId, label);
+}
+
+async function onDetailRetry(certId: number): Promise<void> {
+  try {
+    await retryValidation(certId);
+    message.success("已重新发起验证");
+    await loadAcme(true);
+  } catch (e) {
+    message.error(`重新验证失败：${(e as Error)?.message || String(e)}`);
+  }
+}
+
+/** 详情里「重新申请」：关闭详情并把原证书域名 / 账户 / 挑战方式带入申请对话框 */
+function onDetailReapply(certId: number): void {
+  const source = findAcmeById(certId);
+  if (!source) {
+    message.warning("未在 ACME 台账中找到该证书，请刷新后重试");
+    return;
+  }
+  detailVisible.value = false;
+  showApplyDialog({
+    acmeAccountId: source.acmeAccountId,
+    acmeCertPrimaryDomain: source.acmeCertPrimaryDomain,
+    acmeCertSan: source.acmeCertSan || "",
+    acmeCertChallengeType: source.acmeCertChallengeType,
+    acmeCertDeployMode: source.acmeCertDeployMode,
+    acmeCertWebrootPath: source.acmeCertWebrootPath,
+  });
+}
+
+/* ==================== 配置解析（上游 / 四层 / 证书引用） ==================== */
+
 /** 并发受限的 map（默认 4 路，避免一次向远端/SSH 打几十个解析请求） */
 async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -86,6 +422,7 @@ async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Pr
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
+  void loadAcme();
   try {
     const files = (await fetchNginxConfigFiles(props.datasourceId)) || [];
     const picked = files.slice(0, MAX_FILES);
@@ -93,6 +430,7 @@ async function load(): Promise<void> {
     skippedFiles.value = Math.max(0, files.length - picked.length);
     if (!picked.length) {
       model.value = { upstreams: [], streams: [], certificates: [], issues: [] };
+      loaded.value = true;
       return;
     }
     const [trees, sites] = await Promise.all([
@@ -140,6 +478,9 @@ watch(
   () => props.datasourceId,
   () => {
     loaded.value = false;
+    acmeLoaded.value = false;
+    acmeCerts.value = [];
+    acmeAccounts.value = [];
     void load();
   },
 );
@@ -148,7 +489,7 @@ onMounted(() => {
   void load();
 });
 
-defineExpose({ reload: load });
+defineExpose({ reload: load, reloadAcme: loadAcme });
 </script>
 
 <template>
@@ -157,21 +498,40 @@ defineExpose({ reload: load });
       <div class="ngu-bar__lead">
         <ReIcon name="Share" :size="15" class="ngu-bar__icon" />
         <span class="ngu-bar__title">上游与证书</span>
-        <span class="ngu-bar__sub">负载均衡上游 · 四层转发 · SSL 证书（解析自 {{ scannedFiles }} 个配置文件）</span>
-        <span v-if="skippedFiles" class="ngu-bar__skip">另有 {{ skippedFiles }} 个文件未扫描</span>
+        <span class="ngu-tip" :title="barTip" :aria-label="barTip" tabindex="0" data-testid="ngu-bar-tip">
+          <ReIcon name="InfoFilled" :size="13" />
+        </span>
+        <span class="ngu-stat"><b>{{ upstreams.length }}</b> 上游</span>
+        <span class="ngu-stat"><b>{{ streams.length }}</b> 四层</span>
+        <span class="ngu-stat"><b>{{ certificates.length }}</b> 证书</span>
+        <span class="ngu-stat" :title="hintAcme"><b>{{ acmeCerts.length }}</b> ACME</span>
+        <span v-if="issues.length" class="ngu-stat ngu-stat--warn"><b>{{ issues.length }}</b> 提示</span>
       </div>
       <div class="ngu-bar__right">
-        <span class="ngu-stat"><b>{{ upstreams.length }}</b> 上游</span>
-        <span class="ngu-stat"><b>{{ streams.length }}</b> 四层转发</span>
-        <span class="ngu-stat"><b>{{ certificates.length }}</b> 证书</span>
-        <span v-if="issues.length" class="ngu-stat ngu-stat--warn"><b>{{ issues.length }}</b> 提示</span>
+        <ReButton
+          layout="square"
+          icon="Plus"
+          tip="申请 ACME 证书"
+          aria-label="申请 ACME 证书"
+          data-testid="ngu-acme-apply"
+          @click="openApplyCert(certificates.flatMap((c: CertificateView) => certDomainCandidates(c)), true)"
+        />
+        <ReButton
+          layout="square"
+          icon="RefreshRight"
+          tip="触发 ACME 续期检查"
+          aria-label="触发 ACME 续期检查"
+          data-testid="ngu-acme-renew-check"
+          :loading="renewChecking"
+          @click="runRenewCheck"
+        />
         <ReButton
           layout="square"
           icon="Refresh"
-          tip="重新扫描配置"
-          aria-label="重新扫描配置"
+          tip="重新扫描配置与 ACME 台账"
+          aria-label="重新扫描配置与 ACME 台账"
           data-testid="ngu-btn-refresh"
-          :loading="loading"
+          :loading="loading || acmeLoading"
           @click="load"
         />
       </div>
@@ -207,7 +567,7 @@ defineExpose({ reload: load });
           <header class="ngu-sec-head">
             <span class="ngu-sec-title">配置体检</span>
             <span class="ngu-sec-count">{{ issues.length }}</span>
-            <span class="ngu-sec-hint">只读提示，不改配置；点右侧按钮定位到所在文件</span>
+            <span class="ngu-tip" :title="hintIssues" :aria-label="hintIssues" tabindex="0"><ReIcon name="InfoFilled" :size="12" /></span>
           </header>
           <ul class="ngu-issues">
             <li v-for="(issue, i) in issues" :key="i" class="ngu-issue">
@@ -231,7 +591,7 @@ defineExpose({ reload: load });
           <header class="ngu-sec-head">
             <span class="ngu-sec-title">上游负载均衡</span>
             <span class="ngu-sec-count">{{ upstreams.length }}</span>
-            <span class="ngu-sec-hint">upstream 块：策略、节点权重与备用 / 下线状态</span>
+            <span class="ngu-tip" :title="hintUpstream" :aria-label="hintUpstream" tabindex="0"><ReIcon name="InfoFilled" :size="12" /></span>
           </header>
           <p v-if="!upstreams.length" class="ngu-none">未在配置中找到 upstream 块。</p>
           <div v-else class="ngu-cards">
@@ -314,10 +674,10 @@ defineExpose({ reload: load });
           <header class="ngu-sec-head">
             <span class="ngu-sec-title">四层转发</span>
             <span class="ngu-sec-count">{{ streams.length }}</span>
-            <span class="ngu-sec-hint">stream { server { listen … proxy_pass … } }</span>
+            <span class="ngu-tip" :title="hintStreams" :aria-label="hintStreams" tabindex="0"><ReIcon name="InfoFilled" :size="12" /></span>
           </header>
           <p v-if="!streams.length" class="ngu-none">
-            未发现 stream server 块（TCP / UDP 四层代理）。需要时在配置里添加 <code>stream { server { … } }</code>。
+            未发现 stream server 块（TCP / UDP 四层代理）。
           </p>
           <ul v-else class="ngu-streams">
             <li
@@ -347,15 +707,43 @@ defineExpose({ reload: load });
           </ul>
         </section>
 
-        <!-- SSL 证书 -->
+        <!-- SSL 证书：配置引用 ↔ ACME 托管 -->
         <section class="ngu-section" data-testid="ngu-certs">
           <header class="ngu-sec-head">
             <span class="ngu-sec-title">SSL 证书</span>
             <span class="ngu-sec-count">{{ certificates.length }}</span>
-            <span class="ngu-sec-hint">ssl_certificate / ssl_certificate_key 引用关系</span>
+            <span class="ngu-tip" :title="hintCerts" :aria-label="hintCerts" tabindex="0"><ReIcon name="InfoFilled" :size="12" /></span>
+            <span class="ngu-card__spacer" />
+            <span
+              v-if="acmeStateText"
+              class="ngu-acme-state"
+              :class="{ 'is-error': !!acmeError, 'is-loading': acmeLoading && !acmeLoaded }"
+              :title="acmeError || hintAcme"
+              data-testid="ngu-acme-state"
+            >{{ acmeStateText }}</span>
+            <ReButton
+              v-if="acmeError"
+              layout="square"
+              size="small"
+              icon="Refresh"
+              tip="重试加载 ACME 证书"
+              aria-label="重试加载 ACME 证书"
+              :loading="acmeLoading"
+              @click="loadAcme()"
+            />
           </header>
+
+          <div v-if="acmeMissingAccounts" class="ngu-acme-note" data-testid="ngu-acme-no-account">
+            <ReIcon name="InfoFilled" :size="13" />
+            <span>尚未配置 ACME 账户：请先到「安全证书」页新建账户，再回来申请或续期。</span>
+          </div>
+          <div v-if="acmeError" class="ngu-acme-note is-error" data-testid="ngu-acme-error">
+            <ReIcon name="Warning" :size="13" />
+            <span>ACME 服务不可用：{{ acmeError }}。配置解析不受影响，可稍后点右上角刷新重试。</span>
+          </div>
+
           <p v-if="!certificates.length" class="ngu-none">
-            配置中没有 <code>ssl_certificate</code> 声明。
+            配置中没有 <code>ssl_certificate</code> 声明；可点右上角「申请 ACME 证书」发起签发后再写入配置。
           </p>
           <div v-else class="ngu-cards">
             <article
@@ -379,19 +767,71 @@ defineExpose({ reload: load });
                   aria-label="在配置中打开"
                   @click="openInConfig(c.file, c.nodeId)"
                 />
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="CopyDocument"
+                  tip="复制证书路径"
+                  aria-label="复制证书路径"
+                  @click="copy(c.certPath, '已复制证书路径')"
+                />
               </div>
+
+              <!-- ACME 托管状态与操作（全部图标按钮 + tip） -->
+              <div class="ngu-acme-line" data-testid="ngu-cert-acme-line">
+                <template v-if="acmeOf(c)">
+                  <ReTag :type="acmeStatusOf(acmeOf(c)!).type">{{ acmeStatusOf(acmeOf(c)!).label }}</ReTag>
+                  <span class="ngu-acme-line__text">{{ acmeExpiryText(acmeOf(c)!) }}</span>
+                  <span class="ngu-card__spacer" />
+                  <ReButton
+                    layout="square"
+                    size="small"
+                    icon="RefreshRight"
+                    tip="续期这张证书"
+                    aria-label="续期这张证书"
+                    data-testid="ngu-cert-renew"
+                    :loading="renewingId === acmeOf(c)!.acmeCertId"
+                    @click="renewAcme(acmeOf(c)!)"
+                  />
+                  <ReButton
+                    layout="square"
+                    size="small"
+                    icon="View"
+                    tip="查看证书详情"
+                    aria-label="查看证书详情"
+                    data-testid="ngu-cert-detail"
+                    @click="openCertDetail(acmeOf(c)!)"
+                  />
+                  <ReButton
+                    layout="square"
+                    size="small"
+                    icon="Download"
+                    tip="下载证书"
+                    aria-label="下载证书"
+                    data-testid="ngu-cert-download"
+                    @click="openDownload(acmeOf(c)!)"
+                  />
+                </template>
+                <template v-else>
+                  <ReTag type="info">未纳入 ACME 托管</ReTag>
+                  <span class="ngu-acme-line__text">{{ acmeError ? "ACME 服务不可用，暂无法匹配" : "可按域名一键带入申请" }}</span>
+                  <span class="ngu-card__spacer" />
+                  <ReButton
+                    layout="square"
+                    size="small"
+                    icon="Plus"
+                    tip="申请 ACME 证书并带入域名"
+                    aria-label="申请 ACME 证书并带入域名"
+                    data-testid="ngu-cert-apply"
+                    @click="applyForCertRef(c)"
+                  />
+                </template>
+              </div>
+
               <dl class="ngu-cert__facts">
                 <div class="ngu-cert__fact">
                   <dt>证书</dt>
                   <dd class="mono">{{ c.certPath }}</dd>
-                  <ReButton
-                    layout="square"
-                    size="small"
-                    icon="CopyDocument"
-                    tip="复制证书路径"
-                    aria-label="复制证书路径"
-                    @click="copy(c.certPath, '已复制证书路径')"
-                  />
                 </div>
                 <div class="ngu-cert__fact">
                   <dt>私钥</dt>
@@ -409,9 +849,81 @@ defineExpose({ reload: load });
               </ul>
             </article>
           </div>
+
+          <!-- ACME 证书台账（申请之后的管理视图：续期 / 详情 / 下载） -->
+          <div v-if="acmeCerts.length" class="ngu-acme-block" data-testid="ngu-acme-list">
+            <header class="ngu-sub-head">
+              <span class="ngu-sec-title">ACME 证书</span>
+              <span class="ngu-sec-count">{{ acmeCerts.length }}</span>
+              <span class="ngu-tip" :title="hintAcme" :aria-label="hintAcme" tabindex="0"><ReIcon name="InfoFilled" :size="12" /></span>
+            </header>
+            <ul class="ngu-acme-rows">
+              <li
+                v-for="a in acmeCerts"
+                :key="a.acmeCertId"
+                class="ngu-acme-row"
+                :data-testid="`ngu-acme-${a.acmeCertPrimaryDomain}`"
+              >
+                <ReIcon name="Key" :size="13" class="ngu-acme-row__icon" />
+                <span class="ngu-acme-row__domain mono" :title="a.acmeCertPrimaryDomain">{{ a.acmeCertPrimaryDomain }}</span>
+                <ReTag :type="acmeStatusOf(a).type">{{ acmeStatusOf(a).label }}</ReTag>
+                <span class="ngu-acme-row__meta">{{ acmeExpiryText(a) }}</span>
+                <span class="ngu-acme-row__use" :title="acmeUsedBy(a).join('、')">
+                  {{ acmeUsedBy(a).length ? `Nginx 引用：${acmeUsedBy(a).join("、")}` : "未被 Nginx 配置引用" }}
+                </span>
+                <span class="ngu-card__spacer" />
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="RefreshRight"
+                  tip="续期"
+                  aria-label="续期"
+                  :loading="renewingId === a.acmeCertId"
+                  @click="renewAcme(a)"
+                />
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="View"
+                  tip="查看详情"
+                  aria-label="查看详情"
+                  @click="openCertDetail(a)"
+                />
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="Download"
+                  tip="下载证书"
+                  aria-label="下载证书"
+                  @click="openDownload(a)"
+                />
+              </li>
+            </ul>
+          </div>
         </section>
       </template>
     </template>
+
+    <!-- ACME 申请 / 详情 / 下载（复用 @pages/acme，按需异步加载） -->
+    <ApplyCertDialog
+      v-if="applyMounted"
+      v-model="applyVisible"
+      :init-data="applyInit"
+      @vue:mounted="onApplyDialogMounted"
+      @success="onApplySuccess"
+      @view-cert="onViewCertFromApply"
+    />
+    <CertDetailDialog
+      v-if="detailMounted"
+      v-model="detailVisible"
+      :cert-id="detailCertId"
+      @vue:mounted="onDetailDialogMounted"
+      @refresh="onDetailRefresh"
+      @renew="onDetailRenew"
+      @retry="onDetailRetry"
+      @reapply="onDetailReapply"
+    />
+    <DownloadDialog v-if="downloadVisible" v-model="downloadVisible" :cert="downloadCert" />
   </div>
 </template>
 
@@ -455,21 +967,30 @@ defineExpose({ reload: load });
   font-weight: 600;
 }
 
-.ngu-bar__sub,
-.ngu-bar__skip {
-  font-size: 12px;
-  color: var(--ws-text-muted, var(--text-secondary));
-}
-
-.ngu-bar__skip {
-  color: var(--sev-p2-text, var(--status-warning));
-}
-
 .ngu-bar__right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 说明文字统一收进 info 图标的 tip（原生 title，键盘可聚焦） */
+.ngu-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  cursor: help;
+  outline: none;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ws-accent, var(--brand-500));
+    background: var(--ws-hover, var(--bg-hover));
+  }
 }
 
 .ngu-stat {
@@ -554,15 +1075,6 @@ defineExpose({ reload: load });
   background: var(--ws-group-bg, var(--bg-fill));
 }
 
-.ngu-sec-hint {
-  margin-left: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--ws-text-dim, var(--text-tertiary));
-}
-
 .ngu-none {
   margin: 0;
   padding: 10px 12px;
@@ -574,6 +1086,38 @@ defineExpose({ reload: load });
   code {
     font-family: var(--font-family-mono, ui-monospace, monospace);
     color: var(--ws-text, var(--text-primary));
+  }
+}
+
+/* ---------- ACME 状态条 / 提示 ---------- */
+.ngu-acme-state {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: var(--ws-group-bg, var(--bg-fill));
+
+  &.is-error {
+    color: var(--sev-p1-text, var(--status-error));
+    background: var(--sev-p1-bg, var(--bg-fill));
+  }
+}
+
+.ngu-acme-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: var(--ws-group-bg, var(--bg-fill));
+
+  &.is-error {
+    color: var(--sev-p1-text, var(--status-error));
+    background: var(--sev-p1-bg, var(--bg-fill));
   }
 }
 
@@ -799,6 +1343,22 @@ defineExpose({ reload: load });
   color: var(--status-success);
 }
 
+.ngu-acme-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 6px;
+  background: var(--ws-group-bg, var(--bg-fill));
+  flex-wrap: wrap;
+}
+
+.ngu-acme-line__text {
+  font-size: 12px;
+  color: var(--ws-text-muted, var(--text-secondary));
+}
+
 .ngu-cert__facts {
   display: flex;
   flex-direction: column;
@@ -834,6 +1394,77 @@ defineExpose({ reload: load });
   dd.is-missing {
     color: var(--sev-p1-text, var(--status-error));
   }
+}
+
+/* ---------- ACME 证书台账 ---------- */
+.ngu-acme-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ngu-sub-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ngu-acme-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ws-border, var(--border-default));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ngu-acme-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 6px 4px 10px;
+  flex-wrap: wrap;
+
+  & + & {
+    border-top: 1px solid var(--ws-separator, var(--border-subtle));
+  }
+
+  &:hover {
+    background: var(--ws-hover, var(--bg-hover));
+  }
+}
+
+.ngu-acme-row__icon {
+  flex: none;
+  color: var(--ws-accent, var(--brand-500));
+}
+
+.ngu-acme-row__domain {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-text, var(--text-primary));
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ngu-acme-row__meta {
+  font-size: 12px;
+  color: var(--ws-text-muted, var(--text-secondary));
+}
+
+.ngu-acme-row__use {
+  font-size: 11px;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- 体检提示 ---------- */

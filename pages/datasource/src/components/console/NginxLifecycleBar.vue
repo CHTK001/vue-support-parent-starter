@@ -1,5 +1,5 @@
 <template>
-  <div class="ngx-lifecycle">
+  <div class="ngx-lifecycle" :class="{ 'is-blocked': !!blockedHint }">
     <!-- 统一风格：方形图标按钮 + tooltip（aria-label=操作名，验收脚本据此断言） -->
     <ReButton
       layout="square"
@@ -296,28 +296,44 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-/* 统一风格：koi 令牌；作为顶栏操作区的一部分，与其它控制台的方形图标按钮同排 */
+/* 统一风格：koi 令牌；作为顶栏操作区的一部分，与其它控制台的方形图标按钮同排。
+   顶栏只有 40px 高：默认严格单行（nowrap），提示文字让位收缩 + 省略号（title 里有全文），
+   绝不能把按钮/提示挤到第二行——那会溢出顶栏被裁掉。只有「启停未生效」告警出现时才换行。 */
 .ngx-lifecycle {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.ngx-lifecycle.is-blocked {
   flex-wrap: wrap;
 }
 
 .ngx-lifecycle :deep(.rs-btn) {
   margin: 0;
+  flex: none;
 }
 
 .ngx-tip {
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
   gap: 4px;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-tertiary);
   max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ngx-tip :deep(.el-icon),
+.ngx-tip svg {
+  flex: none;
 }
 
 /* 告警独占一行：.ngx-lifecycle 是 flex 容器，不换行会被挤到按钮右边，

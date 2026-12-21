@@ -1,12 +1,29 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console" @keydown="handleKeydown">
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Coin" :size="18" class="dsm-title-icon dsm-es-icon" />
-        <span class="dsm-title">Elasticsearch 搜索引擎管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }" @keydown="handleKeydown">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 页签条 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      :title="source?.name || 'Elasticsearch'"
+      icon="Coin"
+      badge="ES"
+      :status-text="workbenchStatusText"
+      :status-tone="workbenchStatusTone"
+      :meta="source ? `${source.host}:${source.port || 9200}` : ''"
+      :tabs="workspaceTabs"
+      :model-value="activeTab"
+      :show-sidebar="false"
+      storage-key="datasource.elasticsearch.workspace.v1"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="es-btn-refresh"
+      language="Elasticsearch"
+      :workspace="source?.name || 'Elasticsearch'"
+      :breadcrumb="['数据源中心', source?.name || '未选择数据源', activeTabLabel]"
+      :status-items="workbenchStatusItems"
+      @update:model-value="onWorkspaceTabChange"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           tip="集群信息"
@@ -33,14 +50,6 @@
           :loading="testing"
           @click="testConnection"
         />
-        <ReButton
-          layout="square"
-          tip="刷新"
-          icon="Refresh"
-          data-testid="es-btn-refresh"
-          :loading="loading"
-          @click="refresh"
-        />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton
           layout="square"
@@ -51,10 +60,9 @@
           :disabled="!source"
           @click="openCreateIndex"
         />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
 
     <!-- ES 集群 Red 状态全局告警 -->
     <div v-if="!gap && cluster?.status === 'red'" class="es-red-banner re-surface">
@@ -73,8 +81,7 @@
       />
     </div>
 
-    <div v-if="!gap" class="dsm-body">
-      <div class="dsm-content">
+      <div v-if="!gap" class="dsm-content">
         <div class="dsm-info-card re-surface">
           <div class="dsm-info-row">
             <span class="dsm-info-label">数据源</span>
@@ -830,7 +837,7 @@
           </template>
         </ReTab>
       </div>
-    </div>
+    </DsWincWorkbench>
 
     <!-- ============ 集群信息 ============ -->
     <ReDialog v-model="clusterVisible" title="Elasticsearch 集群信息" width="1080px">
@@ -1269,6 +1276,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTable from "@repo/ui/re-table";
@@ -1278,10 +1286,10 @@ import RePagination from "@repo/ui/re-pagination";
 import ReRelationGraph from "@repo/ui/re-relation-graph";
 // 信息提示条（查询检索的用法说明）走 re-kit 聚合入口
 import { ReAlert } from "@repo/ui/re-kit";
-// 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
-import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import AliasFormDialog from "../../components/console/AliasFormDialog.vue";
@@ -1320,6 +1328,8 @@ import {
 defineOptions({ name: "ElasticsearchManageView" });
 
 const { datasourceId, source, gap, bind, ready } = useMiddlewareSource();
+/** 弹出新页面（/elasticsearch/full standalone 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 标签页：索引概览 / 节点列表 / 集群纳管 / 关系图谱 / 查询检索 / Dev Tools / 别名管理 */
 const tabs = [
@@ -1333,6 +1343,43 @@ const tabs = [
 ];
 
 const activeTab = ref<string>("overview");
+
+/** ReLayout 页签条数据：id 即 tabs[].name，图标沿用分区图标 */
+const workspaceTabs = computed<ReLayoutTab[]>(() =>
+  tabs.map((t) => ({ id: t.name, label: t.label, icon: t.icon, closable: false, testId: `es-tab-${t.name}` })),
+);
+const activeTabLabel = computed(() => tabs.find((t) => t.name === activeTab.value)?.label || "");
+
+/** 顶栏状态语义色：gap=异常；测试成功或已取到索引=运行中；其余按加载态 / 未知 */
+const workbenchStatusTone = computed<"running" | "stopped" | "error" | "loading" | "unknown">(() => {
+  if (gap.value) return "error";
+  if (loading.value && !indices.value.length) return "loading";
+  if (testResult.value.version || indices.value.length) return "running";
+  return "unknown";
+});
+
+/** 顶栏状态文案（真实数据：gap / 连接测试结果 / 索引数） */
+const workbenchStatusText = computed(() => {
+  if (gap.value) return "不可用";
+  if (loading.value && !indices.value.length) return "加载中";
+  if (testResult.value.version) return "已连接";
+  if (indices.value.length) return `运行中 · ${indices.value.length} 索引`;
+  return "未测试";
+});
+
+/** Winc 状态栏右侧附加项：只放真实取到的索引数 / 版本 / 能力文案 */
+const workbenchStatusItems = computed(() => {
+  const items: { id: string; label: string; title?: string }[] = [];
+  if (indices.value.length) items.push({ id: "indices", label: `${indices.value.length} 索引`, title: "索引数" });
+  if (testResult.value.version) items.push({ id: "version", label: testResult.value.version, title: testResult.value.detail || "版本" });
+  if (capability.value) items.push({ id: "capability", label: capabilityText.value, title: "ES 能力声明" });
+  return items;
+});
+
+/** ReLayout 页签条切换（id 即分区名） */
+function onWorkspaceTabChange(id: string | number): void {
+  activeTab.value = String(id);
+}
 const capability = ref<EsCapability | null>(null);
 const capabilityLoading = ref(false);
 const testing = ref(false);
@@ -2905,17 +2952,16 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 100%;
-  background: var(--bg-fill);
+  min-height: 0;
+  background: var(--ws-card, var(--bg-elevated));
 }
 
 .dsm-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .dsm-toolbar-left,
@@ -2950,11 +2996,19 @@ onMounted(async () => {
   color: var(--brand-500, var(--apm-brand-500));
 }
 
+/* 主体交给 ReLayout：父级只保留高度链，不写 display:flex / gap（会覆盖 ReLayout 的纵向结构） */
 .dsm-body {
-  display: flex;
   flex: 1;
-  gap: 6px;
+  min-height: 0;
   overflow: hidden;
+}
+
+/* 页签条由 ReLayout 提供：隐藏 ReTab 自带胶囊导航，只保留其面板切换能力，避免双页签栏 */
+.dsm-content :deep(.re-tab-capsule__nav) {
+  display: none;
+}
+.dsm-content :deep(.re-tab-capsule__panel) {
+  margin-top: 0;
 }
 
 .dsm-content {

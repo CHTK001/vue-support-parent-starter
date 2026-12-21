@@ -37,12 +37,21 @@ const usage = computed(() => {
   if (fin(detail.value?.usagePercent)) return clamp(detail.value!.usagePercent!);
   return fin(props.gpu.usage) ? clamp(props.gpu.usage) : null;
 });
-const temperature = computed(() => (fin(props.gpu.temperatureC) ? props.gpu.temperatureC : null));
-const powerW = computed(() => (fin(props.gpu.powerW) ? props.gpu.powerW : null));
+const temperature = computed(() => {
+  if (fin(detail.value?.temperatureC)) return detail.value!.temperatureC!;
+  return fin(props.gpu.temperatureC) ? props.gpu.temperatureC : null;
+});
+const powerW = computed(() => {
+  if (fin(detail.value?.powerW)) return detail.value!.powerW!;
+  return fin(props.gpu.powerW) ? props.gpu.powerW : null;
+});
 
-/** 专用显存（GB）：总量取 gpus 分区的 memoryTotal，已用取快照的 memoryUsed（字节） */
+/** 专用显存（GB）：总量优先取快照 memoryTotal（nvidia-smi / amdgpu），回落 gpus 分区的 memoryTotal；已用取快照的 memoryUsed（字节） */
 const vram = computed(() => {
-  const total = fin(props.gpu.memoryTotal) && props.gpu.memoryTotal > 0 ? props.gpu.memoryTotal / GB : null;
+  const totalBytes = fin(detail.value?.memoryTotal) && detail.value!.memoryTotal! > 0
+    ? detail.value!.memoryTotal!
+    : (fin(props.gpu.memoryTotal) && props.gpu.memoryTotal > 0 ? props.gpu.memoryTotal : null);
+  const total = totalBytes != null ? totalBytes / GB : null;
   const usedBytes = fin(detail.value?.memoryUsed) && detail.value!.memoryUsed! >= 0
     ? detail.value!.memoryUsed!
     : (fin(props.gpu.memoryUsed) && props.gpu.memoryUsed >= 0 ? props.gpu.memoryUsed : null);
@@ -134,21 +143,27 @@ const stats = computed(() => {
   const d = detail.value;
   const v = vram.value;
   const busiest = busiestEngine.value;
+  const coreFreq = fin(d?.coreFreqMhz) && d!.coreFreqMhz! > 0 ? Math.round(d!.coreFreqMhz!) : null;
+  const memFreq = fin(d?.memFreqMhz) && d!.memFreqMhz! > 0 ? Math.round(d!.memFreqMhz!) : null;
+  const maxCore = fin(d?.maxCoreFreqMhz) && d!.maxCoreFreqMhz! > 0 ? Math.round(d!.maxCoreFreqMhz!) : null;
+  const powerLimit = fin(d?.powerLimitW) && d!.powerLimitW! > 0 ? fmt1(d!.powerLimitW) : null;
+  const maxTemp = fin(d?.maxTemperatureC) && d!.maxTemperatureC! > 0 ? String(Math.round(d!.maxTemperatureC!)) : null;
+  const fan = fin(d?.fanPercent) && d!.fanPercent! >= 0 ? Math.round(d!.fanPercent!) : null;
   return [
     { title: "利用率", value: usage.value != null ? String(Math.round(usage.value)) : MISSING, unit: usage.value != null ? "%" : "", note: "进程引擎计数" },
-    { title: "核心频率", value: MISSING, unit: "MHz", note: "" },
+    { title: "核心频率", value: coreFreq != null ? String(coreFreq) : MISSING, unit: coreFreq != null ? "MHz" : "", note: coreFreq != null ? "nvidia-smi / 设备驱动" : "通道未提供" },
     { title: "专用 GPU 内存", value: v.used != null && v.total != null ? `${v.used.toFixed(2)} / ${v.total.toFixed(1)}` : (v.used != null ? v.used.toFixed(2) : (v.total != null ? v.total.toFixed(1) : MISSING)), unit: v.used != null || v.total != null ? "GB" : "", note: "" },
-    { title: "显存频率", value: MISSING, unit: "MHz", note: "" },
+    { title: "显存频率", value: memFreq != null ? String(memFreq) : MISSING, unit: memFreq != null ? "MHz" : "", note: memFreq != null ? "nvidia-smi / 设备驱动" : "通道未提供" },
     { title: "共享 GPU 内存", value: shared.value != null ? shared.value.toFixed(2) : MISSING, unit: shared.value != null ? "GB" : "", note: "" },
-    { title: "功耗", value: powerW.value != null ? fmt1(powerW.value) : MISSING, unit: powerW.value != null ? "W" : "", note: powerW.value != null ? "" : "需厂商 SDK" },
-    { title: "GPU 温度", value: temperature.value != null ? String(Math.round(temperature.value)) : MISSING, unit: temperature.value != null ? "°C" : "", note: "" },
+    { title: "功耗", value: powerW.value != null ? fmt1(powerW.value) : MISSING, unit: powerW.value != null ? "W" : "", note: powerW.value != null ? "" : "需厂商驱动 / nvidia-smi" },
+    { title: "GPU 温度", value: temperature.value != null ? String(Math.round(temperature.value)) : MISSING, unit: temperature.value != null ? "°C" : "", note: fan != null ? `风扇 ${fan}%` : "" },
     { title: "驱动版本", value: String(d?.driverVersion || g.driverVersion || "").trim() || MISSING, unit: "", note: "" },
     { title: "驱动日期", value: String(d?.driverDate ?? "").trim() || MISSING, unit: "", note: "" },
-    { title: "DirectX 版本", value: MISSING, unit: "", note: "" },
-    { title: "功耗上限", value: MISSING, unit: "W", note: "" },
-    { title: "最高温度", value: MISSING, unit: "°C", note: "" },
+    { title: "DirectX 版本", value: String(d?.directXVersion ?? "").trim() || MISSING, unit: "", note: "" },
+    { title: "功耗上限", value: powerLimit ?? MISSING, unit: powerLimit != null ? "W" : "", note: "" },
+    { title: "最高温度", value: maxTemp ?? MISSING, unit: maxTemp != null ? "°C" : "", note: "" },
     { title: "引擎", value: busiest ? busiest.name : MISSING, unit: "", note: busiest ? `${Math.round(busiest.util)}% · 共 ${engines.value.length} 个` : "" },
-    { title: "最高核心频率", value: MISSING, unit: "MHz", note: "" },
+    { title: "最高核心频率", value: maxCore != null ? String(maxCore) : MISSING, unit: maxCore != null ? "MHz" : "", note: "" },
   ];
 });
 </script>

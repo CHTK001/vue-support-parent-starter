@@ -274,19 +274,6 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       meta: { title: "主机设备", icon: "Monitor", showLink: false, activeMenu },
     },
     {
-      // 防火墙页：与进程 / 服务 / 设备并列（Argus 防火墙视图，手动刷新、不接实时推送，跨平台）
-      path: "/host/:id/firewall",
-      name: "HostFirewall",
-      component: () => import("../views/HostFirewallView.vue"),
-      meta: { title: "主机防火墙", icon: "Monitor", showLink: false, activeMenu },
-    },
-    {
-      path: "/host-firewall",
-      name: "HostFirewallQuery",
-      component: () => import("../views/HostFirewallView.vue"),
-      meta: { title: "主机防火墙", icon: "Monitor", showLink: false, activeMenu },
-    },
-    {
       // 主机资产 · 独立窗口：由资产页头部按钮 window.open 打开。
       // standalone 让 registerRoutesUnderLayout 注册为顶层路由（不套 layout），
       // 新窗口里只有主机资产，没有侧边栏 / 顶栏 / 面包屑。

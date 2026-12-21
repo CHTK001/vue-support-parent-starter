@@ -34,15 +34,13 @@ const pct = computed(() => {
 const stateText = computed(() => batteryStateText(detail.value?.state ?? props.battery.state));
 const model = computed(() => String(detail.value?.model || props.battery.name || "").trim() || "电池");
 
-/** 剩余时间：放电看 timeToEmptySec，充电看 timeToFullSec */
+/** 剩余时间：放电看 timeToEmptySec，充电看 timeToFullSec（batteries 分区优先，回落快照内同名字段） */
 const remainingText = computed(() => {
   const s = String(props.battery.state ?? detail.value?.state ?? "").toLowerCase();
-  if (s === "discharging" && fin(props.battery.timeToEmptySec) && props.battery.timeToEmptySec > 0) {
-    return fmtDuration(props.battery.timeToEmptySec);
-  }
-  if (s === "charging" && fin(props.battery.timeToFullSec) && props.battery.timeToFullSec > 0) {
-    return fmtDuration(props.battery.timeToFullSec);
-  }
+  const toEmpty = fin(props.battery.timeToEmptySec) && props.battery.timeToEmptySec > 0 ? props.battery.timeToEmptySec : detail.value?.timeToEmptySec;
+  const toFull = fin(props.battery.timeToFullSec) && props.battery.timeToFullSec > 0 ? props.battery.timeToFullSec : detail.value?.timeToFullSec;
+  if (s === "discharging" && fin(toEmpty) && toEmpty > 0) return fmtDuration(toEmpty);
+  if (s === "charging" && fin(toFull) && toFull > 0) return fmtDuration(toFull);
   return MISSING;
 });
 
@@ -68,7 +66,7 @@ const stats = computed(() => [
   { title: "剩余时间", value: remainingText.value, unit: "", note: remainingText.value === MISSING ? "通道未提供" : "" },
   { title: "健康度", value: healthPct.value != null ? String(Math.round(healthPct.value)) : MISSING, unit: healthPct.value != null ? "%" : "", note: "" },
   { title: "循环次数", value: fin(detail.value?.cycleCount) ? fmtCount(detail.value!.cycleCount) : MISSING, unit: "", note: "" },
-  { title: "温度", value: MISSING, unit: "°C", note: "" },
+  { title: "温度", value: fin(detail.value?.temperatureC) ? String(Math.round(detail.value!.temperatureC!)) : MISSING, unit: "°C", note: "" },
   { title: "容量", value: fullChargeMah.value != null ? fmtCount(fullChargeMah.value) : MISSING, unit: fullChargeMah.value != null ? "mWh" : "", note: "" },
   { title: "满充容量", value: fullChargeMah.value != null ? fmtCount(fullChargeMah.value) : MISSING, unit: fullChargeMah.value != null ? "mWh" : "", note: "" },
   { title: "设计容量", value: designMah.value != null ? fmtCount(designMah.value) : MISSING, unit: designMah.value != null ? "mWh" : "", note: "" },
@@ -79,7 +77,7 @@ const specs = computed(() => [
   { label: "厂商", value: String(detail.value?.manufacturer ?? "").trim() || MISSING },
   { label: "型号", value: String(detail.value?.model ?? "").trim() || model.value },
   { label: "序列号", value: String(detail.value?.serial ?? "").trim() || MISSING },
-  { label: "出厂日期", value: MISSING },
+  { label: "出厂日期", value: String(detail.value?.manufactureDate ?? "").trim() || MISSING },
 ]);
 </script>
 

@@ -15,7 +15,9 @@
 import { computed, ref, watch } from "vue";
 import { ElInput, ElPopover, ElTabs, ElTabPane, ElPagination, ElButton, ElScrollbar, ElEmpty } from "element-plus";
 import {
+  CHART_TAB_PREFIX,
   COLORFUL_TAB_PREFIX,
+  chartIcons,
   defaultIconSets,
   defaultIconTabs,
   type IconSelectTab,
@@ -75,6 +77,10 @@ function parseValue(): void {
     currentPrefix.value = COLORFUL_TAB_PREFIX;
     return;
   }
+  if (chartIcons.includes(v) && props.icons[CHART_TAB_PREFIX]) {
+    currentPrefix.value = CHART_TAB_PREFIX;
+    return;
+  }
   const idx = v.indexOf(":");
   if (idx > 0) {
     currentPrefix.value = v.substring(0, idx + 1);
@@ -120,7 +126,9 @@ function iconItemStyle(name: string): Record<string, string> | undefined {
  */
 function resolveIconName(name: string): string {
   const prefix = currentPrefix.value;
-  return prefix === ANIMATED_ICON_PREFIX || prefix === COLORFUL_TAB_PREFIX ? name : prefix + name;
+  return prefix === ANIMATED_ICON_PREFIX || prefix === COLORFUL_TAB_PREFIX || prefix === CHART_TAB_PREFIX
+    ? name
+    : prefix + name;
 }
 
 function onChangeIcon(name: string): void {
@@ -137,7 +145,7 @@ function onBeforeEnter(): void {
     currentPage.value = 1;
     return;
   }
-  const name = isColorfulIconName(model.value)
+  const name = isColorfulIconName(model.value) || currentPrefix.value === CHART_TAB_PREFIX
     ? model.value
     : model.value.substring(model.value.indexOf(":") + 1);
   const idx = currentList.value.findIndex((i) => i === name);
@@ -174,6 +182,7 @@ watch(filterValue, () => {
       <ElPopover
         :width="popoverWidth"
         trigger="click"
+        popper-class="re-icon-select-popper"
         @before-enter="onBeforeEnter"
         @after-leave="onAfterLeave"
       >
@@ -200,6 +209,7 @@ watch(filterValue, () => {
         />
 
         <ElTabs
+          class="re-icon-select__tabs"
           :model-value="currentPrefix"
           @tab-change="onTabChange"
         >
@@ -280,6 +290,29 @@ watch(filterValue, () => {
 .re-icon-select__search {
   padding: 8px;
 }
+.re-icon-select__tabs {
+  min-width: 0;
+}
+.re-icon-select__tabs :deep(.el-tabs__header) {
+  margin: 0 8px;
+}
+.re-icon-select__tabs :deep(.el-tabs__nav-wrap) {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.re-icon-select__tabs :deep(.el-tabs__nav) {
+  min-width: max-content;
+}
+.re-icon-select__tabs :deep(.el-tabs__item) {
+  height: 34px;
+  line-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.re-icon-select__tabs :deep(.el-tabs__content) {
+  overflow: hidden;
+}
 .re-icon-select__grid {
   display: flex;
   flex-wrap: wrap;
@@ -304,6 +337,10 @@ watch(filterValue, () => {
   color: var(--el-color-primary);
   transform: scale(1.05);
 }
+.re-icon-select__item:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
 .re-icon-select__footer {
   display: flex;
   align-items: center;
@@ -313,5 +350,18 @@ watch(filterValue, () => {
 }
 .re-icon-select__pager {
   flex: 1;
+}
+
+/* Teleported popper 需要非 scoped 样式，否则窄屏时宽度与内边距会丢失。 */
+</style>
+
+<style>
+.re-icon-select-popper.el-popper {
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+}
+.re-icon-select-popper .el-tabs__nav-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 </style>

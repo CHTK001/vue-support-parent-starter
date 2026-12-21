@@ -167,12 +167,20 @@ const processRows = computed(() => {
   const c = cpu.value;
   const vendor = String(c?.vendor ?? "").trim() || cpuVendorOf(props.info.cpuName);
   const fms = [c?.family, c?.model, c?.stepping].every(v => String(v ?? "").trim()) ? `${c!.family} / ${c!.model} / ${c!.stepping}` : MISSING;
+  const coreTemps = Array.isArray(c?.coreTempsC) ? c!.coreTempsC!.filter(v => fin(v)) : [];
+  const coreSensorText = coreTemps.length ? `${coreTemps.map(v => Math.round(Number(v))).join(" / ")} °C` : MISSING;
+  const flags = Array.isArray(c?.instructionSets) ? c!.instructionSets! : [];
+  const isa = flags.length ? flags.join(" · ") : MISSING;
+  const tempSource = fin(c?.temperatureC)
+    ? "硬件传感器（hwmon / 内核驱动）"
+    : (fin(props.info.cpuTempC) ? "ACPI 热区（WMI）" : "未检测到");
   return [
     { label: "厂商", value: vendor.toUpperCase() === "GENUINEINTEL" ? "GenuineIntel（Intel）" : vendor },
     { label: "家族 / 型号 / 步进", value: fms },
     { label: "微码版本", value: String(c?.microcode ?? "").trim() || MISSING },
-    { label: "温度来源", value: fin(props.info.cpuTempC) ? "ACPI 热区（WMI）" : "未检测到" },
-    { label: "内核传感器", value: MISSING },
+    { label: "温度来源", value: tempSource },
+    { label: "内核传感器", value: coreSensorText },
+    { label: "指令集", value: isa },
   ];
 });
 
@@ -190,31 +198,39 @@ function tempTip(idx: number): string[] {
   return [agoOf(idx), `— 温度 ${fin(v) ? `${Math.round(v)} °C` : MISSING}`];
 }
 
-/** 内部传感器分组（图 2）：PL1/PL2/VID/Ring 频率需 MSR 级采集保持「—」；基准时钟 / 温度上限取真实来源 */
+/** 内部传感器分组（图 2）：PL1/PL2/VID/Ring 频率等由 RAPL / hwmon / MSR 级采集提供，取不到显示「—」 */
+function fmtWindowMs(ms: unknown): string {
+  if (!fin(ms) || Number(ms) <= 0) return MISSING;
+  const v = Number(ms);
+  return v >= 1000 ? `${Math.round((v / 1000) * 10) / 10} s` : `${Math.round(v)} ms`;
+}
 const sensorGroups = computed(() => {
   const c = cpu.value;
   const base = fin(c?.baseMhz) && c.baseMhz > 0 ? c.baseMhz : baseMhzOf(props.info.cpuName);
   const limit = fin(c?.temperatureLimitC) ? `${Math.round(c.temperatureLimitC)} °C` : MISSING;
+  const avgFreq = fin(c?.avgFreqMhz) ? c!.avgFreqMhz : (fin(c?.currentMhz) ? c!.currentMhz : null);
   return [
     { title: "功耗与限制", rows: [
-      { label: "长时功耗上限 (PL1)", value: MISSING },
-      { label: "短时功耗上限 (PL2)", value: MISSING },
-      { label: "PL1 时间窗口", value: MISSING },
-      { label: "PL2 时间窗口", value: MISSING },
-      { label: "标称热设计功耗", value: MISSING },
+      { label: "长时功耗上限 (PL1)", value: fin(c?.pl1W) ? `${fmt1(c!.pl1W)} W` : MISSING },
+      { label: "短时功耗上限 (PL2)", value: fin(c?.pl2W) ? `${fmt1(c!.pl2W)} W` : MISSING },
+      { label: "PL1 时间窗口", value: fmtWindowMs(c?.pl1TimeWindowMs) },
+      { label: "PL2 时间窗口", value: fmtWindowMs(c?.pl2TimeWindowMs) },
+      { label: "标称热设计功耗", value: fin(c?.tdpW) ? `${fmt1(c!.tdpW)} W` : MISSING },
     ] },
-    { title: "电压与电流", rows: [{ label: "核心 VID", value: MISSING }] },
+    { title: "电压与电流", rows: [
+      { label: "核心 VID", value: fin(c?.coreVoltageV) ? `${Number(c!.coreVoltageV).toFixed(2)} V` : MISSING },
+    ] },
     { title: "频率", rows: [
-      { label: "Ring 频率", value: MISSING },
-      { label: "Ring 最低频率限制", value: MISSING },
-      { label: "Ring 最高频率限制", value: MISSING },
-      { label: "平均核心频率", value: MISSING },
+      { label: "Ring 频率", value: fin(c?.ringFreqMhz) ? `${Math.round(Number(c!.ringFreqMhz))} MHz` : MISSING },
+      { label: "Ring 最低频率限制", value: fin(c?.ringMinFreqMhz) ? `${Math.round(Number(c!.ringMinFreqMhz))} MHz` : MISSING },
+      { label: "Ring 最高频率限制", value: fin(c?.ringMaxFreqMhz) ? `${Math.round(Number(c!.ringMaxFreqMhz))} MHz` : MISSING },
+      { label: "平均核心频率", value: avgFreq != null ? fmtGhz(avgFreq) : MISSING },
       { label: "基准时钟", value: base ? fmtGhz(base) : MISSING },
     ] },
     { title: "温度", rows: [
       { label: "温度上限", value: limit },
-      { label: "Ring 倍频", value: MISSING },
-      { label: "平均有效频率", value: MISSING },
+      { label: "Ring 倍频", value: fin(c?.ringRatio) ? `× ${Number(c!.ringRatio).toFixed(1)}` : MISSING },
+      { label: "平均有效频率", value: fin(c?.avgEffectiveFreqMhz) ? fmtGhz(c!.avgEffectiveFreqMhz) : MISSING },
     ] },
   ];
 });
@@ -310,7 +326,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
             <dd :class="{ 'is-muted': r.value === MISSING }">{{ r.value }}</dd>
           </template>
         </dl>
-        <p class="pv-note">家族 / 型号 / 步进与微码版本来自 Win32_Processor 与注册表；指令集需 CPUID 级采集，当前通道未提供。</p>
+        <p class="pv-note">家族 / 型号 / 步进与微码版本来自处理器标识；指令集来自 /proc/cpuinfo flags 或通道提供的能力位，通道不支持时显示「—」。</p>
       </div>
 
       <div class="pv-card">
@@ -338,7 +354,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
               <span class="pv-frame__label">功耗</span>
               <span class="pv-frame__value">{{ fin(info.cpuPowerW) ? fmt1(info.cpuPowerW) : MISSING }}<small v-if="fin(info.cpuPowerW)">W</small></span>
             </div>
-            <p class="pv-empty">通道未提供处理器功耗</p>
+            <p class="pv-empty">{{ fin(info.cpuPowerW) ? "功耗曲线需连续采样，当前显示实时读数" : "通道未提供处理器功耗" }}</p>
           </div>
         </div>
       </div>
@@ -346,7 +362,7 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
       <div class="pv-card">
         <div class="pv-card__head">
           <h4 class="pv-card__title">内部传感器</h4>
-          <span class="pv-card__note">PL1 / PL2 / VID / Ring 频率：通道未提供</span>
+          <span class="pv-card__note">PL1 / PL2 / VID / Ring 频率：由 RAPL / hwmon / MSR 级采集提供，通道不支持时显示「—」</span>
         </div>
         <div class="cpu-sensors">
           <div v-for="g in sensorGroups" :key="g.title" class="cpu-sensor">

@@ -1,12 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console" >
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Share" :size="18" class="dsm-title-icon dsm-zk-icon" />
-        <span class="dsm-title">ZooKeeper 注册中心管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      title="ZooKeeper 注册中心管理"
+      icon="Share"
+      badge="ZK"
+      :status-text="loading ? '刷新中' : gap ? '读取失败' : '就绪'"
+      :status-tone="gap ? 'error' : loading ? 'loading' : 'running'"
+      :meta="source ? `${source.host}:${source.port || 2181}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="Share"
+      :sidebar-width="340"
+      :sidebar-min="260"
+      :sidebar-max="560"
+      storage-key="zk-side-width"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="ZooKeeper"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '节点树']"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
@@ -18,25 +37,10 @@
 
         <ReButton layout="square" tip="集群信息" icon="Monitor" data-testid="dsm-btn-cluster" :disabled="!source" :loading="clusterLoading" @click="openCluster" />
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-        <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+                <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" type="primary" tip="新建节点" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
-      :sidebar-width="340"
-      :min-width="260"
-      :max-width="560"
-      storage-key="zk-side-width"
-    >
       <template #sidebar>
         <div class="dsm-sidebar">
         <!-- 侧栏搜索（Redis 模板）：过滤已加载节点路径，回车或查询触发刷新 -->
@@ -98,137 +102,137 @@
         </div>
       </template>
 
-      <template #default>
-        <div class="dsm-content">
-        <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
-        <div class="dsm-info-card re-surface">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 2181}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">当前路径</span><span class="dsm-info-value mono">{{ activePath || "—" }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
-          </div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">服务端版本</span>
-            <span class="dsm-info-value mono">{{ zkVersion || "未探测" }}</span>
-          </div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">会话 ID</span>
-            <span class="dsm-info-value mono">{{ sessionId || "未探测" }}</span>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
+
+      <div v-else class="dsm-content">
+      <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
+      <div class="dsm-info-card re-surface">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `${source.host}:${source.port || 2181}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">当前路径</span><span class="dsm-info-value mono">{{ activePath || "—" }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
+        </div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">服务端版本</span>
+          <span class="dsm-info-value mono">{{ zkVersion || "未探测" }}</span>
+        </div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">会话 ID</span>
+          <span class="dsm-info-value mono">{{ sessionId || "未探测" }}</span>
+        </div>
+      </div>
+
+      <div v-if="activePath" class="dsm-section">
+        <div class="dsm-section-title">
+          节点详情 - {{ activePath }}
+          <div class="dsm-section-actions">
+            <ReButton text @click="loadNodeDetail"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
+            <ReButton text type="primary" :disabled="!nodeDetail" @click="editNode"><template #icon><ReIcon name="Edit" size="12" /></template>编辑数据</ReButton>
+            <ReButton text type="danger" :disabled="!nodeDetail" @click="deleteNode()"><template #icon><ReIcon name="Delete" size="12" /></template>删除</ReButton>
           </div>
         </div>
 
-        <div v-if="activePath" class="dsm-section">
-          <div class="dsm-section-title">
-            节点详情 - {{ activePath }}
-            <div class="dsm-section-actions">
-              <ReButton text @click="loadNodeDetail"><template #icon><ReIcon name="Refresh" size="12" /></template>刷新</ReButton>
-              <ReButton text type="primary" :disabled="!nodeDetail" @click="editNode"><template #icon><ReIcon name="Edit" size="12" /></template>编辑数据</ReButton>
-              <ReButton text type="danger" :disabled="!nodeDetail" @click="deleteNode()"><template #icon><ReIcon name="Delete" size="12" /></template>删除</ReButton>
+        <template v-if="nodeDetail">
+          <div class="dsm-node-detail">
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">节点路径</span>
+              <span class="dsm-detail-value mono">{{ nodeDetail.path }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">节点类型</span>
+              <ReTag :type="nodeDetail.ephemeral ? 'warning' : 'info'" >
+                {{ nodeDetail.ephemeral ? "临时节点 (Ephemeral)" : "持久节点 (Persistent)" }}
+              </ReTag>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">创建时间 (ctime)</span>
+              <span class="dsm-detail-value">{{ nodeDetail.createdAt || "—" }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">修改时间 (mtime)</span>
+              <span class="dsm-detail-value">{{ nodeDetail.updatedAt || "—" }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">数据版本 (version)</span>
+              <span class="dsm-detail-value">{{ nodeDetail.version }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">子节点版本 (cversion)</span>
+              <span class="dsm-detail-value">{{ (nodeDetail as ZkNodeDetailFull).cversion ?? 0 }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">ACL 版本 (aversion)</span>
+              <span class="dsm-detail-value">{{ (nodeDetail as ZkNodeDetailFull).aversion ?? 0 }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">子节点数 (numChildren)</span>
+              <span class="dsm-detail-value">{{ nodeDetail.numChildren }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">数据长度 (dataLength)</span>
+              <span class="dsm-detail-value">{{ nodeDetail.dataLength }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">创建 zxid (czxid)</span>
+              <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).czxid ?? "—" }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">修改 zxid (mzxid)</span>
+              <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).mzxid ?? "—" }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">子节点 zxid (pzxid)</span>
+              <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).pzxid ?? "—" }}</span>
+            </div>
+            <div class="dsm-detail-row">
+              <span class="dsm-detail-label">临时节点会话 (ephemeralOwner)</span>
+              <span class="dsm-detail-value mono">{{ nodeDetail.ephemeral ? ((nodeDetail as ZkNodeDetailFull).ephemeralOwner ?? "—") : "0 (持久)" }}</span>
             </div>
           </div>
 
-          <template v-if="nodeDetail">
-            <div class="dsm-node-detail">
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">节点路径</span>
-                <span class="dsm-detail-value mono">{{ nodeDetail.path }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">节点类型</span>
-                <ReTag :type="nodeDetail.ephemeral ? 'warning' : 'info'" >
-                  {{ nodeDetail.ephemeral ? "临时节点 (Ephemeral)" : "持久节点 (Persistent)" }}
-                </ReTag>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">创建时间 (ctime)</span>
-                <span class="dsm-detail-value">{{ nodeDetail.createdAt || "—" }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">修改时间 (mtime)</span>
-                <span class="dsm-detail-value">{{ nodeDetail.updatedAt || "—" }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">数据版本 (version)</span>
-                <span class="dsm-detail-value">{{ nodeDetail.version }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">子节点版本 (cversion)</span>
-                <span class="dsm-detail-value">{{ (nodeDetail as ZkNodeDetailFull).cversion ?? 0 }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">ACL 版本 (aversion)</span>
-                <span class="dsm-detail-value">{{ (nodeDetail as ZkNodeDetailFull).aversion ?? 0 }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">子节点数 (numChildren)</span>
-                <span class="dsm-detail-value">{{ nodeDetail.numChildren }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">数据长度 (dataLength)</span>
-                <span class="dsm-detail-value">{{ nodeDetail.dataLength }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">创建 zxid (czxid)</span>
-                <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).czxid ?? "—" }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">修改 zxid (mzxid)</span>
-                <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).mzxid ?? "—" }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">子节点 zxid (pzxid)</span>
-                <span class="dsm-detail-value mono">{{ (nodeDetail as ZkNodeDetailFull).pzxid ?? "—" }}</span>
-              </div>
-              <div class="dsm-detail-row">
-                <span class="dsm-detail-label">临时节点会话 (ephemeralOwner)</span>
-                <span class="dsm-detail-value mono">{{ nodeDetail.ephemeral ? ((nodeDetail as ZkNodeDetailFull).ephemeralOwner ?? "—") : "0 (持久)" }}</span>
-              </div>
+          <div class="dsm-data-section">
+            <div class="dsm-tabs">
+              <div class="dsm-tab" :class="{ active: detailTab === 'data' }" @click="detailTab = 'data'">节点数据</div>
+              <div class="dsm-tab" :class="{ active: detailTab === 'acl' }" @click="openAcl">ACL</div>
             </div>
-
-            <div class="dsm-data-section">
-              <div class="dsm-tabs">
-                <div class="dsm-tab" :class="{ active: detailTab === 'data' }" @click="detailTab = 'data'">节点数据</div>
-                <div class="dsm-tab" :class="{ active: detailTab === 'acl' }" @click="openAcl">ACL</div>
-              </div>
-              <div v-if="detailTab === 'data'" class="dsm-data-block">
-                <div class="dsm-data-title">{{ isJsonData ? "JSON 格式化" : "节点数据 (Data)" }}</div>
-                <textarea class="dsm-data-readonly mono" readonly :value="isJsonData ? formattedJson : (nodeDetail.data || '(空)')" rows="8" />
-              </div>
-              <div v-else class="dsm-data-block">
-                <div class="dsm-data-title">ACL 列表</div>
-                <ReTable :data="aclList" :columns="aclColumns" :loading="aclLoading" stripe border :config="{ pagination: { enable: false } }">
-                  <template #col-perms="{ row }">
-                    <ReTag type="info">{{ (row as unknown as ZkNodeAcl).permsText }}</ReTag>
-                  </template>
-                </ReTable>
-              </div>
+            <div v-if="detailTab === 'data'" class="dsm-data-block">
+              <div class="dsm-data-title">{{ isJsonData ? "JSON 格式化" : "节点数据 (Data)" }}</div>
+              <textarea class="dsm-data-readonly mono" readonly :value="isJsonData ? formattedJson : (nodeDetail.data || '(空)')" rows="8" />
             </div>
-          </template>
-          <div v-else class="dsm-data-section">
-            <ReEmpty :description="nodeLoading ? '正在读取节点详情…' : gap || '未读取到节点详情'" />
+            <div v-else class="dsm-data-block">
+              <div class="dsm-data-title">ACL 列表</div>
+              <ReTable :data="aclList" :columns="aclColumns" :loading="aclLoading" stripe border :config="{ pagination: { enable: false } }">
+                <template #col-perms="{ row }">
+                  <ReTag type="info">{{ (row as unknown as ZkNodeAcl).permsText }}</ReTag>
+                </template>
+              </ReTable>
+            </div>
           </div>
-
-          <div v-if="children.length > 0" class="dsm-children-section">
-            <div class="dsm-data-title">子节点列表</div>
-            <ReTable :data="children" :columns="childColumns" :loading="childLoading" stripe border :config="{ pagination: { enable: false } }">
-              <template #col-type="{ row }">
-                <ReTag :type="(row as unknown as ZkChildNode).ephemeral ? 'warning' : 'info'" >
-                  {{ (row as unknown as ZkChildNode).ephemeral ? "临时" : "持久" }}
-                </ReTag>
-              </template>
-            </ReTable>
-          </div>
+        </template>
+        <div v-else class="dsm-data-section">
+          <ReEmpty :description="nodeLoading ? '正在读取节点详情…' : gap || '未读取到节点详情'" />
         </div>
 
-        <div v-if="!activePath" class="dsm-empty">
-          <ReIcon name="FolderOpened" size="48" class="dsm-empty-icon" />
-          <p>从左侧选择节点查看详情</p>
+        <div v-if="children.length > 0" class="dsm-children-section">
+          <div class="dsm-data-title">子节点列表</div>
+          <ReTable :data="children" :columns="childColumns" :loading="childLoading" stripe border :config="{ pagination: { enable: false } }">
+            <template #col-type="{ row }">
+              <ReTag :type="(row as unknown as ZkChildNode).ephemeral ? 'warning' : 'info'" >
+                {{ (row as unknown as ZkChildNode).ephemeral ? "临时" : "持久" }}
+              </ReTag>
+            </template>
+          </ReTable>
         </div>
-        </div>
-      </template>
-    </ReLayout>
+      </div>
+
+      <div v-if="!activePath" class="dsm-empty">
+        <ReIcon name="FolderOpened" size="48" class="dsm-empty-icon" />
+        <p>从左侧选择节点查看详情</p>
+      </div>
+      </div>
+    </DsWincWorkbench>
 
     <ReDialog v-model="nodeDialogVisible" :title="editing ? '编辑节点数据' : '新建节点'" width="600px">
       <div class="dsm-node-form">
@@ -334,18 +338,19 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
-import ReLayout from "@repo/ui/re-layout";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReRelationGraph from "@repo/ui/re-relation-graph";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
 import "@repo/ui/surface";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import { useAutoRefresh } from "../../composables/useAutoRefresh";
 import { copyToClipboard } from "../../utils/clipboard";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import {
   createZkNode,
   deleteZkNode,
@@ -378,6 +383,8 @@ interface FlatNode {
 }
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** 弹出新页面（standalone /full 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 const rootExpanded = ref(false);
 const treeNodes = ref<FlatNode[]>([]);

@@ -1,14 +1,16 @@
 <script setup lang="ts">
+/**
+ * 数据历史（`/datalake/history`）· 事件流视图。
+ *
+ * 结构：主视觉 → 分片概览读数 → 时间旅行查询（区间 / 按位点 / 按时刻）→ 自绘事件流（位点轨 + 载荷）→ 详情抽屉。
+ * 逻辑与原 ReTable 版一致：只读 `/v2/delta-history/**`，请求参数与 URL 恢复口径不变。
+ */
 import { computed, onMounted, ref } from "vue";
 import { ElDatePicker, ElDrawer, ElInputNumber } from "element-plus";
 import { useRoute } from "vue-router";
 import { getConfig } from "@repo/config";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
-import ReEmpty from "@repo/ui/re-empty";
-import ReSegmented from "@repo/ui/re-segmented";
-import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn } from "@repo/ui/re-table";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import { SHARD_KEY_OPTIONS, type DeltaEventRow, type DeltaOverview, type DeltaShardStat } from "../types/datalake";
 
@@ -47,25 +49,10 @@ const MODE_OPTIONS = [
   { label: "区间", value: "range" },
   { label: "按位点", value: "seq" },
   { label: "按时刻", value: "time" },
-];
+] as const;
 const MODE_LABELS: Record<"seq" | "time" | "range", string> = { range: "区间查询", seq: "按位点时间旅行", time: "按时刻时间旅行" };
 const shardOptionLabels = SHARD_KEY_OPTIONS.map((item: { label: string; value: string }) => item.label).join(" / ");
 
-const columns: ReTableColumn[] = [
-  { prop: "seq", label: "位点", width: 110, align: "right" },
-  { prop: "traceId", label: "追踪", minWidth: 160, showOverflowTooltip: true },
-  { prop: "pipelineId", label: "管线", minWidth: 140, showOverflowTooltip: true },
-  { prop: "serviceId", label: "服务", minWidth: 140, showOverflowTooltip: true },
-  { prop: "ingestTime", label: "受理时刻", width: 180 },
-  { prop: "payloadText", label: "业务数据", minWidth: 360, slot: "payload" },
-  { prop: "action", label: "操作", width: 90, slot: "action", fixed: "right" },
-];
-const displayRows = computed(() =>
-  rows.value.map((row) => ({
-    ...row,
-    payloadText: JSON.stringify(row.payload ?? {}),
-  })),
-);
 const shardLabel = computed(() => {
   const key = overview.value?.shardKey ?? "DAY";
   return SHARD_KEY_OPTIONS.find((item) => item.value === key)?.label ?? key;
@@ -115,9 +102,8 @@ function queryNumber(value: unknown): number | null {
 
 /**
  * 查询后不回写路由：宿主按 fullPath 重挂载页面组件时，旧实例的 router.replace 与
- * 新实例的 route.query watch 会互相覆盖状态（pageNum 递增、pageSize 被洗回默认），
- * 已实测复现「第 3 / 2 页」空表。筛选条件只在挂载时从 URL 恢复一次（深链兼容），
- * 运行期以组件内状态为准，不再改写地址栏。
+ * 新实例的 route.query watch 会互相覆盖状态（pageNum 递增、pageSize 被洗回默认）。
+ * 筛选条件只在挂载时从 URL 恢复一次（深链兼容），运行期以组件内状态为准。
  */
 function restoreFiltersFromUrl(): void {
   const m = queryText(route.query.mode);
@@ -146,7 +132,7 @@ function rangeParams(): { from?: string; to?: string; seqFrom?: number; seqTo?: 
 async function loadPage(): Promise<void> {
   const page = await api.deltaRangePage({ ...rangeParams(), pageNum: pageNum.value, pageSize: pageSize.value });
   applyPage(page);
-  // 越界页（如旧链接带 pageNum=2 但总数只够 1 页）自动收敛到最后一页，避免空页冒充「该区间无事件」
+  // 越界页自动收敛到最后一页，避免空页冒充「该区间无事件」
   if (page.total > 0 && page.pageNum > page.totalPages) {
     const last = await api.deltaRangePage({ ...rangeParams(), pageNum: page.totalPages, pageSize: page.pageSize });
     applyPage(last);
@@ -204,6 +190,11 @@ function onPageSizeChange(next: number): void {
   void query(false);
 }
 
+/** 切换查询口径（分段控件点击即切）。 */
+function pickMode(next: string): void {
+  mode.value = next as typeof mode.value;
+}
+
 /** 重置筛选为区间模式且不限条件。 */
 function resetFilters(): void {
   mode.value = "range";
@@ -214,6 +205,12 @@ function resetFilters(): void {
   seqFrom.value = null;
   seqTo.value = null;
   void query(true);
+}
+
+/** 载荷单行摘要（最多 240 字符）。 */
+function payloadText(row: DeltaEventRow): string {
+  const text = JSON.stringify(row.payload ?? {});
+  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
 }
 
 async function exportCsv(): Promise<void> {
@@ -290,14 +287,17 @@ onMounted(() => {
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">最大位点</span>
             <span class="dl-hero-stat__value">{{ overview?.maxSeq ?? "—" }}</span>
+            <span class="dl-hero-stat__hint">最新受理位点</span>
           </div>
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">事件总数</span>
             <span class="dl-hero-stat__value is-brand">{{ overview?.total ?? "—" }}</span>
+            <span class="dl-hero-stat__hint">本次命中 {{ pageTotal }} 条</span>
           </div>
           <div class="dl-hero-stat">
             <span class="dl-hero-stat__label">有效分片</span>
             <span class="dl-hero-stat__value">{{ nonEmptyShards.length }}</span>
+            <span class="dl-hero-stat__hint">共 {{ overview?.shardTables?.length ?? 0 }} 张分片表</span>
           </div>
         </div>
       </div>
@@ -311,7 +311,7 @@ onMounted(() => {
     </section>
 
     <template v-else>
-      <!-- 概览读数 -->
+      <!-- 读数卡 -->
       <section class="dl-tile-grid dl-enter" aria-label="历史概览">
         <div class="dl-tile dl-tile--info">
           <div class="dl-tile__top">
@@ -327,7 +327,7 @@ onMounted(() => {
           <div class="dl-tile__top">
             <span class="dl-tile__label">事件总数</span>
             <span class="dl-tile__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h10" /></svg>
             </span>
           </div>
           <div class="dl-tile__value">{{ overview?.total ?? "—" }}<small>条</small></div>
@@ -355,12 +355,75 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 分片标签 -->
-      <section v-if="(overview?.shardTables ?? []).length" class="dl-card dl-hist-shards dl-enter">
-        <div class="dl-card__head">
-          <h3 class="dl-card__title">已建分片表 <small>行数 · 受理时间跨度</small></h3>
+      <!-- 时间旅行查询台 -->
+      <section class="dl-card dl-hist-builder dl-enter">
+        <header class="dl-hist-builder__head">
+          <div class="dl-hist-builder__title">
+            <span class="dl-hist-builder__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+            </span>
+            <div>
+              <h3>时间旅行查询</h3>
+              <p>选择口径并填写边界；查询结果写入下方事件流</p>
+            </div>
+          </div>
+          <div class="dl-seg" role="group" aria-label="时间旅行模式">
+            <button
+              v-for="item in MODE_OPTIONS"
+              :key="item.value"
+              type="button"
+              class="dl-seg__item"
+              :class="{ on: mode === item.value }"
+              :aria-pressed="mode === item.value"
+              @click="pickMode(item.value)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+          <span class="dl-card__spacer" />
+          <span class="dl-pill dl-pill--muted">当前生效口径 · {{ MODE_LABELS[appliedMode] }}</span>
+        </header>
+
+        <div class="dl-hist-builder__body">
+          <template v-if="mode === 'seq'">
+            <label class="dl-hist-field">
+              <span>位点（≤）</span>
+              <ElInputNumber v-model="seqAsOf" :min="0" controls-position="right" placeholder="留空取最大位点" style="width: 220px" />
+            </label>
+          </template>
+          <template v-else-if="mode === 'time'">
+            <label class="dl-hist-field is-grow">
+              <span>时刻（≤）</span>
+              <ElDatePicker v-model="timeAsOf" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="请选择时刻" />
+            </label>
+          </template>
+          <template v-else>
+            <label class="dl-hist-field">
+              <span>时间从</span>
+              <ElDatePicker v-model="rangeFrom" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限下界" />
+            </label>
+            <label class="dl-hist-field">
+              <span>时间到</span>
+              <ElDatePicker v-model="rangeTo" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限上界" />
+            </label>
+            <label class="dl-hist-field is-narrow">
+              <span>位点从</span>
+              <ElInputNumber v-model="seqFrom" :min="0" controls-position="right" placeholder="不限" />
+            </label>
+            <label class="dl-hist-field is-narrow">
+              <span>位点到</span>
+              <ElInputNumber v-model="seqTo" :min="0" controls-position="right" placeholder="读到最新" />
+            </label>
+          </template>
+          <div class="dl-hist-builder__actions">
+            <ReButton size="small" type="primary" icon="Search" tip="查询历史事件" show-text :loading="loading" @click="query">查询</ReButton>
+            <ReButton size="small" icon="RefreshLeft" tip="重置筛选条件" show-text @click="resetFilters">重置</ReButton>
+            <ReButton size="small" icon="Download" tip="导出当前口径事件（CSV）" show-text :loading="exporting" @click="exportCsv">导出</ReButton>
+          </div>
         </div>
-        <div class="dl-hist-shard-list">
+
+        <div v-if="(overview?.shardTables ?? []).length" class="dl-hist-shardbar">
+          <span class="dl-hist-shardbar__label">分片表</span>
           <span v-for="table in overview?.shardTables ?? []" :key="table" class="dl-hist-shard-chip">
             <b class="dl-mono">{{ table }}</b>
             <template v-if="shardStatOf(table)">
@@ -369,60 +432,32 @@ onMounted(() => {
             </template>
           </span>
         </div>
-      </section>
-
-      <!-- 过滤面板 -->
-      <section class="dl-card dl-hist-filter dl-enter">
-        <div class="dl-card__head">
-          <h3 class="dl-card__title">时间旅行查询 <small>位点 / 时刻 / 区间三口径</small></h3>
-          <span class="dl-card__spacer" />
-          <ReSegmented v-model="mode" :options="MODE_OPTIONS" aria-label="时间旅行模式" />
-        </div>
-        <div class="dl-hist-filter__body">
-          <template v-if="mode === 'seq'">
-            <label class="dl-hist-field">
-              <span>位点（≤）</span>
-              <ElInputNumber v-model="seqAsOf" :min="0" controls-position="right" placeholder="留空取最大位点" class="dl-hist-num" />
-            </label>
-          </template>
-          <template v-else-if="mode === 'time'">
-            <label class="dl-hist-field is-grow">
-              <span>时刻（≤）</span>
-              <ElDatePicker v-model="timeAsOf" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="请选择时刻" class="dl-hist-date" />
-            </label>
-          </template>
-          <template v-else>
-            <label class="dl-hist-field">
-              <span>时间从</span>
-              <ElDatePicker v-model="rangeFrom" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限下界" class="dl-hist-date" />
-            </label>
-            <label class="dl-hist-field">
-              <span>时间到</span>
-              <ElDatePicker v-model="rangeTo" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限上界" class="dl-hist-date" />
-            </label>
-            <label class="dl-hist-field is-narrow">
-              <span>位点从</span>
-              <ElInputNumber v-model="seqFrom" :min="0" controls-position="right" placeholder="不限" class="dl-hist-num" />
-            </label>
-            <label class="dl-hist-field is-narrow">
-              <span>位点到</span>
-              <ElInputNumber v-model="seqTo" :min="0" controls-position="right" placeholder="读到最新" class="dl-hist-num" />
-            </label>
-          </template>
-          <div class="dl-hist-filter__actions">
-            <ReButton size="small" type="primary" icon="Search" tip="查询历史事件" show-text :loading="loading" @click="query">查询</ReButton>
-            <ReButton size="small" icon="RefreshLeft" tip="重置筛选条件" show-text @click="resetFilters">重置</ReButton>
-            <ReButton size="small" icon="Download" tip="导出当前口径事件（CSV）" show-text :loading="exporting" @click="exportCsv">导出</ReButton>
-          </div>
-        </div>
         <p class="dl-hist-note">
           分片粒度为部署配置项（{{ shardOptionLabels }}，默认按天），切换需改后端
           <code>datalake.history.shard-key</code> 后重启；此处只展示当前生效值，不做运行期切换。
         </p>
       </section>
 
-      <!-- 事件表 -->
-      <section class="dl-card dl-hist-table-card dl-enter">
+      <!-- 事件流 -->
+      <section class="dl-card dl-hist-stream dl-enter">
+        <header class="dl-hist-stream__head">
+          <div class="dl-hist-builder__title">
+            <span class="dl-hist-builder__mark is-alt" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /></svg>
+            </span>
+            <div>
+              <h3>事件流 <small>{{ pageTotal }} 条</small></h3>
+              <p>按位点倒序 · {{ MODE_LABELS[appliedMode] }} · 第 {{ pageNum }} / {{ pageTotalPages || 1 }} 页</p>
+            </div>
+          </div>
+          <span class="dl-card__spacer" />
+          <span class="dl-hist-pager">
+            <ReButton size="small" layout="square" icon="ArrowLeft" tip="上一页" aria-label="历史上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
+            <span class="dl-hist-pager__now">{{ pageNum }} / {{ pageTotalPages || 1 }}</span>
+            <ReButton size="small" layout="square" icon="ArrowRight" tip="下一页" aria-label="历史下一页" :disabled="loading || !pageTotalPages || pageNum >= pageTotalPages" @click="onPageChange(pageNum + 1)" />
+          </span>
+        </header>
+
         <div v-if="bootstrapped && loadError" class="dl-empty dl-hist-inline-empty">
           <span class="dl-empty__icon" aria-hidden="true">!</span>
           <h3 class="dl-empty__title">历史事件暂时不可用</h3>
@@ -435,43 +470,55 @@ onMounted(() => {
           <div class="dl-skel dl-hist-skel-row"></div>
           <div class="dl-skel dl-hist-skel-row"></div>
         </div>
-        <ReTable
-          v-else
-          class="dl-hist-table"
-          table-id="datalake-history"
-          :loading="loading"
-          :layout-table="{ fill: true }"
-          :data="displayRows"
-          :columns="columns"
-          :pagination="false"
-        >
-          <template #toolbar>
-            <span class="dl-hist-hint">命中 {{ pageTotal }} 条（{{ MODE_LABELS[appliedMode] }}）· 第 {{ pageNum }} / {{ pageTotalPages || 1 }} 页</span>
-            <span class="dl-hist-pager">
-              <ReButton size="small" icon="ArrowLeft" tip="上一页" aria-label="历史上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
-              <ReButton size="small" icon="ArrowRight" tip="下一页" aria-label="历史下一页" :disabled="loading || !pageTotalPages || pageNum >= pageTotalPages" @click="onPageChange(pageNum + 1)" />
-              <label class="dl-hist-page-size">每页
-                <select :value="pageSize" class="dl-hist-page-select" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
-                  <option :value="10">10</option>
-                  <option :value="20">20</option>
-                  <option :value="50">50</option>
-                </select>
-              </label>
+        <div v-else-if="!rows.length" class="dl-empty dl-hist-inline-empty">
+          <span class="dl-empty__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /></svg>
+          </span>
+          <h3 class="dl-empty__title">该区间内还没有历史事件</h3>
+          <p class="dl-empty__desc">调整上方口径或边界后再查询；数据湖流水线写入事件后即可在此按位点回溯。</p>
+        </div>
+        <div v-else class="dl-ev-list" :class="{ 'is-loading': loading }">
+          <article v-for="row in rows" :key="row.seq" class="dl-ev">
+            <div class="dl-ev__rail" aria-hidden="true">
+              <span class="dl-ev__dot" />
+              <span class="dl-ev__line" />
+            </div>
+            <div class="dl-ev__main">
+              <div class="dl-ev__top">
+                <span class="dl-ev__seq dl-mono" :title="`位点 ${row.seq}`">#{{ row.seq }}</span>
+                <span class="dl-ev__trace dl-mono" :title="row.traceId || ''">{{ row.traceId || "无追踪标识" }}</span>
+                <span v-if="row.pipelineId" class="dl-ev__tag">管线 {{ row.pipelineId }}</span>
+                <span v-if="row.serviceId" class="dl-ev__tag">服务 {{ row.serviceId }}</span>
+                <span v-if="row.source" class="dl-ev__tag is-muted">{{ row.source }}</span>
+                <span v-for="topic in row.topics ?? []" :key="topic" class="dl-ev__tag is-topic">{{ topic }}</span>
+                <span class="dl-card__spacer" />
+                <time class="dl-ev__time">{{ row.ingestTime || "—" }}</time>
+                <ReButton size="small" layout="square" icon="View" tip="查看事件详情" aria-label="查看事件详情" @click="detailRow = row" />
+              </div>
+              <code class="dl-ev__payload" :title="payloadText(row)">{{ payloadText(row) }}</code>
+            </div>
+          </article>
+        </div>
+
+        <footer v-if="bootstrapped && !loadError && rows.length" class="dl-hist-stream__foot">
+          <span class="dl-hist-foot-count">命中 <b>{{ pageTotal }}</b> 条（{{ MODE_LABELS[appliedMode] }}）· 第 <b>{{ pageNum }}</b> / {{ pageTotalPages || 1 }} 页</span>
+          <span class="dl-card__spacer" />
+          <label class="dl-hist-pagesize">每页
+            <span class="dl-select-wrap">
+              <select :value="pageSize" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
+                <option :value="10">10 条</option>
+                <option :value="20">20 条</option>
+                <option :value="50">50 条</option>
+              </select>
             </span>
-          </template>
-          <template #payload="{ row }">
-            <span class="dl-hist-mono">{{ row.payloadText }}</span>
-          </template>
-          <template #action="{ row }">
-            <ReButton size="small" layout="square" icon="View" tip="查看事件详情" aria-label="查看事件详情" @click="detailRow = row as unknown as DeltaEventRow" />
-          </template>
-          <template #empty>
-            <ReEmpty layout="modern" description="该区间内还没有历史事件" />
-          </template>
-        </ReTable>
+          </label>
+          <ReButton size="small" layout="square" icon="ArrowLeft" tip="上一页" aria-label="历史上一页(底)" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
+          <ReButton size="small" layout="square" icon="ArrowRight" tip="下一页" aria-label="历史下一页(底)" :disabled="loading || !pageTotalPages || pageNum >= pageTotalPages" @click="onPageChange(pageNum + 1)" />
+        </footer>
       </section>
     </template>
 
+    <!-- 事件详情抽屉 -->
     <ElDrawer v-model="detailOpen" title="事件详情" size="560px">
       <template v-if="detailRow">
         <div class="dl-hist-detail-head">
@@ -506,9 +553,50 @@ onMounted(() => {
 .dl-hist { height: 100%; min-height: 0; overflow: auto; }
 .dl-hist-small-value { font-size: 19px; padding-top: 3px; }
 
-/* 分片表标签 */
-.dl-hist-shards { padding-bottom: 4px; }
-.dl-hist-shard-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 12px; }
+/* 查询台 */
+.dl-hist-builder { overflow: hidden; }
+.dl-hist-builder__head,
+.dl-hist-stream__head {
+  display: flex;
+  align-items: center;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.dl-hist-builder__title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dl-hist-builder__mark {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  border: 1px solid var(--brand-300);
+}
+.dl-hist-builder__mark.is-alt { background: var(--bg-fill); color: var(--text-secondary); border-color: var(--border-default); }
+.dl-hist-builder__title h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); display: flex; align-items: baseline; gap: 7px; }
+.dl-hist-builder__title h3 small { font-size: 11px; font-weight: 600; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.dl-hist-builder__title p { margin: 2px 0 0; font-size: 11.5px; color: var(--text-tertiary); line-height: 1.4; }
+.dl-hist-builder__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 14px; padding: 14px 16px 10px; }
+.dl-hist-field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); min-width: 0; }
+.dl-hist-field :deep(.el-date-editor) { width: 210px; }
+.dl-hist-field.is-grow :deep(.el-date-editor) { width: 280px; }
+.dl-hist-field.is-narrow :deep(.el-input-number) { width: 136px; }
+.dl-hist-builder__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.dl-hist-shardbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border-subtle);
+  background: var(--bg-container);
+}
+.dl-hist-shardbar__label { font-size: 10.5px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-tertiary); margin-right: 2px; }
 .dl-hist-shard-chip {
   display: inline-flex;
   align-items: center;
@@ -524,29 +612,92 @@ onMounted(() => {
 .dl-hist-shard-chip b { font-size: 11.5px; font-weight: 650; color: var(--text-primary); }
 .dl-hist-shard-chip em { font-style: normal; color: var(--brand-600); font-weight: 650; white-space: nowrap; }
 .dl-hist-shard-chip small { color: var(--text-tertiary); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 过滤面板 */
-.dl-hist-filter__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 14px; padding: 14px 16px 6px; }
-.dl-hist-field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-tertiary); min-width: 0; }
-.dl-hist-field.is-grow { flex: 0 1 300px; }
-.dl-hist-field.is-narrow { width: 140px; }
-.dl-hist-field :deep(.el-date-editor) { width: 100%; }
-.dl-hist-filter__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; padding-bottom: 1px; }
-.dl-hist-note { margin: 4px 16px 12px; font-size: 11.5px; line-height: 1.6; color: var(--text-tertiary); }
+.dl-hist-note { margin: 0; padding: 0 16px 13px; font-size: 11.5px; line-height: 1.6; color: var(--text-tertiary); }
 .dl-hist-note code { font-family: var(--font-family-mono); color: var(--text-secondary); }
 
-/* 表格卡片 */
-.dl-hist-table-card { flex: 1 1 auto; min-height: 420px; display: flex; flex-direction: column; overflow: hidden; }
-.dl-hist-table { flex: 1 1 auto; min-height: 0; }
+/* 事件流 */
+.dl-hist-stream { display: flex; flex-direction: column; overflow: hidden; }
+.dl-hist-pager { display: inline-flex; align-items: center; gap: 8px; }
+.dl-hist-pager__now { min-width: 48px; text-align: center; font-size: 11.5px; font-weight: 650; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .dl-hist-inline-empty { border: none; margin: 16px; }
 .dl-hist-skeleton { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.dl-hist-skel-row { height: 40px; border-radius: var(--radius-md); }
-.dl-hist-skel-row--head { height: 28px; opacity: 0.75; }
-.dl-hist-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.dl-hist-pager { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
-.dl-hist-page-size { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-tertiary); }
-.dl-hist-page-select { height: 26px; padding: 0 5px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 11.5px; }
-.dl-hist-mono { font-family: var(--font-family-mono); font-size: 11.5px; color: var(--text-secondary); }
+.dl-hist-skel-row { height: 56px; border-radius: var(--radius-md); }
+.dl-hist-skel-row--head { height: 30px; opacity: 0.75; }
+
+.dl-ev-list { display: flex; flex-direction: column; padding: 6px 16px 10px; transition: opacity 150ms var(--ease-out); }
+.dl-ev-list.is-loading { opacity: 0.55; pointer-events: none; }
+.dl-ev { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 12px 0; }
+.dl-ev + .dl-ev { border-top: 1px solid var(--border-subtle); }
+.dl-ev__rail { display: flex; flex-direction: column; align-items: center; padding-top: 3px; }
+.dl-ev__dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--brand-500);
+  box-shadow: 0 0 0 3px var(--brand-50);
+}
+.dl-ev__line { flex: 1 1 auto; width: 1px; margin-top: 4px; background: var(--border-default); opacity: 0.7; }
+.dl-ev:last-child .dl-ev__line { display: none; }
+.dl-ev__main { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.dl-ev__top { display: flex; align-items: center; gap: 7px 8px; flex-wrap: wrap; min-width: 0; }
+.dl-ev__seq {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dl-ev__trace { font-size: 12px; font-weight: 600; color: var(--text-primary); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-ev__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  max-width: 220px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-ev__tag.is-topic { border-color: var(--brand-300); background: var(--brand-50); color: var(--brand-600); }
+.dl-ev__tag.is-muted { color: var(--text-tertiary); }
+.dl-ev__time { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dl-ev__payload {
+  display: block;
+  padding: 8px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-family: var(--font-family-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-hist-stream__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+.dl-hist-foot-count { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.dl-hist-foot-count b { color: var(--text-primary); font-weight: 700; }
+.dl-hist-pagesize { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); }
+.dl-hist-pagesize select { height: 30px; font-size: 11.5px; }
 
 /* 抽屉 */
 .dl-hist-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-subtle); }
@@ -554,6 +705,7 @@ onMounted(() => {
 .dl-hist-detail div { display: flex; gap: 8px; min-width: 0; }
 .dl-hist-detail dt { flex: 0 0 64px; font-size: 12px; color: var(--text-tertiary); }
 .dl-hist-detail dd { margin: 0; font-size: 12.5px; color: var(--text-primary); word-break: break-all; }
+.dl-hist-mono { font-family: var(--font-family-mono); font-size: 11.5px; }
 .dl-hist-json-block { margin-bottom: 14px; }
 .dl-hist-json-block h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 660; color: var(--text-primary); }
 .dl-hist-detail-json {
@@ -565,17 +717,25 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-secondary);
-  background: var(--bg-base);
+  background: var(--bg-fill);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-@media (max-width: 720px) {
-  .dl-hist-filter__actions { margin-left: 0; }
+@media (max-width: 860px) {
+  .dl-hist-builder__actions { margin-left: 0; }
+  .dl-hist-field,
   .dl-hist-field.is-grow,
-  .dl-hist-field.is-narrow { flex: 1 1 100%; width: 100%; }
+  .dl-hist-field.is-narrow { flex: 1 1 100%; }
+  .dl-hist-field :deep(.el-date-editor),
+  .dl-hist-field.is-grow :deep(.el-date-editor) { width: 100%; }
   .dl-hist-detail { grid-template-columns: 1fr; }
+  .dl-ev__trace { max-width: 160px; }
+  .dl-ev__time { order: 9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-ev-list { transition: none; }
 }
 </style>

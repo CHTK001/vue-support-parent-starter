@@ -1,12 +1,31 @@
 
 <template>
-  <div class="dsm tel-page data-workspace data-console">
-    <div class="dsm-toolbar re-surface">
-      <div class="dsm-toolbar-left">
-        <ReIcon name="Share" :size="18" class="dsm-title-icon dsm-neo4j-icon" />
-        <span class="dsm-title">Neo4j 图数据库管理</span>
-      </div>
-      <div class="dsm-toolbar-right">
+  <div class="dsm tel-page data-workspace data-console" :class="{ 'is-fullscreen': isFullscreen }">
+    <!-- Winc 工作台外壳：顶栏（品牌徽标 / 标题 / 状态 / 工具）+ 资源管理器 + 内容区 + Winc 状态栏 -->
+    <DsWincWorkbench
+      v-model:orientation="layoutOrientation"
+      title="Neo4j 图数据库管理"
+      icon="Share"
+      badge="N4"
+      :status-text="loading ? '刷新中' : gap ? '读取失败' : '就绪'"
+      :status-tone="gap ? 'error' : loading ? 'loading' : 'running'"
+      :meta="source ? `${source.host}:${source.port || 7474}` : ''"
+      :show-tabs="false"
+      sidebar-title="资源管理器"
+      sidebar-icon="Share"
+      :sidebar-width="260"
+      :sidebar-min="220"
+      :sidebar-max="520"
+      storage-key="neo4j.explorer.width.v1"
+      :loading="loading"
+      refresh-tip="刷新"
+      refresh-test-id="dsm-btn-refresh"
+      language="Cypher"
+      :workspace="source ? source.name : '未选择数据源'"
+      :breadcrumb="['数据源中心', source ? source.name : '未选择数据源', '图谱浏览']"
+      @refresh="refresh"
+    >
+      <template #toolbar>
         <ReButton
           layout="square"
           :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
@@ -16,26 +35,11 @@
           @click="toggleLayoutOrientation"
         />
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
-        <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
-        <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
+                <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" tip="新建节点" icon="Plus" data-testid="dsm-btn-create" :disabled="!source" @click="openCreateNode" />
         <ReButton layout="square" type="primary" tip="Cypher 查询" icon="Search" data-testid="dsm-btn-query" :disabled="!source" @click="openCypher" />
-      </div>
-    </div>
+      </template>
 
-    <MiddlewareGap :text="gap" @retry="refresh" />
-
-    <ReLayout
-      v-model:orientation="layoutOrientation"
-      class="dsm-body"
-      :show-tabs="false"
-      :show-statusbar="false"
-      :show-explorer-head="false"
-      :sidebar-width="260"
-      :min-width="220"
-      :max-width="520"
-      storage-key="neo4j.explorer.width.v1"
-    >
       <template #sidebar>
         <div class="dsm-sidebar">
         <div class="dsm-tree">
@@ -95,128 +99,128 @@
         </div>
       </template>
 
-      <template #default>
-        <div class="dsm-content">
-        <div class="neo4j-view-tabs">
-          <button
-            v-for="tab in viewTabs"
-            :key="tab.key"
-            class="nvt-btn"
-            :class="{ active: neo4jView === tab.key }"
-            @click="switchView(tab.key)"
-          >
-            {{ tab.label }}
-          </button>
+      <MiddlewareGap v-if="gap" :text="gap" @retry="refresh" />
+
+      <div v-else class="dsm-content">
+      <div class="neo4j-view-tabs">
+        <button
+          v-for="tab in viewTabs"
+          :key="tab.key"
+          class="nvt-btn"
+          :class="{ active: neo4jView === tab.key }"
+          @click="switchView(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div class="dsm-info-card">
+        <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `http://${source.host}:${source.port || 7474}` : "—" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">数据库</span><span class="dsm-info-value mono">{{ source?.database || "neo4j" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ neo4jVersion || "未探测" }}</span></div>
+        <div class="dsm-info-row"><span class="dsm-info-label">版本类型</span><span class="dsm-info-value mono">{{ neo4jEdition || "未探测" }}</span></div>
+        <div class="dsm-info-row">
+          <span class="dsm-info-label">状态</span>
+          <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
         </div>
+      </div>
 
-        <div class="dsm-info-card">
-          <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">连接地址</span><span class="dsm-info-value mono">{{ source ? `http://${source.host}:${source.port || 7474}` : "—" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">数据库</span><span class="dsm-info-value mono">{{ source?.database || "neo4j" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ neo4jVersion || "未探测" }}</span></div>
-          <div class="dsm-info-row"><span class="dsm-info-label">版本类型</span><span class="dsm-info-value mono">{{ neo4jEdition || "未探测" }}</span></div>
-          <div class="dsm-info-row">
-            <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
+      <!-- 概览 -->
+      <div v-show="neo4jView === 'overview'">
+        <div class="dsm-stats-row">
+          <div class="dsm-stat-card">
+            <div class="dsm-stat-value">{{ labelNodeTotal }}</div>
+            <div class="dsm-stat-label">节点总数（按标签汇总）</div>
           </div>
-        </div>
-
-        <!-- 概览 -->
-        <div v-show="neo4jView === 'overview'">
-          <div class="dsm-stats-row">
-            <div class="dsm-stat-card">
-              <div class="dsm-stat-value">{{ labelNodeTotal }}</div>
-              <div class="dsm-stat-label">节点总数（按标签汇总）</div>
-            </div>
-            <div class="dsm-stat-card">
-              <div class="dsm-stat-value">{{ relCountTotal }}</div>
-              <div class="dsm-stat-label">关系总数（按类型汇总）</div>
-            </div>
-            <div class="dsm-stat-card">
-              <div class="dsm-stat-value">{{ nodeLabels.length }}</div>
-              <div class="dsm-stat-label">节点标签</div>
-            </div>
-            <div class="dsm-stat-card">
-              <div class="dsm-stat-value">{{ relTypes.length }}</div>
-              <div class="dsm-stat-label">关系类型</div>
-            </div>
+          <div class="dsm-stat-card">
+            <div class="dsm-stat-value">{{ relCountTotal }}</div>
+            <div class="dsm-stat-label">关系总数（按类型汇总）</div>
           </div>
-
-          <div class="dsm-section">
-            <div class="dsm-section-title">标签统计</div>
-            <ReTable :data="nodeLabels" :columns="labelColumns" :loading="loading" stripe border height="260px" :config="{ pagination: { enable: false } }"/>
+          <div class="dsm-stat-card">
+            <div class="dsm-stat-value">{{ nodeLabels.length }}</div>
+            <div class="dsm-stat-label">节点标签</div>
+          </div>
+          <div class="dsm-stat-card">
+            <div class="dsm-stat-value">{{ relTypes.length }}</div>
+            <div class="dsm-stat-label">关系类型</div>
           </div>
         </div>
 
-        <!-- 图可视化 -->
-        <div v-show="neo4jView === 'graph'" class="neo4j-graph-view">
-          <div class="ngv-toolbar">
-            <span>{{ graphNote || "节点关系采样图（来自 Cypher 采样查询）" }}</span>
-            <ReButton :loading="graphLoading" @click="loadGraph">
-              <template #icon><ReIcon name="Refresh" /></template>重新采样
-            </ReButton>
-          </div>
-          <ReRelationGraph
-            v-if="graphEdges.length > 0"
-            :nodes="relationNodes"
-            :edges="relationEdges"
-            layout="force"
-            height="450px"
-            :minimap="relationNodes.length > 3"
-            :node-size="44"
-            empty-text="采样图无关系可绘制"
-            data-testid="dsm-neo4j-graph"
-            @node-click="onGraphNodeClick"
-          >
-            <template #node-tooltip="{ node }">
-              <div class="ngv-tip-title">{{ node.label }}</div>
-              <div class="ngv-tip-row">id：{{ node.id }}</div>
-            </template>
-          </ReRelationGraph>
-          <ReEmpty v-else :description="graphNote || '暂无采样数据'" />
-          <div v-if="graphNodes.length > 0" class="ngv-legend">
-            <span v-for="(color, label) in nodeColors" :key="label" class="ngv-legend-item">
-              <span class="ngv-legend-dot" :style="{ background: color }"></span>{{ label }}
-            </span>
-          </div>
+        <div class="dsm-section">
+          <div class="dsm-section-title">标签统计</div>
+          <ReTable :data="nodeLabels" :columns="labelColumns" :loading="loading" stripe border height="260px" :config="{ pagination: { enable: false } }"/>
         </div>
+      </div>
 
-        <!-- 节点列表 -->
-        <div v-show="neo4jView === 'nodes'" class="dsm-section">
-          <div class="dsm-section-title">
-            {{ activeLabel ? `${activeLabel} 节点` : "节点列表" }}
-            <ReButton text type="primary" :disabled="!activeLabel" @click="loadNodes">
-              <template #icon><ReIcon name="Refresh" size="12" /></template>重新查询
-            </ReButton>
-          </div>
-          <ReTable
-            :data="nodes"
-            :columns="nodeColumns"
-            :loading="nodeLoading"
-            stripe
-            border
-            height="400px"
-            :context-menu="nodeTableMenu"
-            @context-menu-select="onNodeTableMenuSelect"
-            @row-click="onNodeClick"
-            :config="{ pagination: { enable: false } }"
-          />
-          <div v-if="!activeLabel" class="ngv-hint">从左侧选择一个节点标签后查询其节点</div>
+      <!-- 图可视化 -->
+      <div v-show="neo4jView === 'graph'" class="neo4j-graph-view">
+        <div class="ngv-toolbar">
+          <span>{{ graphNote || "节点关系采样图（来自 Cypher 采样查询）" }}</span>
+          <ReButton :loading="graphLoading" @click="loadGraph">
+            <template #icon><ReIcon name="Refresh" /></template>重新采样
+          </ReButton>
         </div>
+        <ReRelationGraph
+          v-if="graphEdges.length > 0"
+          :nodes="relationNodes"
+          :edges="relationEdges"
+          layout="force"
+          height="450px"
+          :minimap="relationNodes.length > 3"
+          :node-size="44"
+          empty-text="采样图无关系可绘制"
+          data-testid="dsm-neo4j-graph"
+          @node-click="onGraphNodeClick"
+        >
+          <template #node-tooltip="{ node }">
+            <div class="ngv-tip-title">{{ node.label }}</div>
+            <div class="ngv-tip-row">id：{{ node.id }}</div>
+          </template>
+        </ReRelationGraph>
+        <ReEmpty v-else :description="graphNote || '暂无采样数据'" />
+        <div v-if="graphNodes.length > 0" class="ngv-legend">
+          <span v-for="(color, label) in nodeColors" :key="label" class="ngv-legend-item">
+            <span class="ngv-legend-dot" :style="{ background: color }"></span>{{ label }}
+          </span>
+        </div>
+      </div>
 
-        <!-- 关系列表 -->
-        <div v-show="neo4jView === 'rels'" class="dsm-section">
-          <div class="dsm-section-title">
-            关系类型列表
-            <ReButton type="primary" @click="openCreateRel">
-              <template #icon><ReIcon name="Plus" /></template>新建关系
-            </ReButton>
-          </div>
-          <ReTable :data="relTypes" :columns="relColumns" :loading="loading" stripe border height="400px" :config="{ pagination: { enable: false } }"/>
+      <!-- 节点列表 -->
+      <div v-show="neo4jView === 'nodes'" class="dsm-section">
+        <div class="dsm-section-title">
+          {{ activeLabel ? `${activeLabel} 节点` : "节点列表" }}
+          <ReButton text type="primary" :disabled="!activeLabel" @click="loadNodes">
+            <template #icon><ReIcon name="Refresh" size="12" /></template>重新查询
+          </ReButton>
         </div>
+        <ReTable
+          :data="nodes"
+          :columns="nodeColumns"
+          :loading="nodeLoading"
+          stripe
+          border
+          height="400px"
+          :context-menu="nodeTableMenu"
+          @context-menu-select="onNodeTableMenuSelect"
+          @row-click="onNodeClick"
+          :config="{ pagination: { enable: false } }"
+        />
+        <div v-if="!activeLabel" class="ngv-hint">从左侧选择一个节点标签后查询其节点</div>
+      </div>
+
+      <!-- 关系列表 -->
+      <div v-show="neo4jView === 'rels'" class="dsm-section">
+        <div class="dsm-section-title">
+          关系类型列表
+          <ReButton type="primary" @click="openCreateRel">
+            <template #icon><ReIcon name="Plus" /></template>新建关系
+          </ReButton>
         </div>
-      </template>
-    </ReLayout>
+        <ReTable :data="relTypes" :columns="relColumns" :loading="loading" stripe border height="400px" :config="{ pagination: { enable: false } }"/>
+      </div>
+      </div>
+    </DsWincWorkbench>
 
     <!-- Cypher 查询：编辑器与结果区对齐 jdbc 查询页（工具栏方钮 + 三方编辑器 + 结果表） -->
     <ReDialog v-model="cypherVisible" title="Cypher 查询" width="760px">
@@ -345,7 +349,6 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import { View, CopyDocument } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
-import ReLayout from "@repo/ui/re-layout";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
@@ -355,6 +358,7 @@ import ReRelationGraph from "@repo/ui/re-relation-graph";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
+import DsWincWorkbench from "../../components/console/winc/DsWincWorkbench.vue";
 import MiddlewareGap from "../../components/console/MiddlewareGap.vue";
 import DsAutoRefreshSwitch from "../../components/console/DsAutoRefreshSwitch.vue";
 import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.vue";
@@ -363,6 +367,7 @@ import { copyToClipboard } from "../../utils/clipboard";
 import DsmContextMenu from "../../components/console/DsmContextMenu.vue";
 import DbSqlEditor from "../../components/console/DbSqlEditor.vue";
 import { useMiddlewareSource } from "../../utils/middlewareSource";
+import { useConsoleFullscreen } from "../../composables/useConsoleFullscreen";
 import {
   executeNeo4jQuery,
   fetchNeo4jLabels,
@@ -391,6 +396,8 @@ interface GraphEdge {
 }
 
 const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
+/** 弹出新页面（standalone /full 路由，纯组件沉浸式） */
+const { isFullscreen } = useConsoleFullscreen();
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "Neo4j 图数据库"));

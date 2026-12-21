@@ -75,8 +75,19 @@ watch(settings, () => saveDockSettings(settings), { deep: true });
 const feed = useDockFeed(computed(() => props.hostId ?? null));
 const fstate = feed.state;
 const adapters = computed<DockAdapter[]>(() => feed.adapters.value ?? []);
-const info = computed<Record<string, any>>(() => ({ ...(fstate.info ?? {}), ...(fstate.liveInfo ?? {}) }));
 const perf = computed<Record<string, any> | null>(() => fstate.perf);
+const info = computed<Record<string, any>>(() => {
+  const raw: Record<string, any> = { ...(fstate.info ?? {}), ...(fstate.liveInfo ?? {}) };
+  // 处理器温度 / 功耗 / 当前主频：画像缺失时用 perf 快照真实读数补齐（不覆盖已有值）
+  const pc: any = perf.value?.cpu ?? null;
+  if (raw.cpuTempC == null && pc?.temperatureC != null) raw.cpuTempC = pc.temperatureC;
+  if (raw.cpuPowerW == null && pc?.powerW != null) raw.cpuPowerW = pc.powerW;
+  if (raw.cpuFreqMhz == null) {
+    const mhz = pc?.currentMhz ?? pc?.avgFreqMhz;
+    if (mhz != null) raw.cpuFreqMhz = mhz;
+  }
+  return raw;
+});
 
 const metrics = computed(() => ({
   cpu: props.hasMetrics ? clampPct(props.cpu) : 0,
@@ -110,19 +121,27 @@ const processCount = computed<number | null>(() => {
   return null;
 });
 
-/** GPU 摘要（仅当通道提供 GPU 时才出现 GPU 组） */
-const gpuInfo = computed<{ name: string; usage: number | null; vmem: number | null } | null>(() => {
+/** GPU 摘要（仅当通道提供 GPU 时才出现 GPU 组）：温度 / 核心频率 / 功耗 / 风扇取快照里的真实读数 */
+const gpuInfo = computed<{
+  name: string; usage: number | null; vmem: number | null;
+  temp: number | null; freq: number | null; power: number | null; fan: number | null;
+} | null>(() => {
   const list: any[] = Array.isArray(perf.value?.gpus) ? perf.value!.gpus : [];
   const g = list[0] ?? null;
   const name = String(g?.name ?? info.value.gpu ?? "").trim();
   if (!g && !name) return null;
-  const usage = g?.usagePercent ?? info.value.gpuPercent ?? null;
+  const numeric = (v: unknown): number | null => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const usage = numeric(g?.usagePercent ?? info.value.gpuPercent);
   const hasMem = g && (g.memoryUsed != null || g.sharedUsed != null);
   const vmem = hasMem ? (Number(g.memoryUsed) || 0) + (Number(g.sharedUsed) || 0) : null;
   return {
     name: name || "GPU",
-    usage: usage == null || !Number.isFinite(Number(usage)) ? null : Number(usage),
+    usage,
     vmem,
+    temp: numeric(g?.temperatureC ?? info.value.gpuTempC),
+    freq: numeric(g?.coreFreqMhz),
+    power: numeric(g?.powerW ?? info.value.gpuPowerW),
+    fan: numeric(g?.fanPercent),
   };
 });
 
@@ -266,10 +285,10 @@ const cards = computed<DockCard[]>(() => {
     const rows: DockRow[] = [];
     if (r["gpu.usage"]) rows.push({ label: "GPU", value: g.usage == null ? "—" : fmtPct(g.usage), primary: true });
     if (r["gpu.vmem"]) rows.push({ label: "显存", value: g.vmem == null ? "—" : fmtBytes(g.vmem), primary: !r["gpu.usage"] });
-    if (r["gpu.temp"]) rows.push({ label: r["gpu.usage"] ? "温度" : "GPU温度", value: "—", primary: !r["gpu.usage"] && !r["gpu.vmem"] });
-    if (r["gpu.freq"]) rows.push({ label: r["gpu.usage"] ? "频率" : "GPU频率", value: "—", primary: !r["gpu.usage"] && !r["gpu.vmem"] && !r["gpu.temp"] });
-    if (r["gpu.power"]) rows.push({ label: r["gpu.usage"] ? "功耗" : "GPU功耗", value: "—", primary: !r["gpu.usage"] && !r["gpu.vmem"] && !r["gpu.temp"] && !r["gpu.freq"] });
-    if (r["gpu.fan"]) rows.push({ label: r["gpu.usage"] ? "风扇" : "GPU风扇", value: "—", primary: false });
+    if (r["gpu.temp"]) rows.push({ label: r["gpu.usage"] ? "温度" : "GPU温度", value: g.temp == null ? "—" : `${fmt1(g.temp)}°C`, primary: !r["gpu.usage"] && !r["gpu.vmem"] });
+    if (r["gpu.freq"]) rows.push({ label: r["gpu.usage"] ? "频率" : "GPU频率", value: g.freq == null ? "—" : fmtFreq(g.freq), primary: !r["gpu.usage"] && !r["gpu.vmem"] && !r["gpu.temp"] });
+    if (r["gpu.power"]) rows.push({ label: r["gpu.usage"] ? "功耗" : "GPU功耗", value: g.power == null ? "—" : `${fmt1(g.power)}W`, primary: !r["gpu.usage"] && !r["gpu.vmem"] && !r["gpu.temp"] && !r["gpu.freq"] });
+    if (r["gpu.fan"]) rows.push({ label: r["gpu.usage"] ? "风扇" : "GPU风扇", value: g.fan == null ? "—" : `${Math.round(g.fan)}%`, primary: false });
     if (rows.length) out.push({ key: "gpu", label: "GPU", group: "gpu", kind: "gpu", color: DOCK_GROUP_COLOR.gpu, rows });
   }
 
@@ -286,7 +305,16 @@ const cards = computed<DockCard[]>(() => {
       const d: any = Array.isArray(perf.value?.disks) ? [...(perf.value!.disks as any[])].sort((a, b) => (Number(b?.activePercent) || 0) - (Number(a?.activePercent) || 0))[0] : null;
       rows.push({ label: diskIo ? "活动" : "磁盘活动", value: d?.activePercent == null ? "—" : fmtPct(d.activePercent), primary: !diskIo });
     }
-    if (diskTemp) rows.push({ label: diskIo ? "温度" : "磁盘温度", value: "—", primary: !diskIo && !diskActive });
+    if (diskTemp) {
+      // 多块盘取最高温度（与「活动」取最忙一块盘同一口径）
+      const temps = Array.isArray(perf.value?.disks)
+        ? (perf.value!.disks as any[])
+          .map(x => (x?.temperatureC != null && Number.isFinite(Number(x.temperatureC)) ? Number(x.temperatureC) : null))
+          .filter((v): v is number => v != null)
+        : [];
+      const t = temps.length ? Math.max(...temps) : null;
+      rows.push({ label: diskIo ? "温度" : "磁盘温度", value: t == null ? "—" : `${fmt1(t)}°C`, primary: !diskIo && !diskActive });
+    }
     out.push({ key: "disk", label: "磁盘", group: "disk", kind: "disk", color: DOCK_GROUP_COLOR.disk, rows });
   }
 

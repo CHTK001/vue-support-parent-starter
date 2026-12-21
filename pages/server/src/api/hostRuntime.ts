@@ -651,7 +651,7 @@ export const deleteHostEnvVar = (hostId: number, name: string) =>
     .timeout(60_000)
     .then(r => unwrap<string>(r));
 
-/* ---------- 防火墙规则 增/删（按平台经 SPI 下发） ---------- */
+/* ---------- 防火墙规则 增/改/删（按平台经 SPI 下发） ---------- */
 
 /** 防火墙规则新增载荷：name 规则名；direction in/out；action allow/block；protocol tcp/udp；localPort 端口；program 程序路径（可选） */
 export type FirewallRuleInput = {
@@ -663,9 +663,45 @@ export type FirewallRuleInput = {
   program?: string;
 };
 
+/**
+ * 防火墙规则修改载荷（后端 FirewallRuleUpdateVO）。
+ *
+ * <p>定位字段：Windows 用 name（原规则名）；Linux iptables 用 chain + num；macOS pf 用 chain + num。
+ * 其余为目标值：Windows 上空 protocol 表示「协议与端口不改」、空 program 表示「程序路径不改」、
+ * 空 enabled 表示「启用状态不改」、空 newName 表示「不改名」。</p>
+ */
+export type FirewallRuleUpdate = {
+  /** 原规则名（Windows 定位必填） */
+  name?: string;
+  /** 原链名（Linux 定位必填；macOS 锚点，默认 ms-monitor） */
+  chain?: string;
+  /** 原规则序号，从 1 开始（Linux / macOS 定位必填） */
+  num?: number;
+  /** 新规则名（Windows 可选，空表示不改名） */
+  newName?: string;
+  /** 方向：in / out */
+  direction?: string;
+  /** 动作：allow / block */
+  action?: string;
+  /** 协议：tcp / udp；空串表示任意（Windows 上表示不修改协议 / 端口） */
+  protocol?: string;
+  /** 本地端口 */
+  localPort?: string;
+  /** 程序路径（仅 Windows） */
+  program?: string;
+  /** 启用状态（仅 Windows）：'true' 启用 / 'false' 停用 / '' 不修改 */
+  enabled?: string;
+};
+
 /** 新增防火墙规则（按平台经 SPI 下发：Windows netsh advfirewall / Linux iptables / macOS pf） */
 export const addHostFirewallRule = (hostId: number, rule: FirewallRuleInput) =>
   http().post("/ms/system/firewall/add").query({ hostId }).data(rule)
+    .timeout(60_000)
+    .then(r => unwrap<string>(r));
+
+/** 修改防火墙规则（按平台经 SPI 下发：Windows netsh set rule / Linux iptables -R / macOS pf 锚点重写） */
+export const updateHostFirewallRule = (hostId: number, rule: FirewallRuleUpdate) =>
+  http().post("/ms/system/firewall/update").query({ hostId }).data(rule)
     .timeout(60_000)
     .then(r => unwrap<string>(r));
 

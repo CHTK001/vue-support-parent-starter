@@ -24,6 +24,25 @@
     <component v-if="animatedComponent" :is="animatedComponent" :size="animatedSize" />
   </span>
 
+  <!-- Kubai Icons：单个图标由官方 DynamicIcon 按名称懒加载，保留 hover/focus 动效 -->
+  <span
+    v-else-if="isKubai"
+    class="re-icon re-icon__kubai"
+    :style="{
+      width: `${kubaiSize}px`,
+      height: `${kubaiSize}px`,
+      color: color || undefined,
+    }"
+    v-bind="$attrs"
+  >
+    <KubaiDynamicIcon
+      :name="kubaiName"
+      :size="kubaiSize"
+      :color="color || undefined"
+      trigger="auto"
+    />
+  </span>
+
   <!-- HTTP 图床 -->
   <img
     v-else-if="isHttp"
@@ -146,6 +165,8 @@ import { ANIMATED_ICON_PREFIX, isAnimatedIconName, loadAnimatedIcon } from "../.
 import { isColorfulIconName } from "../../colorful/names";
 import { loadColorfulIcon, peekColorfulIcon } from "../../colorful/load";
 import type { ColorfulIconBody } from "../../colorful/types";
+import { isKubaiIconName, kubaiIconName } from "../../kubai/registry";
+import { DynamicIcon as KubaiDynamicIcon } from "kubai-icons-vue/dynamic";
 
 defineOptions({ name: "ReIcon", inheritAttrs: true });
 
@@ -219,6 +240,10 @@ const isColorful = computed(() => isColorfulIconName(effectiveName.value));
 /** 动画图标命名空间：`anim:<lib>:<icon>`（是否已注册另判断） */
 const isAnimated = computed(() => effectiveName.value.startsWith(ANIMATED_ICON_PREFIX));
 
+/** Kubai Icons 命名空间：`kubai:<kebab-case-name>` */
+const isKubai = computed(() => isKubaiIconName(effectiveName.value));
+const kubaiName = computed(() => kubaiIconName(effectiveName.value));
+
 /** 该名字是否真的在注册表里（决定渲染动画组件还是走兜底） */
 const hasAnimatedIcon = computed(() => isAnimatedIconName(effectiveName.value));
 
@@ -232,7 +257,7 @@ const effectiveIcon = computed<string>(() => {
 
 const isHttp = computed(() => httpReg.test(effectiveName.value));
 const isIconify = computed(
-  () => !isAnimated.value && !isColorful.value && iconifyReg.test(effectiveName.value),
+  () => !isAnimated.value && !isColorful.value && !isKubai.value && iconifyReg.test(effectiveName.value),
 );
 
 /** Element Plus 图标解析 */
@@ -357,6 +382,9 @@ function toPixelSize(value: number | string): number {
 /** 上游动画图标只接受数值尺寸（Number prop），字符串尺寸需解析 */
 const animatedSize = computed(() => toPixelSize(props.size));
 
+/** Kubai DynamicIcon 与动画图标一样接收数值尺寸。 */
+const kubaiSize = computed(() => toPixelSize(props.size));
+
 /** 彩色品牌图标：svg 宽高与 viewBox 无关，按 size 给正方形即可 */
 const colorfulSize = computed(() => toPixelSize(props.size));
 
@@ -435,6 +463,13 @@ if (typeof window !== "undefined") {
 }
 /* 动画图标容器：尺寸由 ReIcon 的 size 决定，内部 svg 跟随；居中避免基线偏移 */
 .re-icon__anim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.re-icon__kubai {
   display: inline-flex;
   align-items: center;
   justify-content: center;
