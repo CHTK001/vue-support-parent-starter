@@ -64,28 +64,13 @@ const DEFAULT_KEYS_BY_KIND: Record<string, string[]> = {
  * 无关选项。API_KEY 是通用密钥（AI / 存储 / 支付都可能接入）保留全量；邮件 / 短信 /
  * 手机号 / 银行卡各自收敛到自己的能力域。</p>
  */
+/** 全量能力键（API_KEY 通用密钥按此保留全量，派生保证与目录永远一致） */
+const ALL_TAG_KEYS = ACCOUNT_CAPABILITY_TAGS.map(tag => tag.key);
+
 export const ALLOWED_KEYS_BY_KIND: Record<string, string[]> = {
   EMAIL: ['mail.send', 'mail.inbox', 'api', 'verify', 'webhook'],
   SMS: ['sms', 'api', 'verify', 'webhook'],
-  API_KEY: [
-    'llm',
-    'agent',
-    'api',
-    'verify',
-    'storage',
-    'payment',
-    'device',
-    'web',
-    'oauth',
-    'webhook',
-    'search',
-    'map',
-    'translate',
-    'image',
-    'audio',
-    'video',
-    'data',
-  ],
+  API_KEY: [...ALL_TAG_KEYS],
   TEMP_PHONE: ['sms', 'verify'],
   PHONE: ['sms', 'verify'],
   CREDIT_CARD: ['payment', 'verify'],
