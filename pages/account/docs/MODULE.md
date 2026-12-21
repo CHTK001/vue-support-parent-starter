@@ -40,7 +40,7 @@
 
 ## 5. 任务：进行中
 
-- 新邮件 Socket 推送改账号级开关（2026-12-18）：后端 `MailNewMessagePoller` 总开关缺省开启、Socket 推送读账号 `config.notifySocket`（默认关），提交 `3142dc1ca`；前端账号表单「高级配置」新增「Socket 推送」开关（依附新邮件通知），提交 `02c882de4`。后端 194 部署需换 common-message jar 才生效。
+- 新邮件 Socket 推送改账号级开关（2026-12-18/21 完成）：后端 `MailNewMessagePoller` 总开关缺省开启、Socket 推送读账号 `config.notifySocket`（默认关），提交 `3142dc1ca`；前端账号表单「高级配置」新增「Socket 推送」开关（依附新邮件通知），提交 `02c882de4`。**已部署 194 并浏览器验收 PASS**：common-message jar 换到 `D:\monitor\upgrade-20261202\lib`（新 PID 确认晚于替换），登录账号资产编辑 163 账号→高级配置→两个开关默认关→点击后 `aria-checked=true`→保存 ACC_SAVE 200→回读 `config.notifySocket=true` 持久化→验后还原关闭。截图 `120-账号-Socket推送开关.png`（`D:\ch\验收报告\07-平台能力\邮箱工作台验收\`），证据 `socket3.log`。线上行为：轮询总开关缺省开启，Socket 推送仅该账号开启时经 `SocketSessionTemplate.broadcast("message",…)` 推新邮件，SSE 不受影响。
 - 邮箱工作台第二轮（2026-12-18，代码已提交，浏览器验收 16/16 全过、真实发信已验）：
   - 四层底色：画布 `color-mix(brand-500 16%, --bg-page)`（含两团渐晕）/ 账号树 `--bg-container` 白卡 / 列表 `color-mix(brand-500 6%, --bg-container)` / 阅读区 `--bg-container`；列表选中态改 `--brand-100`。
   - 侧栏底部收成设置图标 + 上弹浮层（账号资产 / 系统设置），点外部与 Esc 收起，把两行常驻入口的空间让给账号树。
