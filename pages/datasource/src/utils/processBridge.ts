@@ -18,7 +18,7 @@
  * @since 4.0.0.51
  */
 import { reactive } from "vue";
-import { publishProcessTask, finishProcessTask, type ProcessTaskPatch } from "@repo/utils";
+import { publishProcessTask, removeProcessTask, finishProcessTask, type ProcessTaskPatch } from "@repo/utils";
 import { subscribeBackupStream, type BackupProgressEvent } from "../api/databaseBackupApi";
 import { subscribeDbCopyTasks, type DbCopyTaskSnapshot } from "../api/dbManageApi";
 import { backupTaskIdFor, mapBackupFrame, mapCopySnapshot } from "./processBridgeMapping";
@@ -183,11 +183,10 @@ export function ensureDbCopyProcessBridge(): void {
   copyHandle = subscribeDbCopyTasks({
     onReady: tasks => {
       copyLink.state = "connected";
-      // ready 会返回台账里的历史任务。历史终态不应污染当前浮层；保留所有运行中任务，
-      // 若没有运行中任务才保留最后一条终态，供刚切页时看到真实结论。
+      // ready 会返回台账里的历史任务。历史终态不应污染当前浮层，只把仍在运行的任务
+      // 交给全局中心；当前任务若已在 ready 前收口，页面随后按 taskId 补拉并发布终态。
       const active = tasks.filter(snap => !(snap.finished === true || (snap.status && snap.status !== "RUNNING")));
-      const visible = active.length ? active : tasks.length ? [tasks[tasks.length - 1]] : [];
-      visible.forEach(snap => applyCopySnapshot(snap));
+      active.forEach(snap => applyCopySnapshot(snap));
       copyListeners.forEach(listener => listener.onReady?.(tasks));
     },
     onTask: task => {

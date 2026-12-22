@@ -3491,7 +3491,9 @@ async function toggleTable(table: string, db: string): Promise<void> {
  * @param table 表名
  */
 function columnsOf(db: string, table: string): DbColumnInfo[] {
-  return tableColumnsCache[tableNodeKey(db, table)] || [];
+  const treeColumns = tableColumnsCache[tableNodeKey(db, table)];
+  if (treeColumns?.length) return treeColumns;
+  return tableMetaCache.get(tableMetaKey(db, table)) || treeColumns || [];
 }
 
 /**
@@ -5431,6 +5433,9 @@ function loadTableColumnsCached(db: string, table: string, force = false): Promi
     .then(cols => {
       const list = cols || [];
       tableMetaCache.set(key, list);
+      // 表页签/大纲与左侧树共享同一份响应式字段缓存；否则表页签已取到字段，
+      // 大纲仍会因只读 tableColumnsCache 而停在「打开一张表」空态。
+      tableColumnsCache[tableNodeKey(db, table)] = list;
       return list;
     })
     .finally(() => {
@@ -10699,7 +10704,12 @@ async function locateCopyTarget(): Promise<void> {
   }
   expandedNodes.value.add("db:" + target.database);
   await loadTables(target.database);
-  activeTable.value = target.table;
+  // 复制完成后立即定位，必须同步准备字段大纲的数据源；树懒加载只会缓存已展开表。
+  await loadTableColumnsCached(target.database, target.table);
+  expandedTables.value.add(`${target.database}.${target.table}`);
+  // 「查看目标表」必须真正打开/切换到目标表页签，不能只改左树的选中值；
+  // 否则用户仍停留在源表页签，按钮看似执行但业务结论没有发生。
+  await openTableData(target.table, target.database);
 }
 
 /**

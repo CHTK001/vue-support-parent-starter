@@ -1,4 +1,4 @@
-模块：@pages/datasource｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datasource｜构建：package.json｜最后更新：2026-12-21
+模块：@pages/datasource｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datasource｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -69,6 +69,7 @@
 - ~~数据源 CDC 能力探测入口（UI，单源 + 批量 + 行徽标 + 生产级验收）~~（2026-12-17，证据：`ScDataSourceView.vue` 新增「探测」方形按钮 + `ReTag` 结果 + 原因/建议列表；左栏工具栏新增「批量探测」方形按钮（探测中换 `Loading` 并旋转、`prefers-reduced-motion` 关动画），并发 3 逐个探测已开启 CDC 的行、汇总提示；单源探测结果回写同一份 `cdcStates`；探测过的行显示 `CDC` 胶囊徽标（`--metric-ok` 绿 / `--sev-p1-text` 红，`title` 带捕获方式或原因）。**浏览器生产级验收 65/65**（A 17 / B 13 / C 7 / D 7 / E 13 / F 8，`crash:null`，截图 `19-`~`40-`）：`pwsh -File temp\cdc-accept\run-seg.ps1 -Seg A|B|C|D|E|F`，探针 `temp\cdc-accept\probe.cjs`，报告 `D:\ch\验收报告\03-数据中心\数据源中心全量逐控件验收\数据源中心全量逐控件验收.md` §十二。**E 段专证「开启并保存」是探测必要条件**：只打开开关未保存 → 按钮仍禁用（E05），保存后重开 → 可用并探测出 `mysql-binlog`（E09–E12），末了还原为未开启（E13）。**F 段专证并发与「失败≠不可用」**：4 个源（48/49/64/72）各发一次（F03），页面内 XHR 计数 `xhrMax=3` 即 worker 上限生效（F05），3 绿 + 1 红、失败源不写徽标（F06）；并修掉「超时被算成不可用」——`catch` 改计 `failed`，文案写「探测失败 M 个（超时或网络异常）」。**探针四条时序坑**：① `ReSwitch` 默认布局是异步 chunk，弹窗刚开时 `.ds-cdc .el-switch` 未挂载；② 保存后要等静默重拉列表再重开弹窗；③ 并发度不能用 Playwright 的 request/response 事件时间算（`loadend` 晚于 axios resolve 会多算一个并发），要在页面内插 XHR 计数并在 `readyState===4` 减；④ vite 依赖预构建要等数量**稳定**（8s 时 1108、之后涨到 1211~1427），只看「>900」会撞 504。**验收中修掉 6 个真实缺陷**：① 探测请求无显式超时（后端挂起时按钮永久 loading）→ 两处都加 `.timeout(20000)`；② `cdcProbeReady` 只看已保存台账值，弹窗里关掉开关仍可点 → 改为「已保存 + 当前表单」都为 1；③ 关掉开关旧结论仍显示 → `watch(form.cdcSupported)` 作废；④ 保存改台账后列表徽标仍显示旧结论 → `save()` 调 `forgetCdcProbe(id)`；⑤ 禁用原因只挂 tooltip（禁用按钮多数浏览器不触发 hover）→ 直接渲染 `.ds-cdc__need`；⑥ 探测入口在「高级设置」折叠区找不到 → 已开启 CDC/共享的源 `openEdit` 自动展开。定向 vue-tsc 触碰文件 0 诊断；编码 BOM=0/FFFD=0）
 
 - ~~长任务进度接进全局过程浮层（数据中心桥接）~~（2026-12-17，证据：真实浏览器 **11/11**（登录 → 真实备份 `POST /run 200` → 全局卡片 `0%→8%` → 同页签切到数据源中心后卡片显示 `70% · 277/398` 且继续 `51%→81%` → 终态「成功 · 1 个文件」→ 最小化/还原 → 终态关闭不复活 → **运行中关闭也不被后续帧顶回来**），截图 11 张与 `results.json` 在 `D:\ch\验收报告\06-设计系统与组件\全局过程任务层与数据中心桥接\`；离线探针中心 10/10、桥接 7/7；顺带修掉缺陷「宿主关闭卡片用 `removeProcessTask` 会被下一帧顶回来」，改为 `dismissProcessTask`）
+- ~~数据库管理台「复制表」任务动作按钮（取消复制 / 重试 / 查看目标表）~~（2026-12-22，证据：真实浏览器 F0–F5 **6/6**；动作中心真实出现 `cancel/locate/retry`，`POST /ms/monitor/db/table/copy=200`，成功后活动页签打开 `process_accept_succ_copy`；夹具清理回读 `collect_accept=219`；报告 `06-设计系统与组件/全局过程任务层与数据中心桥接/全局过程任务层与数据中心桥接.md` §五，截图 `321`–`326`）
 
 - ~~关系画布网格布局~~（2026-12-17，证据：15 条连接时单列 → 网格，真实浏览器截图 `ds-graph-after.png`：14 条台账加载、画布 4 列铺满、缩放 89%（改前 1 列、35%）；monitor 全量 `vite build` 通过；同期修正宿主 alias `@pages/system → pages/system/src` + 通配并修 `main.ts`/`router` 三处深导入）
 
@@ -95,7 +96,7 @@
 
 ## 6. 任务：未完成
 
-- 全局过程层剩余两处未做浏览器实点（2026-12-17 记录）：① 数据库管理台「复制表」任务的动作按钮（取消复制 / 重试 / 查看目标表）——与备份共用 `processBridge` + `setProcessTaskActions`，离线探针已覆盖映射与动作注册，但 `#/db-manager` 的复制流程 UI 未点验；**当前阻塞**：`POST /v2/user/login` 回 `S0503C0000 请先完成人机验证` 而登录页不渲染验证控件（21:30 起 194 被该闸门锁死），且 datasource 私有 fetch 客户端未注入 `X-CSRF-TOKEN`（`/ms` 写请求会 403），需先修鉴权/CSRF；② 同步中心（数据同步）已接 `publishSyncProcessTask` / `finishSyncProcessTask`：点「立即执行」发布「执行中（后端未提供实时进度）」的不确定卡片，结束后用真实读写行数与耗时收口；**未实跑**（执行会真实写目标表，避免污染数据），需专用夹具任务再验。另：备份桥的空闲收敛（终态且无监听 20s 关连接）未单独计时断言。
+- 同步中心（数据同步）已接 `publishSyncProcessTask` / `finishSyncProcessTask`：点「立即执行」发布「执行中（后端未提供实时进度）」的不确定卡片，结束后用真实读写行数与耗时收口；**未实跑**（执行会真实写目标表，避免污染数据），需专用夹具任务再验。另：备份桥的空闲收敛（终态且无监听 20s 关连接）未单独计时断言。
 - 文件表门控夹具恢复（2026-12-16 记录）：`filetable-browser-users` 数据源在末轮 seg4 的「确认删除」路径中被删，UI 建源与 API 建源均未在末轮稳定重建（API 建源返回无输出，UI 建源落到旧产物页面）。复跑前需先按 `type=file` + 路径 `D:\monitor\data\filetable-accept\users.csv` 新建该源（或直接跑 seg2 的建源流程），再跑 seg3/seg4；`run-final.ps1` 已内置「入口 chunk 必须存在于 dist-filetable」的产物校验
 - 数据源管理台剩余可操作控件（2026-12-16 记录，报告 §12.1）：控制台导出执行/数据库文档导出/ER 图/单元格编辑保存/SQL 执行/用户增删/按账号筛选应用；数据源中心驱动库上传删除/运行时管理跳转/数据库文档弹窗/操作日志筛选分页；前置：按同口径补段，逐项真实点击断言并截图
 
@@ -119,6 +120,7 @@
 - 2026-12-21 增强复验：同步日志真实 12 行主表、展开摘要和详情摘要均命中 `ReTag`/`ReCostText`；数据库工具官方来源、真实字节进度和重下载已通过，证据见 `D:\ch\验收报告\03-数据中心\进度列与悬浮明细\进度列与悬浮明细.md` §十一。
 - 当前有效口径：同步日志底条绑筛选总数 `filteredTotal`，统计失败保留旧值并在健康区置过期提示；筛选/关键词必须 `nextTick` 后再 `reload()`；详情过程日志默认折叠堆栈行，阶段划分复用 `phaseOf()`，复制走 `copyToClipboard` 单一实现。
 - 易踩坑：8848 混载时动态 chunk（`ReTable-*.js`）会拉取失败造成表格空白；不要在混载实例上逐控件验收。
+- 过程任务桥当前口径：复制流 ready 帧只向全局中心发布运行中任务，历史终态不污染浮层；Floating 首次挂载立即选最新任务；复制成功用 `dismissProcessTask` 彻底收口。数据库管理台大纲字段统一从 `tableMetaCache` / `tableColumnsCache` 的真实列元数据读取，表页签打开后无需先展开左树即可显示字段。
 - 备份中心两个动作是**无确认直写**（2026-12-17 实证）：`加入队列`（`enqueueBackup`）点击即 `POST` 入队、`立即备份`（`startBackup`）点击即真实发起备份，都没有二次确认框。验收时只能断言「按钮可用（`disabled=false`）」并记录「点击会真实入队/发起备份」，不要点；误点后按精确任务 id 清理 `ms_backup_task` / `ms_backup_task_item` 并回读计数（本轮误入队 id 58，已删除并回到 28/5）。
 - **历史表行内操作在横向虚拟渲染里（2026-12-17 实证）**：历史表 15 列总宽 1788px、容器约 859px，vxe 只把可见列的单元格放进 DOM ——「耗时/开始时间/错误/操作」在横向滚动到最右之前**不存在**，探针按 `button[aria-label="删除产物文件"]` 定位会 0 命中（表象像「行里没有操作按钮」）。正解：先把 `.vxe-table--scroll-x-handle` 的 `scrollLeft` 推到 `scrollWidth` 并派发 `scroll`，等一帧后再取按钮。三页「进度」列逐控件验收末轮：调度 21/21、备份 25/25、同步 9/9，报告 `D:\ch\验收报告\03-数据中心\进度列与悬浮明细\进度列与悬浮明细.md`。
 - 构建产物验收通道（2026-12-16 实测）：Obscura 0.2.9 跑本包 dist 会「壳挂不上」（`#app` 恒 0）或把 `/ms/datasource/list` 等请求重置成 `net::ERR_FAILED`，连置顶后的刷新都拿不到；改用 `DS_USE_PW=1`（`temp\ds-url-tc\ds-write2.cjs` 内置开关）走 Playwright 自带 Chromium + `storageState` 注入登录态，同 dist、同代理，结果可信。自建静态代理时 **`server.keepAliveTimeout = 1` 会掐断响应体、整页 JS 全失败**，必须 ≥30s；代理 API 响应可单独 `Connection: close`。
