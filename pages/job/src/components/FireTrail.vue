@@ -52,10 +52,20 @@ onBeforeUnmount(() => {
 /** 轨迹是按分钟量级的表达式算的，心跳每秒重算一次太浪费：按分钟粒度缓存 */
 const nowMinute = computed(() => Math.floor(now.value / 60_000) * 60_000);
 
-const trail = computed(() => buildFireTrail(props.cron, nowMinute.value, props.past, props.future));
+const trail = computed(() => {
+  const result = buildFireTrail(props.cron, nowMinute.value, props.past, props.future);
+  const actual = Number(props.lastFireTime ?? 0);
+  // 低频 cron 可能在 5 年回溯窗口内只有未来点，仍用台账最后一次真实派发作为历史锚点，
+  // 让轨迹表达「已知实际派发 + 未来计划」，不把空白误解为没有调度。
+  if (!result.past.length && Number.isFinite(actual) && actual > 0) {
+    return { ...result, past: [actual] };
+  }
+  return result;
+});
 
-/** 没有任何可算的点：表达式为空或永不匹配 */
+/** 没有任何可算的点：表达式为空、非法或在回溯窗口内没有匹配 */
 const empty = computed(() => !trail.value.past.length && !trail.value.future.length);
+const emptyText = computed(() => String(props.cron ?? "").trim() ? "无法解析" : "无调度表达式");
 
 /** 最近一个未来点的剩余时间，作为这条轨迹的一句话结论 */
 const nextLeft = computed(() => {
@@ -73,8 +83,11 @@ interface TrailDot {
 
 /** 历史点的悬停说明：写明是「按 cron 推算」，与台账的实际派发时刻区分开 */
 function pastTip(at: number): string {
-  const line = `按 cron 推算 · ${fmtFireTime(new Date(at))}`;
   const actual = Number(props.lastFireTime ?? 0);
+  if (Number.isFinite(actual) && actual > 0 && at === actual) {
+    return `台账最近一次实际派发 · ${fmtFireTime(new Date(at))}`;
+  }
+  const line = `按 cron 推算 · ${fmtFireTime(new Date(at))}`;
   if (!Number.isFinite(actual) || actual <= 0) {
     return `${line}\n台账暂无实际派发记录`;
   }
@@ -107,7 +120,7 @@ const layout = computed(() => {
 </script>
 
 <template>
-  <span v-if="empty" class="collect-num">—</span>
+  <span v-if="empty" class="collect-hint collect-hint--muted" :title="emptyText">{{ emptyText }}</span>
   <span
     v-else
     class="fire-trail"

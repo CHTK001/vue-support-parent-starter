@@ -1109,6 +1109,21 @@ html.skin-spring-festival .koi-avatar-default-frame {
   transform: translateX(-50%);
 }
 
+/* Teleport 到真实侧栏后，上联作为 flex 子项占位，菜单自动缩短，不会被装饰条盖住。 */
+html.skin-spring-festival :is(.el-aside, .layout-column) > .season-deco__couplet--aside:not(.season-deco__couplet--inline) {
+  position: relative !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  order: 10 !important;
+  flex: 0 0 236px !important;
+  width: 42px;
+  height: 236px;
+  margin: 0 auto 26px;
+  transform: none !important;
+}
+
 /* 下联：内容区右下角（与右下窗花错开） */
 .season-deco__couplet--right {
   right: 14px;

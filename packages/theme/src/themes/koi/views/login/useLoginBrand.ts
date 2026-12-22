@@ -1,7 +1,7 @@
 import { computed, toRef } from "vue";
 import { getConfig } from "@repo/config";
 import { resolveAssetUrl } from "@repo/assets";
-import fallbackLogo from "@repo/assets/images/logo/logo.svg";
+import fallbackLogo from "@repo/assets/images/logo/guada-logo.png";
 import { translateConfigText } from "@repo/languages";
 
 /** 登录展示信息统一从系统配置读取，各种外观不自行拼装认证配置。 */

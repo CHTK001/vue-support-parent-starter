@@ -518,7 +518,7 @@ function clearSelection(): void {
 const filteredEmpty = computed<boolean>(() => {
   const m = searchModel.value;
   const picked = (v: unknown) => v !== undefined && v !== null && v !== "";
-  return picked(m.keyword) || picked(m.status) || picked(m.dispatchMode);
+  return picked(m.keyword) || picked(m.status) || picked(m.dispatchMode) || picked(m.taskType);
 });
 
 const jobsEmptyState = computed(() => {
@@ -1665,16 +1665,6 @@ function onFormClosed(): void {
         >
           非本机执行
         </span>
-        <span
-          v-else-if="row.enabled !== true"
-          class="collect-hint collect-hint--muted"
-          title="停用的任务不会被调度器计算下一拍"
-        >已停用</span>
-        <span
-          v-else-if="!row.nextFireTime"
-          class="collect-hint collect-hint--muted"
-          :title="row.handlerRegistered === false ? '处理器未注册，调度器不会为它计算下一拍' : '调度器尚未计算下一拍（首次扫描后出现）'"
-        >未计算</span>
         <FireCountdown
           v-else
           :at="row.nextFireTime"

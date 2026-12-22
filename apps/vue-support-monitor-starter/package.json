@@ -20,6 +20,7 @@
     "@element-plus/icons-vue": "catalog:",
     "@pages/account": "workspace:*",
     "@pages/actuator": "workspace:*",
+    "@pages/album": "workspace:*",
     "@pages/bigscreen": "workspace:*",
     "@pages/cdp": "workspace:*",
     "@pages/channel": "workspace:*",

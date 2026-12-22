@@ -21,14 +21,28 @@ export const datalakeRoutes: RouteConfigsTable[] = [
     meta: { title: "服务管理", icon: "Files", showLink: true, keepAlive: true, rank: 2, isVisible: "1" },
   },
   {
+    path: "/datalake/services/new",
+    name: "DatalakeServiceCreate",
+    // 新建服务沿用完整表单（含基本信息 / 采集器 / 全局绑定 / 入站联调）；已存在的服务进入编排工作台（ReFlowGraph 星轨 / 蓝图两种布局）。
+    component: () => import("../views/ServiceConfigView.vue"),
+    meta: {
+      title: "新建服务",
+      showLink: false,
+      isVisible: "0",
+      rank: 3,
+      activeMenu: "/datalake/services",
+    },
+  },
+  {
     path: "/datalake/services/:id",
     name: "DatalakeServiceConfig",
-    component: () => import("../views/ServiceConfigView.vue"),
+    component: () => import("../views/ServiceStudioView.vue"),
     meta: {
       title: "服务配置",
       showLink: false,
       isVisible: "0",
       rank: 3,
+      keepAlive: true,
       activeMenu: "/datalake/services",
     },
   },

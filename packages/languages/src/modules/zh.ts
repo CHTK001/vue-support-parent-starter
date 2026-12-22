@@ -2013,6 +2013,12 @@ export default {
         address: "服务地址",
         encryption: "加密方式",
         enableEncryption: "启用加密",
+        model: "审查模型名",
+        threshold: "触发阈值",
+        globalEnabled: "全局总开关",
+        globalQps: "全局 QPS",
+        globalBurst: "突发额度",
+        globalDimension: "限流维度",
       },
       fields: {
         allowedOrigins: "跨域来源白名单，逗号分隔；留空 = 不放行任何跨域来源（同源不受影响）",

@@ -1,4 +1,4 @@
-模块：@pages/oauth｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/oauth｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/oauth｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/oauth｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
@@ -36,10 +36,11 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~OAuth 检视区空行徽标与刷新按钮类型收口~~（2026-12-21，证据：`CredentialInspector.vue` 为空行提供完整 badge 默认值，`OAuthCenter.vue` 用 `reloadNow()` 适配原生 click；`vue-tsc -p pages/oauth/tsconfig.json` EXIT=0）
 
 ## 5. 任务：进行中
 
-- 暂无
+- 宿主真实链路复验（开始 2026-12-21）：页面包定向类型检查已通过，待 monitor 登录态与后端可用窗口复跑 OAuth 凭据中心逐控件链路。
 
 ## 6. 任务：未完成
 

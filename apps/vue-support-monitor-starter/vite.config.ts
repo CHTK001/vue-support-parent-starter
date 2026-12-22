@@ -371,6 +371,7 @@ function dropProxyOrigin(): PluginOption {
     if (
       url.startsWith("/ms/") ||
       url.startsWith("/v2/") ||
+      url.startsWith("/album") ||
       url.startsWith("/control") ||
       url.startsWith("/actuator") ||
       isFirstPartyApi(url) ||
@@ -515,6 +516,8 @@ export default createVite({
     "@pages/server": "pages/server",
     // 网络测速（@pages/speedtest）：页面根，业务深导入写 @pages/speedtest/src/...
     "@pages/speedtest": "pages/speedtest",
+    // 相册（@pages/album）：页面根，业务深导入写 @pages/album/src/...
+    "@pages/album": "pages/album",
     // 生成器货架（@pages/generator）：SSH 密钥生成器，页面根，业务深导入写 @pages/generator/src/...
     "@pages/generator": "pages/generator",
     // 软件资源维护（@pages/software）：页面根，业务深导入写 @pages/software/src/...
@@ -557,7 +560,8 @@ export default createVite({
     "@pages/device": "pages/device",
     "@pages/docker": "pages/docker",
     "@pages/acme": "pages/acme",
-    "@pages/release": "pages/release",
+     "@pages/release/utils": "pages/release/src/utils",
+     "@pages/release": "pages/release",
     // pages/tunnel 已交付：内网穿透路由（单页面 TunnelPage，提供方在页内选）
     "@pages/tunnel": "pages/tunnel",
     // 可视化大屏（@pages/bigscreen）：three-screen-lab 七屏整体迁入 pages/screen
@@ -716,6 +720,12 @@ export default createVite({
             console.log(`[DBG] PROXY-ERR ${req?.url} ${err.message}`);
           });
         },
+      },
+      // 相册（spring-api-support-common-album-starter）：/album/** 用户端点，同主后端 8082。
+      // 请求体为 JSON，转发前已由 dropProxyOrigin 摘掉 Origin（避免 CORS 白名单 403）。
+      "/album": {
+        target: apiTarget,
+        changeOrigin: true,
       },
       // 远程控制（spring-support-control-starter）：会话/屏幕/配置 REST。
       // 信令 WebSocket 不走代理，浏览器直连 ws://<host>:10000/webrtc。

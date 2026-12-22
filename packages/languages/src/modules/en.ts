@@ -1990,6 +1990,12 @@ export default {
         address: "Service address",
         encryption: "Encryption mode",
         enableEncryption: "Enable encryption",
+        model: "Moderation model",
+        threshold: "Trigger threshold",
+        globalEnabled: "Global switch",
+        globalQps: "Global QPS",
+        globalBurst: "Burst quota",
+        globalDimension: "Limit dimension",
       },
       fields: {
         allowedOrigins: "CORS origin allowlist, comma separated; empty = allow no cross-origin source",

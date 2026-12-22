@@ -19,6 +19,7 @@ import { Cpu, Coin, Files, Connection, Monitor } from '@element-plus/icons-vue';
 import ReButton from '@repo/ui/re-button';
 import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
 import ReTable, { type ReTableColumn, type ReTableContextMenuProvider } from '@repo/ui/re-table';
+import ArgusHoverPop from './ArgusHoverPop.vue';
 import {
   fetchProcessChildren,
   fetchProcessDetail,
@@ -148,7 +149,7 @@ function openHistory(): void {
 }
 
 /** 每行的派生速率（KB/s）：后端只给累计字节，用两次采样差值算 */
-interface RowRate { readKb: number; writeKb: number; netKb: number }
+interface RowRate { readKb: number; writeKb: number; netKb: number; measured: boolean }
 const rates = ref<Map<number, RowRate>>(new Map());
 let prevSample = new Map<number, { read: number; write: number; at: number }>();
 /** 每个进程自进入页面以来的读写速率样本累计（磁盘视图「平均读取/写入/总速率」的来源） */
@@ -190,7 +191,7 @@ function handleOf(r: ProcessInfo): number | null {
   return typeof v === 'number' && v >= 0 ? v : null;
 }
 function rateOf(r: ProcessInfo): RowRate {
-  return rates.value.get(r.pid) ?? { readKb: 0, writeKb: 0, netKb: 0 };
+  return rates.value.get(r.pid) ?? { readKb: 0, writeKb: 0, netKb: 0, measured: false };
 }
 function pctText(value: number | null | undefined): string {
   return value == null ? '—' : `${Math.round(value)}%`;
@@ -198,8 +199,8 @@ function pctText(value: number | null | undefined): string {
 function countText(value: number | null | undefined): string {
   return value == null ? '—' : Number(value).toLocaleString();
 }
-function rateText(kb: number): string {
-  return kb > 0 ? fmtRate(kb) : '—';
+function rateText(kb: number, measured = false): string {
+  return kb > 0 || measured ? fmtRate(kb) : '—';
 }
 function memText(mb: number): string {
   return fmtMb(mb);
@@ -246,12 +247,13 @@ async function load(silent = false): Promise<void> {
         const writeBytes = toNum(r.ioWriteBytes);
         let readKb = 0;
         let writeKb = 0;
-        if (prev && at - prev.at >= 200) {
+        const measured = !!prev && at - prev.at >= 200;
+        if (measured) {
           const dt = (at - prev.at) / 1000;
           readKb = Math.max(0, (readBytes - prev.read) / 1024 / dt);
           writeKb = Math.max(0, (writeBytes - prev.write) / 1024 / dt);
         }
-        next.set(r.pid, { readKb, writeKb, netKb: toNum(r.networkRxKb) + toNum(r.networkTxKb) });
+        next.set(r.pid, { readKb, writeKb, netKb: toNum(r.networkRxKb) + toNum(r.networkTxKb), measured });
         // 磁盘视图的平均速率：每个有效采样周期（有上一次累计值）累加一次差值速率
         const acc = ioAccum.get(r.pid) ?? { readKb: 0, writeKb: 0, n: 0 };
         if (prev) {
@@ -347,6 +349,7 @@ interface ViewRow {
   readKb: number;
   writeKb: number;
   netKb: number;
+  measured: boolean;
   gpu: number | null;
   threads: number | null;
   handles: number | null;
@@ -358,6 +361,7 @@ interface Totals {
   readKb: number;
   writeKb: number;
   netKb: number;
+  measured: boolean;
   gpu: number | null;
   threads: number | null;
   handles: number | null;
@@ -378,6 +382,7 @@ function viewRowOf(r: ProcessInfo): ViewRow {
     readKb: rate.readKb,
     writeKb: rate.writeKb,
     netKb: rate.netKb,
+    measured: rate.measured,
     gpu: gpuOf(r),
     threads: threadOf(r),
     handles: handleOf(r),
@@ -397,6 +402,7 @@ function totalsOf(list: ViewRow[]): Totals {
     readKb: sumOf(list, r => r.readKb),
     writeKb: sumOf(list, r => r.writeKb),
     netKb: sumOf(list, r => r.netKb),
+    measured: list.some(r => r.measured),
     gpu: anyGpu ? sumOf(list, r => r.gpu ?? 0) : null,
     threads: anyThread ? sumOf(list, r => r.threads ?? 0) : null,
     handles: anyHandle ? sumOf(list, r => r.handles ?? 0) : null,
@@ -698,6 +704,7 @@ const diskRowByKey = computed(() => new Map(diskView.value.map(d => [d.id, d] as
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
   const th = t.closest('.vxe-header--column') as HTMLElement | null;
   if (th) {
     if (viewMode.value === 'disk') {
@@ -730,6 +737,7 @@ function onTableClick(ev: MouseEvent): void {
 function onTableCtx(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
   if (t.closest('.vxe-header--column')) return;
   const tr = t.closest('.vxe-body--row') as HTMLElement | null;
   if (!tr) return;
@@ -747,6 +755,80 @@ function onTableCtx(ev: MouseEvent): void {
   if (it.kind === 'group' && it.group) openMenuForGroup(ev, it.group);
   else if (it.row) openMenuForRow(ev, it.row);
 }
+
+/* ---------------- 行悬停详情浮层 ---------------- */
+
+const hoverPop = ref<{ row: ViewRow; x: number; y: number } | null>(null);
+let hoverTimer: number | null = null;
+let hoverRowEl: HTMLElement | null = null;
+function hideHoverPop(): void {
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverRowEl = null;
+  hoverPop.value = null;
+}
+/** ReTable（vxe）行：在 .ap-tablewrap 上做 mouseover / mouseout 委托（进程列表与磁盘列表共用） */
+function onTableHover(ev: MouseEvent): void {
+  const t = ev.target as HTMLElement | null;
+  if (!t) return;
+  if (t.closest('.vxe-header--column')) return;
+  const tr = t.closest('.vxe-body--row') as HTMLElement | null;
+  if (!tr) return;
+  if (tr === hoverRowEl) return;
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverRowEl = tr;
+  hoverPop.value = null;
+  const key = tr.getAttribute('rowid') || '';
+  let row: ViewRow | null = null;
+  if (viewMode.value === 'disk') {
+    row = diskRowByKey.value.get(key)?.row ?? null;
+  } else {
+    row = tableItemByKey.value.get(key)?.row ?? null;
+  }
+  if (!row) return;
+  const x = ev.clientX;
+  const y = ev.clientY;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = null;
+    if (hoverRowEl === tr) hoverPop.value = { row: row as ViewRow, x, y };
+  }, 280);
+}
+function onTableHoverOut(ev: MouseEvent): void {
+  const related = ev.relatedTarget as Node | null;
+  if (related && hoverRowEl && hoverRowEl.contains(related)) return;
+  hideHoverPop();
+}
+const hoverTitle = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return '';
+  return r.label || r.exe || `PID ${r.pid}`;
+});
+const hoverFields = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return [];
+  return [
+    { label: '映像', value: r.exe || '—', mono: true, muted: !r.exe },
+    { label: '父 PID', value: r.ppid ? String(r.ppid) : '—', mono: true, muted: !r.ppid },
+    { label: 'CPU', value: pctText(r.cpu) },
+    { label: '内存', value: memText(r.memMb) },
+    { label: '磁盘读', value: rateText(r.readKb, r.measured) },
+    { label: '磁盘写', value: rateText(r.writeKb, r.measured) },
+    { label: '网络', value: rateText(r.netKb) },
+    { label: 'GPU', value: pctText(r.gpu) },
+    { label: '线程', value: countText(r.threads) },
+    { label: '句柄', value: countText(r.handles) },
+  ];
+});
+const hoverMessage = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return '';
+  return String((r.raw as Record<string, unknown> | undefined)?.command ?? '').trim();
+});
 
 /** ReTable 表头右键事件（vxe header-cell-menu / element header-contextmenu）→ 打开表头菜单 */
 function onReHeaderCtx(p: { columnProp?: string; event: PointerEvent }): void {
@@ -916,6 +998,7 @@ const headTotals = computed(() => {
     readKb: base.readKb,
     writeKb: base.writeKb,
     netKb: base.netKb,
+    measured: base.measured,
     gpu: w?.gpuPercent ?? base.gpu,
     threads: (w?.threadCount && w.threadCount > 0) ? w.threadCount : base.threads,
     handles: (w?.handleCount && w.handleCount > 0) ? w.handleCount : base.handles,
@@ -929,9 +1012,9 @@ function headTotalText(col: ColKey): string {
     case 'pid': return '';
     case 'cpu': return pctText(h.cpu);
     case 'mem': return h.mem != null ? `${h.mem}%` : memText(h.memFallback);
-    case 'dr': return rateText(h.readKb);
-    case 'dw': return rateText(h.writeKb);
-    case 'io': return rateText(h.readKb + h.writeKb);
+    case 'dr': return rateText(h.readKb, h.measured);
+    case 'dw': return rateText(h.writeKb, h.measured);
+    case 'io': return rateText(h.readKb + h.writeKb, h.measured);
     case 'gpu': return pctText(h.gpu);
     case 'net': return rateText(h.netKb);
     case 'thr': return countText(h.threads);
@@ -985,9 +1068,9 @@ function cellValue(item: TableItem, col: ColKey): string {
       case 'pid': return '';
       case 'cpu': return pctText(t.cpu);
       case 'mem': return memText(t.memMb);
-      case 'dr': return rateText(t.readKb);
-      case 'dw': return rateText(t.writeKb);
-      case 'io': return rateText(t.readKb + t.writeKb);
+      case 'dr': return rateText(t.readKb, t.measured);
+      case 'dw': return rateText(t.writeKb, t.measured);
+      case 'io': return rateText(t.readKb + t.writeKb, t.measured);
       case 'gpu': return pctText(t.gpu);
       case 'net': return rateText(t.netKb);
       case 'thr': return countText(t.threads);
@@ -1000,9 +1083,9 @@ function cellValue(item: TableItem, col: ColKey): string {
     case 'pid': return String(r.pid);
     case 'cpu': return pctText(r.cpu);
     case 'mem': return memText(r.memMb);
-    case 'dr': return rateText(r.readKb);
-    case 'dw': return rateText(r.writeKb);
-    case 'io': return rateText(r.readKb + r.writeKb);
+    case 'dr': return rateText(r.readKb, r.measured);
+    case 'dw': return rateText(r.writeKb, r.measured);
+    case 'io': return rateText(r.readKb + r.writeKb, r.measured);
     case 'gpu': return pctText(r.gpu);
     case 'net': return rateText(r.netKb);
     case 'thr': return countText(r.threads);
@@ -1476,14 +1559,14 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
       command: 'm-copy',
       disabled: !has,
       children: [
-        { label: '名称', command: 'copy-name', shortcut: 'Ctrl+C', disabled: !has },
-        { label: '映像名称', command: 'copy-image', disabled: !has },
-        { label: 'PID', command: 'copy-pid', disabled: !has },
-        { label: '映像路径', command: 'copy-path', disabled: !has || !imgPath },
-        { label: '命令行', command: 'copy-cmd', disabled: !has || !cmdLine },
-        { label: '复制“内存”', command: 'copy-mem', disabled: !has },
+        { label: '名称', icon: 'CopyDocument', command: 'copy-name', shortcut: 'Ctrl+C', disabled: !has },
+        { label: '映像名称', icon: 'Monitor', command: 'copy-image', disabled: !has },
+        { label: 'PID', icon: 'Key', command: 'copy-pid', disabled: !has },
+        { label: '映像路径', icon: 'Link', command: 'copy-path', disabled: !has || !imgPath },
+        { label: '命令行', icon: 'Document', command: 'copy-cmd', disabled: !has || !cmdLine },
+        { label: '复制“内存”', icon: 'Coin', command: 'copy-mem', disabled: !has },
         { separator: true },
-        { label: '详细信息', command: 'copy-detail', shortcut: 'Ctrl+Shift+C', disabled: !has },
+        { label: '详细信息', icon: 'InfoFilled', command: 'copy-detail', shortcut: 'Ctrl+Shift+C', disabled: !has },
       ],
     },
     { label: '详细信息', icon: 'InfoFilled', command: 'detail', shortcut: 'Enter', disabled: !hasPid },
@@ -2044,6 +2127,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
 });
 onBeforeUnmount(() => {
+  hideHoverPop();
   window.removeEventListener('keydown', onKeydown);
 });
 </script>
@@ -2219,6 +2303,9 @@ onBeforeUnmount(() => {
           aria-label="进程列表"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @mouseover="onTableHover"
+          @mouseout="onTableHoverOut"
+          @scroll.passive="hideHoverPop"
         >
           <ReTable
             ref="tableRef"
@@ -2303,6 +2390,9 @@ onBeforeUnmount(() => {
           aria-label="磁盘 I/O 进程列表"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @mouseover="onTableHover"
+          @mouseout="onTableHoverOut"
+          @scroll.passive="hideHoverPop"
         >
           <ReTable
             ref="diskTableRef"
@@ -2511,6 +2601,16 @@ onBeforeUnmount(() => {
     </footer>
 
     <!-- 行右键菜单 -->
+    <ArgusHoverPop
+      :show="!!hoverPop"
+      :x="hoverPop?.x ?? 0"
+      :y="hoverPop?.y ?? 0"
+      :title="hoverTitle"
+      :tag="hoverPop ? `PID ${hoverPop.row.pid}` : ''"
+      :fields="hoverFields"
+      :message="hoverMessage"
+    />
+
     <ReContextMenu
       :items="menuItems"
       :visible="menu.visible"

@@ -50,6 +50,7 @@
 
 ## 5. 任务：进行中
 
+- 间距系统收口（2026-12-21）：最外层页面容器和 hero 不叠加 padding，数据湖页面内部统一使用 `--dl-space-*` 间距变量；主要页面、旧兼容控制台、历史样式、编排编辑器与流程图组件均已接入。`vue-tsc` EXIT=0，编码与 `git diff --check` 通过。
 - 数据湖页面骨架与菜单口径修正（2026-12-21 开始）：共用 `console.css` 增加 `--dl-space-*` 间距变量；`PipelineManageView` 改为工具区固定、内容区 `flex:1/min-height:0/overflow:auto` 的满高工作区；`SubscriptionView` 与旧兼容控制台均不提供新增订阅入口，订阅客户端只由服务端 SPI 注册；`SinkManageView` 保持独立可见菜单。定向 `vue-tsc -p pages/datalake/tsconfig.json --noEmit` EXIT=0，BOM/FFFD/UTF-8 与 `git diff --check` 通过；浏览器复验待 dev 实例稳定。
 
 - 时间回溯查看页 UI 重构（2026-12-21 开始）：源码已将首屏指标切换为 `ReStatsCard`，中段改为 `ReEcharts` 折线图与饼图，查询工具栏统一使用 `ReInput`/`ReSegmented`/`ReButton`，详情与回滚预览改用 `ReTextarea`；保持真实 `/v2/travel/**` 数据与只读回滚语义。定向 `vue-tsc` 未发现本次文件新增错误（现有 `SinkManageView.vue:340` 基线错误仍在），BOM/FFFD/UTF-8 检查通过；浏览器复验待 dev 实例稳定。

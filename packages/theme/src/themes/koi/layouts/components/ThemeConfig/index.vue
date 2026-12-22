@@ -216,7 +216,7 @@
               </div>
             </div>
 
-            <!-- 主题颜色选择器：仅默认皮肤可调；春节皮肤下品牌色由皮肤令牌接管，本段隐藏（联动） -->
+                <!-- 主题颜色选择器：仅默认皮肤可调；两个独立皮肤的品牌色各自由自身令牌接管。 -->
             <div v-if="themeSkin === 'default'" class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Connection /></el-icon>
@@ -1101,7 +1101,7 @@ const themeSkinTabs = computed<ReTabItem[]>(() =>
   })),
 );
 
-// 装饰密度选项（全量 / 标准 / 精简）：仅季节皮肤可见
+// 春节装饰密度选项（全量 / 标准 / 精简）：仅 spring-festival 皮肤可见
 const seasonDensityTabs = computed<ReTabItem[]>(() => [
   { name: "full", label: t("themeConfig.themeSkinTabs.densityFull"), icon: "Sparkle" },
   { name: "standard", label: t("themeConfig.themeSkinTabs.densityStandard"), icon: "MagicStick" },
@@ -2189,7 +2189,7 @@ html.dark .theme-mode-tabs {
   color: var(--el-text-color-secondary);
 }
 
-/* 装饰密度页签：与皮肤页签同款，仅季节皮肤下出现 */
+/* 装饰密度页签：与皮肤页签同款，仅春节皮肤下出现 */
 .theme-skin-density-tabs {
   width: 100%;
   margin-top: 10px;
@@ -2215,7 +2215,7 @@ html.dark .theme-mode-tabs {
   }
 }
 
-/* 登录页在季节皮肤下真锁定：整段灰化且不可交互 */
+/* 登录页皮肤选择在春节与 Pixel 皮肤下锁定：整段灰化且不可交互。 */
 .is-skin-locked {
   opacity: 0.55;
   pointer-events: none;

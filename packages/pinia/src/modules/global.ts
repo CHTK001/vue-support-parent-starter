@@ -57,11 +57,11 @@ const globalStore = defineStore("global", {
       /** 主题模式：light=明亮 / dark=黑暗 / auto=跟随系统 */
       themeMode: "light",
       /**
-       * 主题皮肤（与明暗正交的节日/季节装饰层）：default=默认皮肤（零装饰，默认激活）/
-       * spring-festival=春节皮肤。皮肤只叠装饰与强调色，不改变 light/dark/auto 解析结果。
-       */
-      themeSkin: "default" as "default" | "spring-festival",
-      /** 装饰密度（仅季节皮肤生效）：full=全量 / standard=标准（收飘雪） / minimal=仅剪纸条+角标 */
+        * 主题皮肤（与明暗正交）：default=默认皮肤（零装饰，默认激活）/
+        * spring-festival=春节国潮 / pixel=MC 像素世界。皮肤不改变 light/dark/auto 解析结果。
+        */
+      themeSkin: "default" as "default" | "spring-festival" | "pixel",
+      /** 春节装饰密度（仅 spring-festival 使用）：full / standard / minimal */
       seasonDecoDensity: "full" as "full" | "standard" | "minimal",
       dimension: "default",
       maximize: false,

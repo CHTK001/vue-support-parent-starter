@@ -145,7 +145,20 @@ const emit = defineEmits<{
   (e: "resetQuota", row: CredentialRow): void;
 }>();
 
-const badge = computed(() => (props.row ? badgeOf(props.row) : null));
+const badge = computed(() =>
+  props.row
+    ? badgeOf(props.row)
+    : {
+        state: "off" as const,
+        text: "已停用",
+        callLimit: 0,
+        callCount: 0,
+        quotaRatio: 0,
+        quotaExhausted: false,
+        quotaWarn: false,
+        quotaText: "",
+      },
+);
 const hint = computed(() => (props.row ? rotationHint(props.row) : false));
 
 /** 一次性明文只属于当前选中行（切换选中即清空） */

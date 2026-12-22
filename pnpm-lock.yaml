@@ -975,6 +975,9 @@ importers:
       '@pages/actuator':
         specifier: workspace:*
         version: link:../../pages/actuator
+      '@pages/album':
+        specifier: workspace:*
+        version: link:../../pages/album
       '@pages/bigscreen':
         specifier: workspace:*
         version: link:../../pages/screen
@@ -1032,6 +1035,9 @@ importers:
       '@pages/policy':
         specifier: workspace:*
         version: link:../../pages/policy
+      '@pages/release':
+        specifier: workspace:*
+        version: link:../../pages/release
       '@pages/remote':
         specifier: workspace:*
         version: link:../../pages/remote
@@ -1754,6 +1760,18 @@ importers:
       '@baklavajs/themes':
         specifier: ^2.8.1
         version: 2.8.1
+      '@codemirror/commands':
+        specifier: ^6.11.0
+        version: 6.11.0
+      '@codemirror/language':
+        specifier: ^6.12.4
+        version: 6.12.4
+      '@codemirror/state':
+        specifier: ^6.7.4
+        version: 6.7.4
+      '@codemirror/view':
+        specifier: ^6.43.11
+        version: 6.43.11
       '@element-plus/icons-vue':
         specifier: 'catalog:'
         version: 2.3.2(vue@3.5.45(typescript@5.9.3))
@@ -1907,6 +1925,9 @@ importers:
       framer-motion:
         specifier: 'catalog:'
         version: 13.1.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      highlight.js:
+        specifier: ^11.11.1
+        version: 11.12.0
       katex:
         specifier: ^0.16.47
         version: 0.16.47
@@ -1916,6 +1937,9 @@ importers:
       maplibre-gl:
         specifier: ^6.16.0
         version: 6.16.0
+      marked:
+        specifier: ^16.4.2
+        version: 16.4.2
       motion:
         specifier: 'catalog:'
         version: 13.1.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -2497,6 +2521,40 @@ importers:
       vite-plugin-inspect:
         specifier: ^11.3.3
         version: 11.4.1(@nuxt/kit@4.5.2(magic-string@1.4.5)(oxc-parser@0.153.0)(rolldown@1.2.19)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.62.3)(vite@8.3.8(@types/node@25.9.6)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.104.1)(terser@5.51.2))))(vite@8.3.8(@types/node@25.9.6)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.104.1)(terser@5.51.2))
+      vue-tsc:
+        specifier: 'catalog:'
+        version: 2.2.12(typescript@5.9.3)
+
+  pages/album:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: 'catalog:'
+        version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@repo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@repo/pinia':
+        specifier: workspace:*
+        version: link:../../packages/pinia
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@repo/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
+      element-plus:
+        specifier: 'catalog:'
+        version: 2.14.7(vue@3.5.45(typescript@5.9.3))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.45(typescript@5.9.3)
+      vue-router:
+        specifier: 'catalog:'
+        version: 4.6.4(vue@3.5.45(typescript@5.9.3))
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
       vue-tsc:
         specifier: 'catalog:'
         version: 2.2.12(typescript@5.9.3)
@@ -3670,6 +3728,9 @@ importers:
       '@repo/utils':
         specifier: workspace:*
         version: link:../../packages/utils
+      echarts:
+        specifier: 'catalog:'
+        version: 5.6.0
       element-plus:
         specifier: 'catalog:'
         version: 2.14.7(vue@3.5.45(typescript@5.9.3))
@@ -3680,6 +3741,46 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+
+  pages/release:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: 'catalog:'
+        version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@pages/server':
+        specifier: workspace:*
+        version: link:../server
+      '@repo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@repo/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
+      element-plus:
+        specifier: 'catalog:'
+        version: 2.14.7(vue@3.5.45(typescript@5.9.3))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.45(typescript@5.9.3)
+      vue-router:
+        specifier: 'catalog:'
+        version: 4.6.4(vue@3.5.45(typescript@5.9.3))
+    devDependencies:
+      '@vitejs/plugin-vue':
+        specifier: 'catalog:'
+        version: 6.0.11(vite@8.3.8(@types/node@25.9.6)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.104.1)(terser@5.51.2))(vue@3.5.45(typescript@5.9.3))
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.8(@types/node@25.9.6)(esbuild@0.28.1)(jiti@2.7.0)(sass@1.104.1)(terser@5.51.2)
+      vue-tsc:
+        specifier: 'catalog:'
+        version: 2.2.12(typescript@5.9.3)
 
   pages/remote:
     dependencies:

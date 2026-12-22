@@ -1,13 +1,13 @@
-模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-17
+模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
-- 一句话定位：@repo/theme 模块（vue-support-parent-starter/packages/theme，json 构建）
-- 依赖方向：上游（本模块依赖）／下游（依赖本模块）
-- 边界：归属本模块的业务／不归属（见规则.md R1/R2）
+- 一句话定位：为 Vue 应用提供 koi 主题框架、布局、主题令牌和互斥皮肤的前端包。
+- 依赖方向：消费 `@repo/config`、`@repo/core`、`@repo/languages`、`@repo/pinia`、`@repo/ui` 与 `@repo/utils`；应用通过 `@repo/theme` 装配 koi 框架。
+- 边界：负责主题布局、主题模式/皮肤切换、主题样式与装饰；不承载业务页面和后端业务规则（见 `规则.md` R1/R2）。
 - 装配入口：包入口 ./src/index.ts；exports：.、./koi、./koi/*.ts、./koi/*、./styles/tokens.css、./*、./*.ts、./composables/*
 - 协作契约：提供 SPI：无；消费 SPI：无（ServiceProvider.of 命中 0 处）
-- 协作契约（与相邻模块）：
+- 协作契约（与相邻模块）：主题状态由 `@repo/pinia` 提供，文案由 `@repo/languages` 提供，Re* 控件由 `@repo/ui` 提供；皮肤颜色令牌统一落在 `src/styles/tokens.css`。
 
 ## 2. 功能矩阵
 
@@ -54,6 +54,10 @@
 | 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/statutory.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/statutory.ts |
 | 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendarCategories.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendarCategories.ts |
 | 其余页面/视图（共 87 个） | 支持 | 扫描计数页面文件 87 个 |
+| 主题皮肤注册与互斥切换 | 支持 | `src/useTheme.ts` 的 `THEME_SKINS`、`normalizeThemeSkin` 与 `applyTheme` |
+| 春节大红皮肤与装饰 | 支持 | `src/styles/skins/spring-festival/index.scss`、`SeasonDeco/index.vue`；春节装饰最小壳 11/11 |
+| Pixel MC 像素皮肤 | 支持 | `src/styles/skins/pixel/index.scss` 与 Pixel 隔离视觉报告 10/10 |
+| Pixel 在完整 Koi 宿主中的登录态全控件验收 | 未实测 | 当前只有独立样式壳证据；见 `07-平台能力/主题皮肤像素/主题皮肤像素.md` |
 
 ## 3. SPI 支持矩阵
 
@@ -84,10 +88,9 @@
 - ~~悬浮坞「放大」形态与全控件生产级验收~~（2026-12-16/17，证据：`dockMode` 新增第 4 档 `macos`（指针邻近放大 `1+0.42×(1−d/116)²`、离开复位、激活项名称 + 运行点）；P0「坞条超宽不可滚」修复（`max-width:100vw-32px` + 磁贴区横向/纵向滚动）；P2 四项（折叠按钮/把手 i18n、把手 `aria-expanded`、切形态清理放大变量、放大只写命中半径内元素）；P1 两项（`role=toolbar` + roving tabindex + ←/→/Home/End 漫游 + 焦点放大、按下反馈含激活态 `is-active:active` 同权重覆盖）。登录后真实浏览器 **46/46 PASS**（主流程 36：四档形态、放大 1.42/1.112/1、四向停靠、22 磁贴逐个点开弹层与 Esc、二级卡片真实跳转、配置面板 8 控件、折叠/把手/peek、aria、0 pageerror；尾段 10：键盘 4、按下 1、暗色 2、窄屏 3），主流程 17 张截图在 `06-设计系统与组件/悬浮坞导航生产级验收/`；探针 `temp/dock-accept/probe-dock-prod.mjs` + `probe-dock-tail.mjs`）
 
 - ~~主题配置空状态样式选单去除 modern（同步清洗持久化允许值）~~（2026-12-21，证据：`ReSettingEmptyState.vue` LAYOUTS 仅 el / plot、预览对非 plot 值回落 el；`ThemeConfig/index.vue` 允许值收敛为 `["el", "plot"]`；BOM=0/U+FFFD=0）
+- ~~主题皮肤拆分：春节与像素同级互斥~~（2026-12-21，证据：`THEME_SKINS` 注册 `spring-festival`/`pixel`，Pixel 独立目录与本地 Fusion Pixel/OFL-1.1 资源，`SeasonDeco` 仅春节挂载，密度类仅春节生效；Sass `EXIT=0`；Pixel 最小壳亮/暗两态 **10/10 PASS**，截图与结果在 `07-平台能力/主题皮肤像素/`；源码/文档编码 `BOM=0/STRICT UTF-8/FFFD=0`）
 
 ## 5. 任务：进行中
-
-- 主题皮肤拆分（2026-12-21 开始）：将 MC 像素风作为独立 `pixel` 选项，恢复春节皮肤圆润大红国潮样式并保留不遮挡菜单的上联占位；下一步：迁移 Fusion Pixel 字体及完整 OFL-1.1 许可证、注册皮肤与中英文案、限制装饰密度只对春节显示、分别编译/验收两套皮肤并修正报告。
 
 - 春节皮肤增强 P0+P1（2026-12-16 开始）：装饰层定位改挂 `.route-viewport`（Main scoped 已 `position:relative`）+ `.season-deco{absolute;inset:0}`，删历史 `fixed + left:220px`（曾挂 `.main-wrapper`，实测会盖住页签栏：`deco.y=56` vs 内容区 `y=99`）、顶栏变量去重、`THEME_SKINS` 升为真单一来源（`ThemeSkinValue`/`THEME_SKIN_VALUES`/面板 `themeSkinTabs` 均由注册表派生）、装饰密度扩三档（full/standard/minimal，`standard` 仅收飘雪）、业务面换装（EP 表头暖纸+下沿金线+当前行左竖条+分页红底金环+弹窗/抽屉标题金线+`::selection`+`--el-link-*`；**并补 vxe**：`html.skin-spring-festival[data-vxe-ui-theme="light|dark"]` 覆盖 `--vxe-ui-table-*`，否则 vxe 默认 `#f8f8f9` 压住，业务页全是 vxe 表）。已过：sass 编译 EXIT=0；CSS 契约探针 `temp/skin-accept/p0p1-css-probe.mjs` **14/14**（含 vxe 变量与「历史 fixed 写法已移除」）；静态顶栏/标签探针 `headertag-probe.mjs` **11/11**（两者均已改用 Obscura 运行：`CDP_URL=http://127.0.0.1:9222`，`headertag` 需 `PROBE_DIST=temp/dist-skin-monitor`；Obscura 读不到 `box-shadow`/`transition*`/`::selection` 计算值且无 View Transition，已按「规则文本兜底 + 该项只在 Chromium 断言」处理，连外部实例后必须 `process.exit()`）；运行时 `p0p1-probe.mjs` 首轮 **13/15**（密度三档/absolute/未压侧栏/还原全过），两个 FAIL 已定性为真缺陷并修复（装饰层挂载点、vxe 变量），修复后的运行时复验（装饰层父级/矩形、vxe 表格实色）仍待 8848 稳定窗口；定向 vue-tsc 触碰 6 文件 **0 错误**；2026-12-17 复查：194 处于他方发版维护窗口（`MAINTENANCE_MODE` + 新进程 31160 启动中），本机到 8082 TCP 不可达，运行时两条断言（装饰层父级/矩形、vxe 表格实色）继续挂起，不重启、不 `schtasks /run`。
 
@@ -100,7 +103,7 @@
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 皮肤同步）、`src/styles/skins/spring-festival/index.scss`（春节皮肤，一皮肤一目录，含大红骨架/对联/窗花/烟花画布）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（装饰层挂载 + 点击烟花粒子）
-- 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`）与明暗正交，默认 `default` 零装饰，皮肤只叠装饰套件不改 light/dark/auto 解析；装饰色只经 `--season-*` 令牌
+- 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 互斥皮肤同步）、`src/styles/skins/spring-festival/index.scss`（春节皮肤，一皮肤一目录，含大红骨架/对联/窗花/烟花画布）、`src/styles/skins/pixel/index.scss`（独立 MC 像素皮肤与 Fusion Pixel 字体）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（仅春节装饰层挂载 + 点击烟花粒子）
+- 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`/`pixel`）与明暗正交，三个选项同级互斥；`SeasonDeco` 仅在春节皮肤挂载，装饰密度仅春节显示；像素皮肤只消费 `--pixel-*` 令牌和本地 Fusion Pixel 资源。
 - 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致；koi 转发通用层皮肤的 `@use` 相对路径曾少一层 `../`（`../../../` 应为 `../../../../`，Sass 报 Can't find stylesheet，已用 sass 编译 koi 入口验证 `HAS_SKIN=True`）；头像条目按 `headerItems` 注册表渲染：宿主配了 `other.toolbar.items` 时只渲染列出的条目，`other.toolbar.user:true` 只控显隐开关、不决定是否出现，漏列 `user` 头像环即不存在（system 壳曾因此整段不可达，已补条目）；顶栏大屏入口同样受注册表口径约束：宿主只开 `other.bigscreen.enable` 但不声明 `bigscreen` 条目时入口不渲染，monitor 壳须同时声明条目且用户授权菜单命中 `/alarms`、`/alarm-policies`、`/workbench`、`/monitor/server` 任一路径才显示；大屏页面由宿主经 `bigscreenRegistry` 注册，theme 层不直接依赖 `@pages/bigscreen`，未注册时弹层只显示明确空态；Tooltip 克隆会吞声明式 `aria-expanded`，须对真实 button 持续同步（`MutationObserver`），且 EP Tooltip 只能用默认插槽（无 `#trigger` 插槽）；**顶栏底色实际由 `--koi-surface-header` 决定**（7 个布局都读它），只改 `--el-header-bg-color` 在壁纸/反转态会被覆盖，故皮肤里两者同写、并把季节块放在 theme-vars/wallpaper 之后载入；**EP tag 的 plain/dark 是 `effect` 不是 `type`**（`.el-tag--primary` 与 `.el-tag--plain` 会同时出现），按 type 写规则会让 `effect=dark` 被压成浅底，必须用 `:not(.el-tag--dark):not(.el-tag--plain)` 区分；**皮肤切换动画只在 `changeThemeSkin` 里走 `startViewTransition`**，直接写 store 不触发动画（探针拦截计数为 0 属预期，逐帧证据只能从面板真点拿）；**弹层换装要按 `popper-class` 白名单**（teleport 到 body 后仍受 `html.skin-*` 约束，但不同弹层内部结构差异大，只写通用 `.el-popper` 会漏掉内部条目悬停）；**导航菜单走变量层**（`--el-menu-bg-color` 同时是 `--koi-surface-aside` 的来源，改它即可覆盖 7 个布局，别逐布局写 aside 选择器）；**装饰动画要能停**（切后台挂 `.is-deco-paused` 改 `animation-play-state`，不要用 JS 逐帧改 transform）。
 - 最近一次大任务结论：2026-12-16 顶栏大屏入口完成 UI/功能增强并全绿收口——展厅颜色收敛到明暗两套 `--screen-*` 令牌（字面色值 0）、副标题动态屏数、当前屏说明、单屏失败重试（清缓存+世代）、iframe 动态标题 + `sandbox="allow-scripts"`、减少动态效果停转、弹层标题与加载/失败/重试文案 i18n；期间修掉「全屏作用于舞台导致退出按钮不可见」改为根节点全屏；`vite build` 产物 + preview 上探针 32/32 ALL_PASS（报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md` §9）。此前 2026-12-14 主题皮肤体系与春节皮肤三态验收 31/31 通过（报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）；同日补头像下拉「复制个人信息」并修 system 壳工具栏漏列 `user` 条目（注册表口径下未列条目不渲染、与 `toolbar.user` 开关无关），头像复制 8/8 复验收口；2026-12-15 顶栏大屏入口完成权限门控+弹层复用 `@pages/bigscreen` 展厅改造并通过稳定 `dist` preview 生产级验收 41/41（报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md`），低权限仅作探针观察项、真实低权限账号登录态未实测单列报告 §8

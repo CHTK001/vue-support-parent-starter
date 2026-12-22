@@ -17,7 +17,7 @@ import { onTick } from "../utils/ticker";
 import { CronExpression } from "@repo/utils";
 
 const props = defineProps<{
-  /** 下次触发时刻（毫秒时间戳）；0 / null / 非法值都按"没有目标"处理 */
+  /** 下次触发时刻（毫秒时间戳）；0 / null / 非法值时按调度配置计算 */
   at?: number | null;
   /** 台账未给 nextFireTime 时，用 scheduleType/scheduleTime 在浏览器端计算的兜底时刻。 */
   scheduleType?: string | null;
@@ -47,12 +47,12 @@ onBeforeUnmount(() => {
   unsubscribe = null;
 });
 
-/** 合法的目标时刻；0 表示这一行没有可倒数的目标 */
+/** 合法的目标时刻；没有台账时刻时按调度配置计算原计划 */
 const target = computed(() => {
   const value = Number(props.at ?? 0);
   if (Number.isFinite(value) && value > 0) return value;
-  if (props.enabled !== true || String(props.scheduleType ?? "").toUpperCase() === "NONE") return 0;
   const type = String(props.scheduleType ?? "").toUpperCase();
+  if (type === "NONE") return 0;
   const raw = String(props.scheduleTime ?? "").trim();
   try {
     if (type === "CRON" && raw) return new CronExpression(raw).nextExecutionTime(new Date())?.getTime() ?? 0;
@@ -63,6 +63,8 @@ const target = computed(() => {
 
 /** 第一行：台账里的触发时刻，原样保留 */
 const atText = computed(() => (target.value === 0 ? "—" : fmtMs(target.value)));
+const disabled = computed(() => props.enabled !== true);
+const noSchedule = computed(() => String(props.scheduleType ?? "").toUpperCase() === "NONE");
 
 /** 第二行：剩余 >0 显示倒计时；已到点但台账还没刷新时说明状态，不显示一个负数 */
 const leftText = computed(() => {
@@ -75,11 +77,12 @@ const leftText = computed(() => {
 </script>
 
 <template>
-  <span v-if="target === 0" class="fire-cell fire-cell--muted"><span class="fire-cell__at">未计算</span><span class="fire-cell__left">—</span></span>
-  <span v-else-if="bare" class="fire-cell__left">{{ leftText }}</span>
-  <span v-else class="fire-cell">
-    <span class="fire-cell__at collect-num">{{ atText }}</span>
-    <span class="fire-cell__left">{{ leftText }}</span>
+  <span v-if="noSchedule" class="fire-cell fire-cell--muted"><span class="fire-cell__at">不自动调度</span><span class="fire-cell__left">—</span></span>
+  <span v-else-if="target === 0" class="fire-cell fire-cell--muted"><span class="fire-cell__at">未计算</span><span class="fire-cell__left">{{ disabled ? "已停用" : "—" }}</span></span>
+  <span v-else-if="bare" class="fire-cell__left" :class="{ 'fire-cell--muted': disabled }">{{ disabled ? "已停用" : leftText }}</span>
+  <span v-else class="fire-cell" :class="{ 'fire-cell--muted': disabled }">
+    <span class="fire-cell__at collect-num">{{ disabled ? `原计划 ${atText}` : atText }}</span>
+    <span class="fire-cell__left">{{ disabled ? "已停用" : leftText }}</span>
   </span>
 </template>
 

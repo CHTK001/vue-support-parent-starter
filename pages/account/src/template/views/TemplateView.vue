@@ -1714,31 +1714,66 @@ function onShortcut(event: KeyboardEvent): void {
   min-height: 160px;
 }
 
-.edit-form__vars {
+.field__label {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+
+  .field__tip {
+    width: 14px;
+    height: 14px;
+    font-size: 13px;
+    color: var(--text-tertiary);
+    cursor: help;
+  }
+}
+
+.tpl-var-tip {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.edit-form__vars-label {
+.tpl-var-tip__title {
   font-size: 12px;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.var {
-  padding: 1px 9px;
+.tpl-var-tip__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 420px;
+}
+
+.tpl-var-tip__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 10px;
+  text-align: left;
   font-size: 11px;
-  line-height: 18px;
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border: 1px solid var(--el-color-primary-light-7);
-  border-radius: 999px;
+  line-height: 1.5;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
   cursor: pointer;
-  transition: background 0.15s ease;
+
+  code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    color: var(--el-color-primary);
+  }
+
+  span {
+    color: var(--text-tertiary);
+  }
 
   &:hover {
-    background: var(--el-color-primary-light-8);
+    background: var(--brand-50, var(--el-color-primary-light-9));
+    border-color: var(--brand-300, var(--el-color-primary-light-5));
   }
 }
 

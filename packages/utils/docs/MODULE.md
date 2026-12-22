@@ -1,4 +1,4 @@
-模块：@repo/utils｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/utils｜构建：package.json｜最后更新：2026-12-15
+模块：@repo/utils｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/utils｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
@@ -42,7 +42,7 @@
 
 ## 5. 任务：进行中
 
-- 离线 Worker 响应联合类型复验（开始 2026-12-21）：`packages/ui/re-map` 借宿主检查暴露 `settle()` 的成功/失败联合类型收窄问题；修复后复跑 utils 与 re-map。
+- 离线 Worker 响应联合类型复验已完成（2026-12-21）：`httpOffline.workerClient.ts` 失败分支显式收窄响应；`vue-tsc -p packages/utils/tsconfig.json` EXIT=0，`packages/ui/re-map/tsconfig.json` EXIT=0。
 - 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
 
 ## 6. 任务：未完成

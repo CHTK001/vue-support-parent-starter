@@ -60,17 +60,20 @@ function readTheme() {
     textTertiary: pick("--text-tertiary"),
     textInverse: pick("--text-inverse"),
     border: pick("--border-default", "--el-border-color"),
+    borderStrong: pick("--border-strong", "--border-default"),
     borderSubtle: pick("--border-subtle"),
     radiusMd: pick("--radius-md"),
     radiusLg: pick("--radius-lg"),
     shadowCard: pick("--shadow-sm", "--shadow-md"),
     shadowRaised: pick("--shadow-md", "--shadow-lg"),
+    shadowBrand: pick("--shadow-brand"),
     focusRing: pick("--focus-ring"),
     statusSuccess: pick("--status-success"),
     statusWarning: pick("--status-warning"),
     statusError: pick("--status-error"),
     statusErrorBg: pick("--status-error-bg"),
     statusErrorText: pick("--status-error-text"),
+    selectionBg: pick("--selection-bg"),
     fontFamily: pick("--font-family-base"),
     dark: document.documentElement.classList.contains("dark"),
   };
@@ -88,9 +91,11 @@ function syncFrame(): void {
     return;
   }
   error.value = "";
-  post({ type: "tduck-token", token, name: displayName() });
+  // 先发主题和菜单路由。首帧守卫收到 token 时可能立即 reload，若 token 先发，
+  // 紧随其后的 theme/navigate 会落在正在卸载的旧文档中而丢失。
   post({ type: "tduck-theme", tokens: readTheme() });
   post({ type: "tduck-navigate", path: currentPath.value });
+  post({ type: "tduck-token", token, name: displayName() });
 }
 
 function onLoad(): void {

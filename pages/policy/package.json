@@ -17,7 +17,8 @@
     "@repo/ui": "workspace:*",
     "@repo/utils": "workspace:*",
     "@repo/config": "workspace:*",
-    "@repo/pinia": "workspace:*"
+    "@repo/pinia": "workspace:*",
+    "echarts": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

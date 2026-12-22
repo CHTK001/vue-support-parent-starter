@@ -14,7 +14,7 @@ packages/theme/src/styles/skins/
 └─ ...                            默认皮肤没有目录（themeSkin=default 时不写 html 类、零装饰）
 ```
 
-当前已实现：`spring-festival/`（春节）。
+当前已实现：`spring-festival/`（春节）、`pixel/`（MC 像素世界）。两个皮肤是同级互斥选项。
 
 ## 挂载与生效
 

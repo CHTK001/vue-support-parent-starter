@@ -27,7 +27,7 @@
           实时<span v-if="realtimeStats"> · 活跃用户 {{ realtimeStats.activeOwners }}</span>
         </span>
         <span class="oc-band__time">{{ loadedText }}</span>
-        <button type="button" class="oc-band__refresh" aria-label="刷新凭据列表" @click="reload">
+        <button type="button" class="oc-band__refresh" aria-label="刷新凭据列表" @click="reloadNow">
           <span aria-hidden="true">{{ refreshing ? "刷新中…" : "刷新" }}</span>
         </button>
       </div>
@@ -100,7 +100,7 @@
               <span class="oc__skbar oc__skbar--short" />
             </div>
           </template>
-          <div v-else-if="listError && !rows.length" class="oc__empty"><p>{{ listError }}</p><button type="button" @click="reload">重试</button></div>
+          <div v-else-if="listError && !rows.length" class="oc__empty"><p>{{ listError }}</p><button type="button" @click="reloadNow">重试</button></div>
           <div v-else-if="!rows.length" class="oc__empty">
             <p>还没有凭据</p>
             <p class="oc__empty-sub">点击下方「签发凭据」创建第一个 AppKey 或 AK/SK</p>
@@ -247,6 +247,11 @@ const {
 } = useCredentials();
 
 const refreshing = computed(() => loading.value);
+
+/** 原生 click 事件不能直接把 MouseEvent 当成 reload 的 options。 */
+function reloadNow(): void {
+  void reload();
+}
 
 /** 单类失败提示文案（AppKey / AK/SK 中文名） */
 const failedKindText = computed(() =>

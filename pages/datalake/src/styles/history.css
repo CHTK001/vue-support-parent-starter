@@ -1,4 +1,9 @@
 .dl-hist {
+  --dl-space-1: var(--space-1, 4px);
+  --dl-space-2: var(--space-2, 8px);
+  --dl-space-3: var(--space-3, 12px);
+  --dl-space-4: var(--space-4, 16px);
+  --dl-space-5: var(--space-5, 20px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -16,8 +21,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--dl-space-3);
+  padding: var(--dl-space-4);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   background: var(--bg-container);
@@ -26,14 +31,14 @@
 .dl-hist-overview {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px 32px;
+  gap: var(--dl-space-4) var(--dl-space-8, 32px);
   align-items: flex-start;
 }
 
 .dl-hist-stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dl-space-1);
 }
 
 .dl-hist-stat__label,
@@ -52,13 +57,13 @@
 .dl-hist-shards {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--dl-space-sm, 6px);
 }
 
 .dl-hist-shard-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--dl-space-sm, 6px);
   align-items: center;
 }
 
@@ -70,14 +75,14 @@
 .dl-hist-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: var(--dl-space-2) var(--dl-space-4);
   align-items: flex-end;
 }
 
 .dl-hist-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dl-space-1);
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -108,13 +113,13 @@
 .dl-hist-pager {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dl-space-2);
 }
 
 .dl-hist-page-size {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--dl-space-1);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -156,8 +161,8 @@
 .dl-hist-detail {
   display: grid;
   grid-template-columns: 72px 1fr;
-  gap: var(--space-2) var(--space-3);
-  margin: 0 0 var(--space-4);
+  gap: var(--dl-space-2) var(--dl-space-3);
+  margin: 0 0 var(--dl-space-4);
   font-size: 13px;
 }
 
@@ -175,7 +180,7 @@
   background: var(--bg-fill);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  padding: var(--space-3);
+  padding: var(--dl-space-3);
   font-family: var(--font-family-mono);
   font-size: 12px;
   white-space: pre-wrap;

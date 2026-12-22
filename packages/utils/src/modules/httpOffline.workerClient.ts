@@ -207,7 +207,8 @@ export class HttpOfflineWorkerClient {
     if (response.ok) {
       pending.resolve(response.result);
     } else {
-      pending.reject(new Error(response.error));
+      const failure = response as Extract<OfflineWorkerResponse, { ok: false }>;
+      pending.reject(new Error(failure.error));
     }
   }
 

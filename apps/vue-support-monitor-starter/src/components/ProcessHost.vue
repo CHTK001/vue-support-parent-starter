@@ -40,11 +40,21 @@ function actionsOf(task: unknown): ProcessTaskAction[] {
 function runAction(action: ProcessTaskAction): void {
   void action.run?.();
 }
+
+/** Floating 布局关闭事件允许缺省 taskId；只有带任务标识时才登记关闭。 */
+function handleProcessClose(taskId?: string): void {
+  if (taskId) dismissProcessTask(taskId);
+}
 </script>
 
 <template>
   <Teleport to="body">
-    <ReProgressDialog v-if="tasks.length" layout="floating" :tasks="tasks" @close="dismissProcessTask">
+    <ReProgressDialog
+      v-if="tasks.length"
+      layout="floating"
+      :tasks="tasks"
+      @close="handleProcessClose"
+    >
       <template #actions="{ task }">
         <ReButton
           v-for="action in actionsOf(task)"

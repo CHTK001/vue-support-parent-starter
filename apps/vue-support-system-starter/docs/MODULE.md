@@ -1,4 +1,4 @@
-模块：vue-support-system-starter｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/apps/vue-support-system-starter｜构建：package.json｜最后更新：2026-12-14
+模块：vue-support-system-starter｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/apps/vue-support-system-starter｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
@@ -26,10 +26,11 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~补 `@pages/policy` 宿主接线，修掉整站构建失败（签到/打卡/考勤「打不开」的真因）~~（2026-12-17，证据：`pages/system/src/routes` 引用 `@pages/policy/src/views/PolicyTask.vue`，但宿主缺 `alias["@pages/policy"]`、缺 `package.json` 依赖、缺 `main.ts` 的 `import "@pages/policy"` → `vite build` `UNRESOLVED_IMPORT` 整站失败、dist 停在旧版本。四处已补齐（`vite.config.ts` alias、`package.json` workspace 依赖、根 `tsconfig.json` paths、`src/main.ts` 导入），`npx vite build` `built in 7m45s` 成功；复验四页真实挂载，报告证据 `04-系统/签到与打卡/ui-system-style/`）
 - ~~工具栏补 `user` 条目修复头像不渲染~~（2026-12-14，证据：`app.yaml` 的 `other.toolbar.items` 补 `key: user / visible: true`（原仅 `codecBadge` 一条，按注册表口径未列条目不渲染，与 monitor 壳同口径）；`git diff --check` 通过后重建产物 21:44:46，`dist` 含 `framework-5gTfVkIE.js` 复制文案，本机复验头像复制 8/8，报告 `04-系统/在线用户/在线用户.md` avatar-copy 段）
+- ~~监控页 `ReButtonGroup` 统一改用正式 `ariaLabel` 属性~~（2026-12-21，证据：`pages/system/src/views/monitor/ServerMonitor.vue`、`CacheMonitor.vue` 的 5 个调用点已适配；system focus 复跑后不再出现 `aria-label`/`ariaLabel` 契约错误）
 
 ## 5. 任务：进行中
 
-- system 宿主定向类型检查收口（开始 2026-12-21）：补齐 policy 页面包与 Re* 子路径映射，剩余项按组件契约逐项核对。
+- system 宿主定向类型检查收口（开始 2026-12-21）：policy 与 Re* 路径已接通；本轮 5 个 `ReButtonGroup` 属性错误已清零，整体 focus 仍被既有 `pages/system/src/views/monitor/cards` 的 `gridLayout` / `@repo/monitor-cards` 解析与隐式 any 错误阻塞。
 - 传输加密人眼级生产验收剩余项（2026-12-14 开始；已完成一次性用户新建/开关/编辑/重置取消/删除闭环与配置管理依赖拦截、系统配置传输区搜索回读，当前阻塞：8096 共享实例不稳定、8848 登录态未测；下一步：稳定窗口内复跑 8848 与批量/导入导出/分页大页并落图）
 
 ## 6. 任务：未完成

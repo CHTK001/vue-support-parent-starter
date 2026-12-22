@@ -820,7 +820,8 @@ export interface DatabaseToolView {
   product: string;
   label: string;
   binDir?: string | null;
-  downloadUrl?: string | null;
+  /** 官方来源页面，供用户核对，不是下载任务入参。 */
+  officialUrl?: string | null;
   toolMode?: string | null;
   version?: string | null;
   available?: boolean;
@@ -832,8 +833,6 @@ export interface DatabaseToolView {
 /** 工具保存入参。 */
 export interface DatabaseToolSavePayload {
   binDir?: string | null;
-  downloadUrl?: string | null;
-  toolMode?: string | null;
   version?: string | null;
 }
 
@@ -859,8 +858,6 @@ export const saveDatabaseTool = (product: string, payload: DatabaseToolSavePaylo
     .put(`${B}/tools/${encodeURIComponent(product)}`)
     .data({
       binDir: payload.binDir ?? null,
-      downloadUrl: payload.downloadUrl ?? null,
-      toolMode: payload.toolMode ?? null,
       version: payload.version ?? null,
     })
     .then(r => unwrap<DatabaseToolView>(r));
@@ -871,11 +868,10 @@ export const detectDatabaseTool = (product: string) =>
     .post(`${B}/tools/${encodeURIComponent(product)}/detect`)
     .then(r => unwrap<DatabaseToolView>(r));
 
-/** 启动工具在线下载（仅 portable 工具），返回任务 ID。 */
-export const downloadDatabaseTool = (product: string, url: string) =>
+/** 启动工具在线下载（仅 portable 工具），服务端按产品选择官方直链。 */
+export const downloadDatabaseTool = (product: string) =>
   http()
     .post(`${B}/tools/${encodeURIComponent(product)}/download`)
-    .query({ url })
     .then(r => unwrap<string>(r));
 
 /** 查询工具下载状态。 */

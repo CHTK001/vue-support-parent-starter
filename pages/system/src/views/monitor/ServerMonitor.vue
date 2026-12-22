@@ -966,7 +966,7 @@ function coreRowOpt(index: number): Opt {
             <ReButtonGroup
               class="srv-mode-group srv-mode-group--pill"
               density="compact"
-              aria-label="RESTful 趋势指标"
+              ariaLabel="RESTful 趋势指标"
               :options="restfulModeOptions"
               :model-value="restfulMode"
               @update:model-value="setRestfulMode"
@@ -1180,7 +1180,7 @@ function coreRowOpt(index: number): Opt {
             <ReButtonGroup
               class="srv-mode-group"
               density="compact"
-              aria-label="资源趋势类型"
+              ariaLabel="资源趋势类型"
               :options="trendTabOptions"
               :model-value="trendTab"
               @update:model-value="setTrendTab"
@@ -1336,7 +1336,7 @@ function coreRowOpt(index: number): Opt {
             <ReButtonGroup
               class="srv-mode-group"
               density="compact"
-              aria-label="显示网卡范围"
+              ariaLabel="显示网卡范围"
               :options="networkScopeOptions"
               :model-value="showAllNet ? 'all' : 'primary'"
               @update:model-value="setNetworkScope"
@@ -1344,7 +1344,7 @@ function coreRowOpt(index: number): Opt {
             <ReButtonGroup
               class="srv-mode-group"
               density="compact"
-              aria-label="网卡图表布局"
+              ariaLabel="网卡图表布局"
               :options="networkLayoutOptions"
               :model-value="netLayout"
               @update:model-value="setNetworkLayout"

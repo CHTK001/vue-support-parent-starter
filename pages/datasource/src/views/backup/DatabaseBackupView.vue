@@ -280,7 +280,7 @@ function replaceTool(next: DatabaseToolView): void {
 /**
  * 保存工具配置。
  *
- * <p>只提交可编辑字段（bin 目录 / 下载地址 / 版本）；{@code toolMode} 是服务端
+ * <p>只提交可编辑字段（bin 目录 / 版本）；下载来源与 {@code toolMode} 都是服务端
  * 推导的能力位，不随保存提交。保存后以接口回读结果重新渲染，并校验能力位
  * 没被破坏——避免「界面提示已保存、实际 downloadable 已丢失」的静默降级。</p>
  *
@@ -294,7 +294,6 @@ async function saveTool(tool: DatabaseToolView): Promise<void> {
     const before = tool.downloadable === true;
     const saved = await saveDatabaseTool(tool.product, {
       binDir: draft.binDir.trim(),
-      downloadUrl: tool.downloadUrl ?? null,
       version: tool.version,
     });
     replaceTool(saved);
@@ -327,17 +326,17 @@ async function detectTool(tool: DatabaseToolView): Promise<void> {
 /** 启动在线下载（仅 portable 工具）。 */
 async function downloadTool(tool: DatabaseToolView): Promise<void> {
   const draft = toolDrafts[tool.product];
-  if (!draft || !tool.downloadUrl) {
-    message.warning("当前数据库工具没有官方可下载地址");
+  if (!draft || !tool.downloadable) {
+    message.warning("当前数据库工具没有可用的官方压缩包直链");
     return;
   }
   toolBusy[tool.product] = true;
   try {
-    const id = await downloadDatabaseTool(tool.product, tool.downloadUrl);
+    const id = await downloadDatabaseTool(tool.product);
     toolDownloads[tool.product] = {
       id,
       product: tool.product,
-      url: tool.downloadUrl,
+      url: tool.officialUrl ?? "",
       state: "RUNNING",
       totalBytes: -1,
       downloadedBytes: 0,
@@ -349,6 +348,25 @@ async function downloadTool(tool: DatabaseToolView): Promise<void> {
   } finally {
     toolBusy[tool.product] = false;
   }
+}
+
+/** 下载按钮内的真实字节进度；总量未知时使用不确定进度条。 */
+function toolDownloadProgress(tool: DatabaseToolView): number | undefined {
+  const task = toolDownloads[tool.product];
+  if (!task || task.state !== "RUNNING") return undefined;
+  if (task.totalBytes <= 0) return -1;
+  return Math.max(0, Math.min(100, Math.round(task.downloadedBytes / task.totalBytes * 100)));
+}
+
+/** 下载按钮文案与后端真实状态同步，避免普通 el 布局吞掉 ReButton 的 progress prop。 */
+function toolDownloadLabel(tool: DatabaseToolView): string {
+  const task = toolDownloads[tool.product];
+  if (!task || task.state === "FAILURE" || task.state === "SUCCESS") return task ? "重新下载" : "下载";
+  if (task.state !== "RUNNING") return "下载";
+  if (task.totalBytes > 0) {
+    return `下载中 ${Math.round(task.downloadedBytes / task.totalBytes * 100)}%`;
+  }
+  return "下载中…";
 }
 
 /** 开始轮询下载进度。 */
@@ -3109,6 +3127,7 @@ onBeforeUnmount(() => {
             </ReTag>
             <span v-if="tool.version" class="dbb-muted dbb-tool__version">{{ tool.version }}</span>
             <span class="dbb-muted dbb-tool__note">{{ tool.note }}</span>
+            <a v-if="tool.officialUrl" class="dbb-tool__source" :href="tool.officialUrl" target="_blank" rel="noopener noreferrer">官方来源</a>
           </div>
           <template v-if="toolDrafts[tool.product] && tool.toolMode !== 'none'">
             <div class="dbb-tool__body">
@@ -3118,10 +3137,10 @@ onBeforeUnmount(() => {
                   v-if="tool.downloadable"
                   size="small"
                   :loading="toolBusy[tool.product]"
-                  :progress="toolDownloads[tool.product]?.state === 'RUNNING' && toolDownloads[tool.product].totalBytes > 0 ? Math.round(toolDownloads[tool.product].downloadedBytes / toolDownloads[tool.product].totalBytes * 100) : undefined"
-                  :disabled="toolBusy[tool.product] || !tool.downloadUrl"
+                  :progress="toolDownloadProgress(tool)"
+                  :disabled="toolBusy[tool.product] || toolDownloads[tool.product]?.state === 'RUNNING' || !tool.downloadable"
                   @click="downloadTool(tool)"
-                >{{ toolDownloads[tool.product]?.state === 'RUNNING' ? '下载中' : toolDownloads[tool.product]?.state === 'FAILURE' ? '重新下载' : toolDownloads[tool.product]?.state === 'SUCCESS' ? '重新下载' : '下载' }}</ReButton>
+                >{{ toolDownloadLabel(tool) }}</ReButton>
                 <ReButton size="small" :loading="toolBusy[tool.product]" @click="saveTool(tool)">保存</ReButton>
                 <ReButton size="small" :loading="toolBusy[tool.product]" @click="detectTool(tool)">检测</ReButton>
               </div>
@@ -4429,6 +4448,13 @@ onBeforeUnmount(() => {
 .dbb-tool__note {
   font-size: 12px;
 }
+.dbb-tool__source {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--brand-600);
+  text-decoration: none;
+}
+.dbb-tool__source:hover { text-decoration: underline; }
 .dbb-tool__body {
   display: flex;
   flex-direction: column;

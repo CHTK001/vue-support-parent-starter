@@ -164,17 +164,18 @@ function buildDemoPoints(key: RangeKey): DemoHostPoint[] {
   const out: DemoHostPoint[] = [];
   for (let idx = 0; idx < n; idx++) {
     const t = nowSec - (n - 1 - idx) * step;
-    const slot = Math.floor(idx / 3);
-    const r = (s: number) => seeded(slot * 17 + s * 3.1);
-    const cpuV = Math.max(32, Math.min(100, 68 + Math.sin(idx / 9) * 20 + (r(1) - 0.5) * 16));
-    const memV = 19850 + Math.sin(idx / 11) * 700 + (r(2) - 0.5) * 320;
-    const burst = r(3) > 0.55;
-    const diskRV = (burst ? 60 + r(4) * 330 : r(4) * 24) * 1024;
-    const diskWV = (r(5) * 8) * 1024;
-    const netRV = (0.7 + r(6) * 2.6) * 1024;
-    const netTV = (0.2 + r(7) * 0.8) * 1024;
-    const gpuV = Math.max(5, Math.min(62, 28 + Math.sin(idx / 7) * 10 + (r(8) - 0.5) * 14));
-    const tempV = 54 + Math.sin(idx / 10) * 6 + (r(9) - 0.5) * 5;
+    // 平滑周期扰动 [-1,1]：此前按每 3 点取随机阶跃，曲线呈台阶/锐拐；改成低频正弦叠加让序列本身连续
+    const wave = (phase: number) => Math.sin(idx * 0.29 + phase) * 0.62 + Math.sin(idx * 0.11 + phase * 2.3) * 0.38;
+    // 注意：ECharts 的 smoothMonotone:'x' 会把每个数据点的控制点 y 压成水平（cpy1=y / nextCpy0=y），反而画出阶梯折线；平滑曲线只用 smooth 数值，不传 smoothMonotone
+    const cpuV = Math.max(32, Math.min(100, 68 + Math.sin(idx / 9) * 20 + wave(1.1) * 7));
+    const memV = 19850 + Math.sin(idx / 11) * 700 + wave(2.3) * 240;
+    const diskLoad = Math.max(0, 0.5 + Math.sin(idx / 5.2 + 0.4) * 0.5 + wave(4.1) * 0.18);
+    const diskRV = (8 + diskLoad * 300) * 1024;
+    const diskWV = (2 + (wave(5.2) * 0.5 + 0.5) * 8) * 1024;
+    const netRV = (1.2 + (wave(6.4) * 0.5 + 0.5) * 2.6 + Math.sin(idx / 12 + 0.3) * 0.4) * 1024;
+    const netTV = (0.4 + (wave(7.5) * 0.5 + 0.5) * 0.9) * 1024;
+    const gpuV = Math.max(5, Math.min(62, 28 + Math.sin(idx / 7) * 10 + wave(8.6) * 6));
+    const tempV = 54 + Math.sin(idx / 10) * 6 + wave(9.7) * 2.4 + (cpuV - 68) * 0.06;
     out.push({
       time: isoLocal(new Date(t * 1000)),
       cpuPercent: round1(cpuV),
@@ -185,8 +186,8 @@ function buildDemoPoints(key: RangeKey): DemoHostPoint[] {
       diskWriteKbs: round1(diskWV),
       netRxKb: round1(netRV),
       netTxKb: round1(netTV),
-      processCount: 248 + Math.round(r(10) * 12),
-      threadCount: 2080 + Math.round(r(11) * 60),
+      processCount: 248 + Math.round((wave(10.4) * 0.5 + 0.5) * 12),
+      threadCount: 2080 + Math.round((wave(11.5) * 0.5 + 0.5) * 60),
       gpuPercent: round1(gpuV),
       cpuMax: round1(cpuV),
       memMax: round1((memV / 32000) * 100),
@@ -286,6 +287,9 @@ const vitals = computed<Vital[]>(() => {
 type ColorKey = "cpu" | "mem" | "io" | "net" | "gpu" | "warm";
 type Unit = "pct" | "rate" | "mb" | "temp";
 type LaneKey = "cpu" | "mem" | "disk" | "net" | "gpu";
+/** 默认态（未选中任何指标）的聚合轨道 key：全部指标叠画在同一张图里 */
+const OVERVIEW_KEY = "__all__";
+type LaneDefKey = LaneKey | typeof OVERVIEW_KEY;
 interface SecondaryDef {
   label: string;
   unit: Unit;
@@ -293,7 +297,7 @@ interface SecondaryDef {
   read: (p: HostHistoryPoint) => number | null | undefined;
 }
 interface LaneDef {
-  key: LaneKey;
+  key: LaneDefKey;
   label: string;
   unit: Unit;
   colorKey: ColorKey;
@@ -316,14 +320,72 @@ const LANE_CATALOG: LaneDef[] = [
   },
   { key: "gpu", label: "GPU 使用率", unit: "pct", colorKey: "gpu", read: p => p.gpuPercent },
 ];
-const laneKeys = ref<string[]>(["cpu"]);
+
+/** 「全部指标」同图：5 项主读数叠画；% 指标走左轴，磁盘/网络速率同走右轴（fmtRate） */
+interface OverviewSeriesDef {
+  key: LaneKey;
+  label: string;
+  short: string;
+  colorKey: ColorKey;
+  unit: Unit;
+  axis: 0 | 1;
+  read: (p: HostHistoryPoint) => number | null | undefined;
+  /** 悬浮窗第二行分解说明（内存已用 / 磁盘读写分解 / 网络收发分解） */
+  sub?: (p: HostHistoryPoint) => string;
+}
+function sumSeries(
+  a: (p: HostHistoryPoint) => number | null | undefined,
+  b: (p: HostHistoryPoint) => number | null | undefined,
+): (p: HostHistoryPoint) => number | null {
+  return (p: HostHistoryPoint): number | null => {
+    const av = num(a(p));
+    const bv = num(b(p));
+    return av == null && bv == null ? null : (av ?? 0) + (bv ?? 0);
+  };
+}
+const OVERVIEW_SERIES: OverviewSeriesDef[] = [
+  { key: "cpu", label: "CPU 使用率", short: "CPU", colorKey: "cpu", unit: "pct", axis: 0, read: p => p.cpuPercent },
+  {
+    key: "mem", label: "内存使用率", short: "内存", colorKey: "mem", unit: "pct", axis: 0, read: p => p.memPercent,
+    sub: p => `已用 ${fmtMb(p.memUsedMb)}`,
+  },
+  {
+    key: "disk", label: "磁盘读写", short: "磁盘", colorKey: "io", unit: "rate", axis: 1,
+    read: sumSeries(p => p.diskReadKbs, p => p.diskWriteKbs),
+    sub: p => `读取 ${fmtRate(p.diskReadKbs)} · 写入 ${fmtRate(p.diskWriteKbs)}`,
+  },
+  {
+    key: "net", label: "网络收发", short: "网络", colorKey: "net", unit: "rate", axis: 1,
+    read: sumSeries(p => p.netRxKb, p => p.netTxKb),
+    sub: p => `接收 ${fmtRate(p.netRxKb)} · 发送 ${fmtRate(p.netTxKb)}`,
+  },
+  { key: "gpu", label: "GPU 使用率", short: "GPU", colorKey: "gpu", unit: "pct", axis: 0, read: p => p.gpuPercent },
+];
+const overviewDef: LaneDef = { key: OVERVIEW_KEY, label: "全部指标", unit: "pct", colorKey: "cpu", read: p => p.cpuPercent };
+/** 默认不选任何指标（laneKeys 为空）→ 全部指标同图；选中后每条指标一条轨道，与原来一致 */
+const laneKeys = ref<string[]>([]);
 const lanes = computed(() => laneKeys.value.map(k => LANE_CATALOG.find(d => d.key === k)).filter((d): d is LaneDef => !!d));
+const isOverview = computed(() => laneKeys.value.length === 0);
+const activeLaneDefs = computed<LaneDef[]>(() => (isOverview.value ? [overviewDef] : lanes.value));
+/** 当前时间窗内有数据的概览序列（全 null 的通道不画，避免伪造 0 线） */
+const overviewActiveSeries = computed<OverviewSeriesDef[]>(() => {
+  const pts = points.value;
+  if (!pts.length) return [];
+  return OVERVIEW_SERIES.filter(s => pts.some(p => num(s.read(p)) != null));
+});
 
 function addLane(key: string): void {
   if (!key || laneKeys.value.includes(key)) return;
   laneKeys.value = [...laneKeys.value, key];
   // 新增轨道与区间选择 / 点击图钉共用同一锁定入口：激活实时锁定（顶栏「实时 · 已锁定」/锁定按钮）
   lockLive();
+}
+/** 点击读数带指标：选中→显示该指标轨道；再点取消；全部取消后回到「全部指标」同图 */
+function toggleVitalLane(key: string | null): void {
+  if (!key) return;
+  laneKeys.value = laneKeys.value.includes(key)
+    ? laneKeys.value.filter(k => k !== key)
+    : [...laneKeys.value, key];
 }
 function removeLane(key: string): void { laneKeys.value = laneKeys.value.filter(k => k !== key); }
 /** 「+ 轨道」菜单（ReContextMenu，锚定在按钮下方） */
@@ -370,7 +432,14 @@ let sseOff: Array<() => void> = [];
 let liveReloadTimer: ReturnType<typeof setTimeout> | null = null;
 
 function setEl(key: string, el: unknown): void {
-  if (el instanceof HTMLElement) { chartEls.set(key, el); ensureChart(key); }
+  if (el instanceof HTMLElement) { chartEls.set(key, el); ensureChart(key); return; }
+  if (el == null) {
+    const ro = chartObs.get(key);
+    if (ro) ro.disconnect();
+    const c = charts.get(key);
+    if (c && !c.isDisposed()) c.dispose();
+    charts.delete(key); chartEls.delete(key); chartObs.delete(key);
+  }
 }
 function ensureChart(key: string): void {
   const el = chartEls.get(key); if (!el) return;
@@ -378,7 +447,7 @@ function ensureChart(key: string): void {
   if (!c || c.isDisposed()) {
     c = echarts.init(el, undefined, { renderer: "canvas" });
     charts.set(key, c);
-    const def = LANE_CATALOG.find(d => d.key === key);
+    const def = activeLaneDefs.value.find(d => d.key === key);
     if (def) c.setOption(laneOption(def) as echarts.EChartsOption, true);
     // 容器尺寸随轨道/分隔条变化时重算，避免画布停在初始化时的 0 尺寸或旧高度
     if (typeof ResizeObserver !== "undefined") {
@@ -421,16 +490,17 @@ function tipProcRows(def: LaneDef): Array<{ p: ProcRow; text: string; v: number 
     const kids = pid ? (childRows.value.get(pid) ?? []) : [];
     rows = [...(root ? [root] : []), ...kids];
   }
+  const metricKey = def.key === OVERVIEW_KEY ? "cpu" : def.key;
   const metricOf = (p: ProcRow): number | null => {
-    if (def.key === "cpu") return p.cpu ?? null;
-    if (def.key === "mem") return p.memMb ?? null;
-    if (def.key === "disk") return p.diskKb ?? null;
-    if (def.key === "net") return p.netKb ?? null;
+    if (metricKey === "cpu") return p.cpu ?? null;
+    if (metricKey === "mem") return p.memMb ?? null;
+    if (metricKey === "disk") return p.diskKb ?? null;
+    if (metricKey === "net") return p.netKb ?? null;
     return p.gpu ?? null;
   };
   const fmt = (v: number): string => {
-    if (def.key === "cpu" || def.key === "gpu") return `${fmt1(v)}%`;
-    if (def.key === "mem") return fmtMb(v);
+    if (metricKey === "cpu" || metricKey === "gpu") return `${fmt1(v)}%`;
+    if (metricKey === "mem") return fmtMb(v);
     return fmtRate(v);
   };
   const out: Array<{ p: ProcRow; text: string; v: number }> = [];
@@ -483,6 +553,44 @@ function tipHtml(items: unknown, def: LaneDef): string {
     .join("");
   const procsBlock = top
     ? `<div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.grid}"><div style="display:flex;justify-content:space-between;color:${c.ink3};font-size:11px"><span>进程</span><span>此刻采样</span></div>${top}</div>`
+    : "";
+  const foot = `<div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.grid};color:${c.ink3};font-size:10.5px">单击可固定 · 右键单击回到最新 · Esc 清除</div>`;
+  return `${head}${rows}${procsBlock}${foot}`;
+}
+
+function nearestPointByTs(ts: number): HostHistoryPoint | null {
+  let best: HostHistoryPoint | null = null;
+  let bd = Infinity;
+  for (const p of points.value) {
+    const dd = Math.abs(tsOf(String(p.time)) - ts);
+    if (dd < bd) { bd = dd; best = p; }
+  }
+  return best;
+}
+
+/** 默认「全部指标」单图悬停浮层：时间 + 采样间隔 + 5 项指标读数（内存已用 / 磁盘读写 / 网络收发分解）+ 进程 Top5 */
+function overviewTipHtml(items: unknown): string {
+  const arr = (items as Array<{ axisValue?: number; seriesName?: string; value?: [number, number]; color?: string }>) ?? [];
+  if (!arr.length) return "";
+  const c = palette.value;
+  const ts = Number(arr[0].axisValue ?? arr[0].value?.[0] ?? 0);
+  const d = new Date(ts);
+  const iv = sampleIntervalText();
+  const head = `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><b style="color:${c.ink};font-size:12.5px">${d.getMonth() + 1}月${d.getDate()}日 ${fmtClock(ts)}</b><span style="color:${c.ink3};font-size:10.5px;white-space:nowrap">${iv}</span></div>`;
+  const p = nearestPointByTs(ts);
+  const rows = overviewActiveSeries.value.map((s) => {
+    const it = arr.find(x => x.seriesName === s.label);
+    const raw = it?.value?.[1] ?? (p ? s.read(p) : null);
+    const v = raw == null ? null : Number(raw);
+    const valText = v == null || !Number.isFinite(v) ? "—" : unitText(v, s.unit);
+    const sub = p && s.sub ? s.sub(p) : undefined;
+    return tipRowHtml(c[s.colorKey], s.label, valText, sub);
+  }).join("");
+  const top = tipProcRows(LANE_CATALOG[0])
+    .map(({ p: row, text }) => `<div style="display:flex;align-items:center;gap:6px;margin-top:3px">${procIconHtml(row.name)}<span style="flex:1;color:${c.ink2};max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${row.name}</span><b style="color:${c.ink};font-variant-numeric:tabular-nums">${text}</b></div>`)
+    .join("");
+  const procsBlock = top
+    ? `<div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.grid}"><div style="display:flex;justify-content:space-between;color:${c.ink3};font-size:11px"><span>进程（按 CPU）</span><span>此刻采样</span></div>${top}</div>`
     : "";
   const foot = `<div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.grid};color:${c.ink3};font-size:10.5px">单击可固定 · 右键单击回到最新 · Esc 清除</div>`;
   return `${head}${rows}${procsBlock}${foot}`;
@@ -544,35 +652,67 @@ function laneOption(def: LaneDef): Record<string, unknown> {
   const start = now - rangeMs.value;
   const isPct = def.unit === "pct";
   const color = c[def.colorKey];
-  const readData = connectedSeriesData(def.read, start, now);
-  const series: Array<Record<string, unknown>> = [{
-    name: def.label, type: "line", smooth: 0.6, smoothMonotone: "x", symbol: "circle", symbolSize: 5, data: readData, showSymbol: false, connectNulls: true,
-    lineStyle: { color, width: 1.5 }, itemStyle: { color },
-    areaStyle: { color, opacity: 0.12 },
-  }];
-  const yAxis: Array<Record<string, unknown>> = [{
-    type: "value", min: isPct ? 0 : undefined, max: isPct ? 100 : undefined, splitNumber: 4,
-    axisLabel: { color: c.ink3, fontSize: 11, formatter: axisLabelOf(def.unit) },
-    splitLine: { lineStyle: { color: c.grid, type: [4, 4] } },
-  }];
-  if (secVisible(def) && def.secondary) {
-    const sec = def.secondary;
-    const secColor = c[sec.colorKey];
-    const secData = connectedSeriesData(sec.read, start, now);
-    series.push({
-      name: sec.label, type: "line", smooth: 0.6, smoothMonotone: "x", symbol: "circle", symbolSize: 5, yAxisIndex: 1, data: secData, showSymbol: false, connectNulls: true,
-      lineStyle: { color: secColor, width: 1.5 }, itemStyle: { color: secColor },
+  const isAll = def.key === OVERVIEW_KEY;
+  const gridRight = isAll ? 82 : 56;
+  // 平滑只用 smooth 数值；不要传 smoothMonotone:'x'（它把每个点控制点 y 压平，曲线会变成阶梯折线）
+  let series: Array<Record<string, unknown>> = [];
+  let yAxis: Array<Record<string, unknown>> = [];
+  if (isAll) {
+    // 默认「全部指标」同图：CPU/内存/GPU 走左轴 0~100%，磁盘/网络速率同走右轴（fmtRate）
+    const active = overviewActiveSeries.value;
+    series = active.map((s) => {
+      const sc = c[s.colorKey];
+      return {
+        name: s.label, type: "line", smooth: 0.5, symbol: "circle", symbolSize: 5,
+        data: connectedSeriesData(s.read, start, now), showSymbol: false, connectNulls: true,
+        yAxisIndex: s.axis,
+        lineStyle: { color: sc, width: 1.5 }, itemStyle: { color: sc },
+        areaStyle: { color: sc, opacity: 0.12 },
+      };
     });
-    yAxis.push({
-      type: "value", position: "right", splitNumber: 4, alignTicks: true,
-      axisLabel: { color: secColor, fontSize: 11, formatter: axisLabelOf(sec.unit) },
-      splitLine: { show: false },
-    });
+    yAxis = [{
+      type: "value", min: 0, max: 100, splitNumber: 4,
+      axisLabel: { color: c.ink3, fontSize: 11, formatter: (v: number) => `${Math.round(v)}%` },
+      splitLine: { lineStyle: { color: c.grid, type: [4, 4] } },
+    }];
+    if (active.some(s => s.axis === 1)) {
+      yAxis.push({
+        type: "value", position: "right", splitNumber: 4, alignTicks: true,
+        axisLabel: { color: c.ink3, fontSize: 11, formatter: (v: number) => fmtRate(v) },
+        splitLine: { show: false },
+      });
+    }
+  } else {
+    const readData = connectedSeriesData(def.read, start, now);
+    series = [{
+      name: def.label, type: "line", smooth: 0.5, symbol: "circle", symbolSize: 5, data: readData, showSymbol: false, connectNulls: true,
+      lineStyle: { color, width: 1.5 }, itemStyle: { color },
+      areaStyle: { color, opacity: 0.12 },
+    }];
+    yAxis = [{
+      type: "value", min: isPct ? 0 : undefined, max: isPct ? 100 : undefined, splitNumber: 4,
+      axisLabel: { color: c.ink3, fontSize: 11, formatter: axisLabelOf(def.unit) },
+      splitLine: { lineStyle: { color: c.grid, type: [4, 4] } },
+    }];
+    if (secVisible(def) && def.secondary) {
+      const sec = def.secondary;
+      const secColor = c[sec.colorKey];
+      const secData = connectedSeriesData(sec.read, start, now);
+      series.push({
+        name: sec.label, type: "line", smooth: 0.5, symbol: "circle", symbolSize: 5, yAxisIndex: 1, data: secData, showSymbol: false, connectNulls: true,
+        lineStyle: { color: secColor, width: 1.5 }, itemStyle: { color: secColor },
+      });
+      yAxis.push({
+        type: "value", position: "right", splitNumber: 4, alignTicks: true,
+        axisLabel: { color: secColor, fontSize: 11, formatter: axisLabelOf(sec.unit) },
+        splitLine: { show: false },
+      });
+    }
   }
   return {
     animation: false,
     backgroundColor: "transparent",
-    grid: { left: 56, right: 56, top: 10, bottom: 58 },
+    grid: { left: 56, right: gridRight, top: 10, bottom: 58 },
     tooltip: {
       trigger: "axis",
       confine: true,
@@ -582,7 +722,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
       borderWidth: 1,
       padding: [8, 10],
       extraCssText: "border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);",
-      formatter: (items: unknown) => tipHtml(items, def),
+      formatter: (items: unknown) => (isAll ? overviewTipHtml(items) : tipHtml(items, def)),
     },
     xAxis: {
       type: "time",
@@ -597,7 +737,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
     dataZoom: [
       { type: "inside", filterMode: "none", moveOnMouseMove: false, zoomOnMouseWheel: true },
       {
-        type: "slider", height: 22, bottom: 4, left: 104, right: 62,
+        type: "slider", height: 22, bottom: 4, left: 104, right: isAll ? 82 : 62,
         borderColor: "transparent", backgroundColor: "transparent",
         fillerColor: "rgba(10,139,189,.10)", handleStyle: { color: c.cpu, borderColor: c.cpu },
         dataBackground: { lineStyle: { color: c.grid, width: 1 }, areaStyle: { color: "rgba(10,139,189,.10)" } },
@@ -610,7 +750,17 @@ function laneOption(def: LaneDef): Record<string, unknown> {
 }
 
 function drawAll(): void {
-  for (const def of lanes.value) {
+  const active = activeLaneDefs.value;
+  const activeKeys = new Set<string>(active.map(d => d.key));
+  // 切换「全部指标 ↔ 指标轨道」后清理已卸载图表的实例/观察器，避免陈旧 canvas 与时刻更新冲突
+  for (const [k, c] of [...charts]) {
+    if (activeKeys.has(k)) continue;
+    const ro = chartObs.get(k);
+    if (ro) ro.disconnect();
+    if (c && !c.isDisposed()) c.dispose();
+    charts.delete(k); chartEls.delete(k); chartObs.delete(k);
+  }
+  for (const def of active) {
     ensureChart(def.key);
     const c = charts.get(def.key);
     if (c && !c.isDisposed()) c.setOption(laneOption(def) as echarts.EChartsOption, true);
@@ -620,7 +770,7 @@ function drawAll(): void {
 function tickClockAxis(): void {
   if (liveLocked.value) return;
   clockNow.value = Date.now();
-  for (const def of lanes.value) {
+  for (const def of activeLaneDefs.value) {
     const c = charts.get(def.key);
     if (!c || c.isDisposed()) continue;
     const opt = laneOption(def);
@@ -1594,7 +1744,7 @@ function onPlotMove(key: string, e: PointerEvent): void {
   if (target?.closest(".ah-lane__range, .ah-lane__nowbtn, .ah-brush")) { if (hoverDots.value[key]?.length) { const n = { ...hoverDots.value }; delete n[key]; hoverDots.value = n; } return; }
   const wrap = e.currentTarget as HTMLElement | null;
   const c = charts.get(key);
-  const def = lanes.value.find(d => d.key === key);
+  const def = activeLaneDefs.value.find(d => d.key === key);
   if (!wrap || !c || c.isDisposed() || !def) return;
   const wr = wrap.getBoundingClientRect();
   const px = e.clientX - wr.left;
@@ -1610,7 +1760,7 @@ function onPlotMove(key: string, e: PointerEvent): void {
   }
   if (!best) return;
   const secShown = !!(def.secondary && secVisible(def));
-  const sig = `${key}|${bi}|${secShown ? 1 : 0}|${pts.length}`;
+  const sig = `${key}|${bi}|${def.key === OVERVIEW_KEY ? `all${overviewActiveSeries.value.length}` : secShown ? 1 : 0}|${pts.length}`;
   if (sig === hoverSig) return;
   hoverSig = sig;
   const cpal = palette.value;
@@ -1625,8 +1775,12 @@ function onPlotMove(key: string, e: PointerEvent): void {
       if (Number.isFinite(dx) && Number.isFinite(dy) && dy >= 0 && dy <= wr.height) dots.push({ x: dx, y: dy, color: cpal[colorKey] });
     }
   };
-  addDot(def.read, 0, def.colorKey);
-  if (secShown && def.secondary) addDot(def.secondary.read, 1, def.secondary.colorKey);
+  if (def.key === OVERVIEW_KEY) {
+    overviewActiveSeries.value.forEach((s, si) => addDot(s.read, si, s.colorKey));
+  } else {
+    addDot(def.read, 0, def.colorKey);
+    if (secShown && def.secondary) addDot(def.secondary.read, 1, def.secondary.colorKey);
+  }
   hoverDots.value = { ...hoverDots.value, [key]: dots };
 }
 function onPlotLeave(key: string): void {
@@ -1637,6 +1791,14 @@ function onPlotLeave(key: string): void {
 function tipForPoint(def: LaneDef, p: HostHistoryPoint): string {
   const c = palette.value;
   const ts = tsOf(String(p.time));
+  if (def.key === OVERVIEW_KEY) {
+    const items: Array<{ axisValue: number; seriesName: string; value: [number, number]; color: string }> =
+      overviewActiveSeries.value.map((s) => {
+        const v = s.read(p);
+        return { axisValue: ts, seriesName: s.label, value: [ts, v == null ? 0 : Number(v)], color: c[s.colorKey] };
+      });
+    return overviewTipHtml(items);
+  }
   const items: Array<{ axisValue: number; seriesName: string; value: [number, number]; color: string }> = [{
     axisValue: ts, seriesName: def.label, value: [ts, Number(def.read(p) ?? 0)], color: c[def.colorKey],
   }];
@@ -1652,7 +1814,7 @@ function onPlotClick(key: string, e: MouseEvent): void {
   if (target?.closest(".ah-lane__range, .ah-lane__nowbtn, .ah-brush")) return;
   const wrap = e.currentTarget as HTMLElement | null;
   const c = charts.get(key);
-  const def = lanes.value.find(d => d.key === key);
+  const def = activeLaneDefs.value.find(d => d.key === key);
   if (!wrap || !c || c.isDisposed() || !def) return;
   if (pinnedTip.value?.key === key) { returnToLatest(); return; }
   const r = wrap.getBoundingClientRect();
@@ -1831,7 +1993,7 @@ watch(windowMode, async () => {
   tickClockAxis();
   requestAnimationFrame(resizeAll);
 });
-watch(lanes, () => { nextTick(() => requestAnimationFrame(drawAll)); }, { deep: true });
+watch(activeLaneDefs, () => { nextTick(() => requestAnimationFrame(drawAll)); }, { deep: true });
 watch(points, () => { clearHoverDots(); pinnedTip.value = null; pinMark.value = null; nextTick(() => requestAnimationFrame(drawAll)); });
 watch(secHidden, () => { nextTick(() => requestAnimationFrame(drawAll)); }, { deep: true });
 watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
@@ -1911,7 +2073,7 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
       <span v-if="observeTarget?.path" class="ah-obs__path" :title="observeTarget.path">{{ observeTarget.path }}</span>
     </div>
 
-    <!-- 读数带：第二行指标（纯文本，悬停出「+」，点击新建一条轨道；无删除） -->
+    <!-- 读数带：默认不选→全部指标同图；点击读数选中该指标/取消选中回全部；悬停「+」新建独立轨道 -->
     <div class="ah-vitals">
         <div
           v-for="v in vitals"
@@ -1919,9 +2081,22 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
           class="ah-vital"
           :class="{ 'is-off': !v.available, 'is-open': !!v.laneKey && laneKeys.includes(v.laneKey) }"
         >
-          <i class="ah-vital__dot" :style="{ background: v.color }"></i>
-          <span class="ah-vital__label">{{ v.label }}</span>
-          <b class="ah-vital__value">{{ v.value }}</b>
+          <ReButton
+            class="ah-vital__main"
+            size="small"
+            text
+            :disabled="!v.laneKey"
+            :aria-pressed="v.laneKey ? (laneKeys.includes(v.laneKey) ? 'true' : 'false') : 'false'"
+            :aria-label="v.laneKey ? `${v.label}：${laneKeys.includes(v.laneKey) ? '取消选择，回到全部指标' : '单独查看该指标图表'}` : `${v.label}暂无数据`"
+            :title="v.laneKey ? (laneKeys.includes(v.laneKey) ? '点击取消选择，回到全部指标' : '点击单独查看该指标图表') : `${v.label}暂无数据`"
+            @click="toggleVitalLane(v.laneKey)"
+          >
+            <span class="ah-vital__inner">
+              <i class="ah-vital__dot" :style="{ background: v.color }"></i>
+              <span class="ah-vital__label">{{ v.label }}</span>
+              <b class="ah-vital__value">{{ v.value }}</b>
+            </span>
+          </ReButton>
           <ReButton
             v-if="v.laneKey && !laneKeys.includes(v.laneKey)"
             class="ah-vital__add"
@@ -1956,31 +2131,43 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
         <div v-else-if="!points.length && bootstrapped" class="ah-msg" role="status">
           <span>{{ windowMode === "observe" ? "该观察对象暂无采样数据" : "当前区间暂无历史记录 · 时间轴持续走时，有新采样即更新曲线" }}</span>
         </div>
-        <article v-for="d in lanes" :key="d.key" class="ah-lane">
+        <article v-for="d in activeLaneDefs" :key="d.key" class="ah-lane" :class="{ 'is-overview': d.key === OVERVIEW_KEY }">
           <header class="ah-lane__head">
-            <span class="ah-lane__grip" aria-hidden="true">⋮⋮</span>
-            <i class="ah-lane__dot" :style="{ background: palette[d.colorKey] }"></i>
-            <span class="ah-lane__name">{{ d.label }}</span>
-            <span class="ah-lane__caret">▾</span>
-            <b class="ah-lane__now">{{ laneNow(d) }}</b>
-            <ReButton
-              v-if="secVisible(d) && d.secondary"
-              size="small"
-              text
-              class="ah-lane__sec"
-              :style="{ '--sec-color': palette[d.secondary.colorKey] }"
-              title="点击关闭右侧叠加读数"
-              @click="toggleSec(d.key)"
-            >
-              <span class="ah-lane__sec__inner">
-                <i class="ah-lane__secdot"></i>
-                <span>{{ d.secondary.label }}</span>
-                <b>{{ secNow(d) }}</b>
-                <span class="ah-lane__secaxis">右轴</span>
-                <span class="ah-lane__secdel">×</span>
+            <template v-if="d.key === OVERVIEW_KEY">
+              <i class="ah-lane__dot" :style="{ background: palette[d.colorKey] }"></i>
+              <span class="ah-lane__name">{{ d.label }}</span>
+              <span class="ah-lane__legend">
+                <span v-for="s in overviewActiveSeries" :key="s.key" class="ah-lane__legenditem">
+                  <i :style="{ background: palette[s.colorKey] }"></i>{{ s.short }}
+                </span>
               </span>
-            </ReButton>
-            <ReButton class="ah-lane__x" size="small" text type="danger" aria-label="移除轨道" title="移除轨道" @click="removeLane(d.key)">×</ReButton>
+              <span class="ah-lane__hint">点击上方读数可单独查看该指标</span>
+            </template>
+            <template v-else>
+              <span class="ah-lane__grip" aria-hidden="true">⋮⋮</span>
+              <i class="ah-lane__dot" :style="{ background: palette[d.colorKey] }"></i>
+              <span class="ah-lane__name">{{ d.label }}</span>
+              <span class="ah-lane__caret">▾</span>
+              <b class="ah-lane__now">{{ laneNow(d) }}</b>
+              <ReButton
+                v-if="secVisible(d) && d.secondary"
+                size="small"
+                text
+                class="ah-lane__sec"
+                :style="{ '--sec-color': palette[d.secondary.colorKey] }"
+                title="点击关闭右侧叠加读数"
+                @click="toggleSec(d.key)"
+              >
+                <span class="ah-lane__sec__inner">
+                  <i class="ah-lane__secdot"></i>
+                  <span>{{ d.secondary.label }}</span>
+                  <b>{{ secNow(d) }}</b>
+                  <span class="ah-lane__secaxis">右轴</span>
+                  <span class="ah-lane__secdel">×</span>
+                </span>
+              </ReButton>
+              <ReButton class="ah-lane__x" size="small" text type="danger" aria-label="移除轨道" title="移除轨道" @click="removeLane(d.key)">×</ReButton>
+            </template>
           </header>
 
           <div
@@ -2018,9 +2205,6 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
             <ReButton class="ah-lane__nowbtn" size="small" text title="回到最新" @click="jumpToNow">现在</ReButton>
           </div>
         </article>
-        <div v-if="!lanes.length" class="ah-empty ah-empty--chart">
-          <ReEmpty description="已移除全部轨道，点击上方「+ 轨道」添加" />
-        </div>
       </div>
 
       <!-- 拖拽分隔条：调整图表区与进程区高度 -->
@@ -2220,18 +2404,22 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-more__menu button { text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
 .ah-more__menu button:hover { background: var(--bg-hover); }
 
-/* ---- 第二行读数带：纯文本指标，不是按钮；悬停出「+」新建轨道 ---- */
+/* ---- 第二行读数带：点击读数=单独查看该指标轨道（再点取消回全部）；默认全部指标同图；悬停「+」新建独立轨道 ---- */
 .ah-vitals { flex: 0 0 auto; display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 30px; margin-top: 4px; }
-.ah-vital { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+.ah-vital { position: relative; display: inline-flex; align-items: center; height: 26px; border-radius: 8px; color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
 .ah-vital:hover { background: var(--bg-hover); }
 .ah-vital.is-open { background: var(--bg-hover); }
 .ah-vital.is-open .ah-vital__label { color: var(--text-primary); }
 .ah-vital.is-open .ah-vital__dot { outline: 2px solid color-mix(in srgb, var(--brand-500) 30%, transparent); outline-offset: 2px; }
 .ah-vital.is-off { opacity: .55; }
+.ah-vital :deep(.el-button.ah-vital__main) { height: 26px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 12.5px; font-weight: 400; }
+.ah-vital :deep(.el-button.ah-vital__main:hover),
+.ah-vital :deep(.el-button.ah-vital__main:focus-visible) { background: transparent; color: inherit; }
+.ah-vital__inner { display: inline-flex; align-items: center; gap: 6px; }
 .ah-vital__dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .ah-vital__label { color: var(--text-secondary); }
 .ah-vital__value { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ah-vital :deep(.ah-vital__add) { width: 20px; height: 20px; min-width: 20px; margin-left: 2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-tertiary); font-size: 15px; line-height: 1; opacity: 0; transition: opacity .12s ease; }
+.ah-vital :deep(.ah-vital__add) { width: 20px; height: 20px; min-width: 20px; margin-left: -4px; margin-right: 2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-tertiary); font-size: 15px; line-height: 1; opacity: 0; transition: opacity .12s ease; }
 .ah-vital:hover :deep(.ah-vital__add), .ah-vital :deep(.ah-vital__add:focus-visible) { opacity: 1; }
 .ah-vital :deep(.ah-vital__add:hover) { background: var(--bg-container); color: var(--text-primary); }
 .ah-vitals__right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
@@ -2248,6 +2436,8 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 
 /* ---- 上半：轨道图区（自身滚动），透明底 ---- */
 .ah-charts { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+/* 单轨/全部指标总览时无内部滚动需求：允许悬停/固定浮层越过图表卡片可见，不被滚动容器裁掉 */
+.ah-charts:not(.is-multi) { overflow-y: visible; }
 .ah-empty { display: flex; align-items: center; justify-content: center; }
 .ah-empty--chart { flex: 1 1 auto; min-height: 200px; }
 .ah-empty--procs { flex: 1 1 auto; min-height: 120px; }
@@ -2270,6 +2460,10 @@ watch(procsH, () => { nextTick(() => requestAnimationFrame(resizeAll)); });
 .ah-lane__grip { color: var(--text-tertiary); font-size: 11px; letter-spacing: -1px; cursor: default; opacity: .7; }
 .ah-lane__dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .ah-lane__name { color: var(--text-secondary); font-size: 12.5px; }
+.ah-lane__legend { display: inline-flex; align-items: center; gap: 10px; margin-left: 10px; color: var(--text-tertiary); font-size: 11.5px; white-space: nowrap; }
+.ah-lane__legenditem { display: inline-flex; align-items: center; gap: 4px; }
+.ah-lane__legenditem i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+.ah-lane__hint { margin-left: auto; color: var(--text-tertiary); font-size: 11px; white-space: nowrap; }
 .ah-lane__caret { color: var(--text-tertiary); font-size: 10px; }
 .ah-lane__now { color: var(--text-primary); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ah-lane .ah-lane__sec { height: 22px; margin-left: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--sec-color) 45%, var(--border-default)); background: color-mix(in srgb, var(--sec-color) 8%, transparent); color: var(--text-secondary); font-size: 11.5px; }

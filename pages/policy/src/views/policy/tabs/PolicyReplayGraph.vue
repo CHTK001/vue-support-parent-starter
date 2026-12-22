@@ -40,8 +40,8 @@ const graph = computed<FlowGraphData>(() => {
   }));
   const edges = ordered.slice(1).map((_, index) => ({
     id: `edge-${index}`,
-    source: `audit-${index}`,
-    target: `audit-${index + 1}`,
+    from: `audit-${index}`,
+    to: `audit-${index + 1}`,
   }));
   return { nodes, edges };
 });

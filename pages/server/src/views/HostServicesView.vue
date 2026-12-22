@@ -115,6 +115,7 @@ onMounted(() => {
   void loadStats();
   // 九段推送：services 分区到达即静默重取（节奏由后端配置决定，前端不轮询）
   hostAssetsSse.open();
+  if (hostId.value) hostAssetsSse.setSummaryHost(hostId.value);
   offSection = hostAssetsSse.onHostSection(push => {
     if (push.hostId !== hostId.value) return;
     if (push.section === "services") { void loadServices(true); void loadStats(); }
@@ -123,8 +124,15 @@ onMounted(() => {
 onBeforeUnmount(() => {
   offSection?.();
   offSection = null;
+  hostAssetsSse.setSummaryHost(null);
+  hostAssetsSse.close();
 });
-watch(hostId, () => { void loadHost(); void loadServices(); void loadStats(); });
+watch(hostId, () => {
+  if (hostId.value) hostAssetsSse.setSummaryHost(hostId.value);
+  void loadHost();
+  void loadServices();
+  void loadStats();
+});
 </script>
 
 <template>

@@ -272,10 +272,10 @@
                 :key="i"
                 :cx="pt.x" :cy="pt.y" r="2.6"
                 :class="pt.status === 'FAILED' ? 'flow-trend-dot is-fail' : 'flow-trend-dot is-ok'"
-                :title="`${pt.runTime} · ${pt.costMs ?? '—'} ms · ${pt.status}`"
+                :title="`${pt.runTime} · ${formatCost(pt.costMs)} · ${pt.status}`"
                 @click="locateTrendPoint(pt)"
               >
-                <title>{{ pt.runTime }} · {{ pt.costMs ?? "—" }} ms · {{ pt.status }}</title>
+                <title>{{ pt.runTime }} · {{ formatCost(pt.costMs) }} · {{ pt.status }}</title>
               </circle>
             </svg>
           </div>
@@ -379,6 +379,7 @@ import ReStatCard from "@repo/ui/re-stat-card";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTag from "@repo/ui/re-tag";
 import ReCostText from "@repo/ui/re-cost-text";
+import { formatCost } from "./syncTaskDisplay";
 import { message } from "@repo/core";
 import { copyToClipboard } from "../../utils/clipboard";
 import {
@@ -892,7 +893,7 @@ const firstErrorSummary = computed<string>(() => {
 function locateTrendPoint(point: { runTime: string; costMs: number | null; status: string }) {
   detailLineFilter.value = point.status === "FAILED" ? "ERROR" : "";
   stackExpanded.value = false;
-  message.info(`${point.runTime} · ${point.costMs ?? "—"} ms · ${point.status} 已定位到过程日志`);
+  message.info(`${point.runTime} · ${formatCost(point.costMs)} · ${point.status} 已定位到过程日志`);
   scrollDetailLinesToTop();
 }
 
@@ -1166,10 +1167,6 @@ onMounted(async () => {
 }
 .flow-trigger.is-manual { color: var(--brand-600); background: var(--brand-50); border-color: color-mix(in srgb, var(--brand-500) 30%, transparent); }
 .flow-trigger.is-realtime { color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 12%, transparent); border-color: color-mix(in srgb, var(--status-warning) 34%, transparent); }
-
-.flow-status { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 9px; line-height: 1.7; color: #fff; }
-.flow-status.ok { background: var(--status-success); }
-.flow-status.bad { background: var(--status-error); }
 
 .flow-mini { display: inline-flex; align-items: center; }
 .flow-mini-node { width: 18px; height: 18px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; }

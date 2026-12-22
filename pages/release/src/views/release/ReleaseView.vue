@@ -373,7 +373,7 @@ import { useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { Files, Box, ArrowRight, EditPen, Delete, InfoFilled, Top, Monitor } from '@element-plus/icons-vue';
 import { http, unwrapResult } from '@repo/utils';
-import { fetchLocalAddress, saveHost } from '@pages/server/api';
+import { fetchLocalAddress, saveHost } from '@pages/server/src/api';
 import { osIconSvg, osLabel } from '../../utils/osIcon';
 import { trackTask } from '../../utils/processTasks';
 import { toastError } from '../../utils/errors';

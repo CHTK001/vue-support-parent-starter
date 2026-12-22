@@ -88,6 +88,8 @@ export function mergeDefaultSetting(items: SettingItem[]): void {
     const val: unknown = boolVal ?? (String(raw).trim() !== "" && !Number.isNaN(numeric) ? numeric : raw);
     // ① sysSettingCode 即点号配置路径（如 other.avatarFrame.enable），前端零改动即可接入新开关
     const code = String((item as Record<string, unknown>).sysSettingCode ?? "");
+    // 后台「品牌Logo」留空 = 使用系统内置 Logo，不覆盖 app.yaml 配置的品牌图
+    if (code === "login.logoUrl" && raw.trim() === "") return;
     if (code.includes(".")) {
       // 部署侧显式 false 的能力位：远程设置不得再打开（与 loader 的硬关闭同一份名单）
       if (isDeploymentCapabilityOff(code)) return;
@@ -115,6 +117,8 @@ export function mergeDefaultSetting(items: SettingItem[]): void {
     // 应用 app.yaml 明确关闭的登录安全能力（例如 slider/captcha）属于部署侧
     // 能力位，不能在未带点号的旧式设置名路径上被远程默认设置重新打开。
     if (loginKey && isDeploymentCapabilityOff(`login.${loginKey}`)) return;
+    // 旧式设置名 LogoUrl 留空同样不覆盖 app.yaml 的品牌图
+    if (loginKey === "logoUrl" && raw.trim() === "") return;
     if (configPath) {
       // 修复：水印旧名（WatermarkOpen/WatermarkColor/WatermarkAlpha/WatermarkRotate）
       // 不在 login 子树上，必须落到 security.watermark（waterMarker 的读数路径），

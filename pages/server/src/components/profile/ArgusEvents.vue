@@ -20,6 +20,7 @@ import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu'
 import ReErrorState from '@repo/ui/re-error-state';
 import { fetchSystemEvents, type SystemEventRow } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
+import ArgusHoverPop from './ArgusHoverPop.vue';
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
@@ -196,6 +197,8 @@ const searchEl = ref<HTMLInputElement | null>(null);
 const channelFilter = ref('all');
 const levelFilter = ref<'all' | LevelKey>('all');
 const railVisible = ref(true);
+const sortKey = ref<ColKey | ''>('');
+const sortDir = ref<'asc' | 'desc'>('asc');
 const rootEl = ref<HTMLElement | null>(null);
 const narrow = ref(false);
 let resizeObserver: ResizeObserver | null = null;
@@ -209,13 +212,49 @@ const channelOptions = computed(() => {
   return [...map.entries()].map(([k, n]) => ({ value: k, label: `${k}（${n}）`, n })).sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
 });
 
-const viewFiltered = computed<EventView[]>(() => view.value.filter(r => {
-  if (channelFilter.value !== 'all' && r.channel !== channelFilter.value) return false;
-  if (levelFilter.value !== 'all' && r.level !== levelFilter.value) return false;
-  const parts = kwParts.value;
-  if (!parts.length) return true;
-  return parts.some(p => r.searchText.includes(p));
-}));
+const LEVEL_RANK: Record<LevelKey, number> = { critical: 0, error: 1, warning: 2, info: 3, verbose: 4 };
+function sortVal(r: EventView, key: ColKey): string | number {
+  if (key === 'time') return r.time === DASH ? '' : r.time;
+  if (key === 'level') return LEVEL_RANK[r.level];
+  if (key === 'channel') return r.channel.toLowerCase();
+  if (key === 'source') return r.source.toLowerCase();
+  if (key === 'eventId') return r.eventId === DASH ? '' : r.eventId;
+  return r.message.toLowerCase();
+}
+/** 表头排序：未选排序列时保留接口原始顺序；点一次升序、再点降序、第三次清空回到原始顺序 */
+function cmpRows(a: EventView, b: EventView): number {
+  const k = sortKey.value;
+  if (!k) return 0;
+  const dir = sortDir.value === 'asc' ? 1 : -1;
+  const av = sortVal(a, k);
+  const bv = sortVal(b, k);
+  const c = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), 'zh-CN', { numeric: true });
+  return c * dir;
+}
+function toggleSort(key: ColKey): void {
+  if (sortKey.value !== key) {
+    sortKey.value = key;
+    sortDir.value = 'asc';
+    return;
+  }
+  if (sortDir.value === 'asc') {
+    sortDir.value = 'desc';
+    return;
+  }
+  sortKey.value = '';
+  sortDir.value = 'asc';
+}
+
+const viewFiltered = computed<EventView[]>(() => {
+  const list = view.value.filter(r => {
+    if (channelFilter.value !== 'all' && r.channel !== channelFilter.value) return false;
+    if (levelFilter.value !== 'all' && r.level !== levelFilter.value) return false;
+    const parts = kwParts.value;
+    if (!parts.length) return true;
+    return parts.some(p => r.searchText.includes(p));
+  });
+  return sortKey.value ? [...list].sort(cmpRows) : list;
+});
 
 /* ---------------- 统计带 ---------------- */
 
@@ -267,9 +306,59 @@ const emptyText = computed(() => {
 
 /* ---------------- 表格交互 ---------------- */
 
+/* ---------------- 行悬停详情浮层 ---------------- */
+
+const hoverPop = ref<{ row: EventView; x: number; y: number } | null>(null);
+let hoverTimer: number | null = null;
+function hideHoverPop(): void {
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverPop.value = null;
+}
+function onRowHoverEnter(ev: MouseEvent, row: EventView): void {
+  if (hoverPop.value && hoverPop.value.row.id === row.id) return;
+  if (hoverTimer != null) window.clearTimeout(hoverTimer);
+  const x = ev.clientX;
+  const y = ev.clientY;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = null;
+    hoverPop.value = { row, x, y };
+  }, 280);
+}
+const hoverTitle = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return '';
+  return r.source !== DASH ? r.source : r.channel !== DASH ? r.channel : r.levelLabel;
+});
+const hoverFields = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return [];
+  const lv = r.rawLevel && r.rawLevel !== r.levelLabel ? `${r.levelLabel}（${r.rawLevel}）` : r.levelLabel;
+  return [
+    { label: '时间', value: r.time, mono: true },
+    { label: '级别', value: lv },
+    { label: '通道', value: r.channel },
+    { label: '来源', value: r.source },
+    { label: '事件 ID', value: r.eventId, mono: true },
+  ];
+});
+const hoverMessage = computed(() => {
+  const m = hoverPop.value?.row.message ?? '';
+  return m && m !== DASH ? m : '';
+});
+
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
+  const th = t.closest('.ev-th') as HTMLElement | null;
+  if (th) {
+    const col = th.getAttribute('data-col') as ColKey | null;
+    if (col && cols.includes(col)) toggleSort(col);
+    return;
+  }
   const tr = t.closest('.ev-tr') as HTMLElement | null;
   if (!tr) return;
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
@@ -288,6 +377,7 @@ function onTableCtx(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (!row) return;
   ev.preventDefault();
+  hideHoverPop();
   selectedId.value = row.id;
   menu.value = { visible: true, x: ev.clientX, y: ev.clientY, row };
 }
@@ -297,8 +387,8 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   const has = !!r;
   return [
     { label: '复制消息', icon: 'CopyDocument', command: 'copy-message', disabled: !has || r?.message === DASH },
-    { label: '复制来源', command: 'copy-source', disabled: !has || r?.source === DASH },
-    { label: '复制事件 ID', command: 'copy-id', disabled: !has || r?.eventId === DASH },
+    { label: '复制来源', icon: 'Connection', command: 'copy-source', disabled: !has || r?.source === DASH },
+    { label: '复制事件 ID', icon: 'Key', command: 'copy-id', disabled: !has || r?.eventId === DASH },
     { separator: true },
     { label: '复制整行', icon: 'Tickets', command: 'copy-row', disabled: !has },
     { separator: true },
@@ -390,6 +480,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   reqSeq += 1;
+  hideHoverPop();
   window.removeEventListener('keydown', onKeydown);
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -540,10 +631,21 @@ defineExpose({ reload });
           aria-label="系统事件清单"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @scroll.passive="hideHoverPop"
         >
           <div class="ev-thead" role="row">
-            <div v-for="k in cols" :key="`h-${k}`" class="ev-th" :class="`ev-col-${k}`" role="columnheader">
-              <span class="ev-hd">{{ COL_LABEL[k] }}</span>
+            <div
+              v-for="k in cols"
+              :key="`h-${k}`"
+              class="ev-th"
+              :class="`ev-col-${k}`"
+              role="columnheader"
+              :data-col="k"
+              :title="`点击按「${COL_LABEL[k]}」排序`"
+            >
+              <span class="ev-hd" :class="{ 'is-sort': sortKey === k }">
+                {{ COL_LABEL[k] }}<em v-if="sortKey === k" class="ev-sort">{{ sortDir === 'asc' ? '▲' : '▼' }}</em>
+              </span>
             </div>
           </div>
           <div class="ev-tbody" role="rowgroup">
@@ -556,6 +658,8 @@ defineExpose({ reload });
                 role="row"
                 :data-id="r.id"
                 :aria-selected="r.id === selectedId"
+                @mouseenter="onRowHoverEnter($event, r)"
+                @mouseleave="hideHoverPop"
               >
                 <div class="ev-td ev-col-time" role="gridcell">
                   <span class="ev-cell ev-mono" :class="{ 'is-muted': r.time === DASH }" :title="r.time">{{ r.time }}</span>
@@ -671,6 +775,16 @@ defineExpose({ reload });
       </span>
     </footer>
 
+    <ArgusHoverPop
+      :show="!!hoverPop"
+      :x="hoverPop?.x ?? 0"
+      :y="hoverPop?.y ?? 0"
+      :title="hoverTitle"
+      :tag="hoverPop?.row.levelLabel ?? ''"
+      :fields="hoverFields"
+      :message="hoverMessage"
+    />
+
     <ReContextMenu
       :items="menuItems"
       :visible="menu.visible"
@@ -766,10 +880,11 @@ export default { name: 'ArgusEvents' };
 .ev-state { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
 .ev-state > * { width: 100%; max-width: 560px; }
 
-.ev-tablewrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 10px; background: var(--bg-container); font-size: 12px; color: var(--text-primary); --ev-cols: 132px 68px 88px minmax(100px, 0.85fr) 66px minmax(170px, 2fr); }
-.ev-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--ev-cols); min-width: 690px; background: var(--bg-container); border-bottom: 1px solid var(--border-subtle); }
-.ev-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; user-select: none; }
-.ev-tbody { min-width: 690px; }
+/* 时间列 152px：等宽 11.5px 的「2026-12-21 10:15:02」约 131px + 左右 padding 16px，132px 会把秒数截掉 */
+.ev-tablewrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 10px; background: var(--bg-container); font-size: 12px; color: var(--text-primary); --ev-cols: 152px 68px 88px minmax(100px, 0.85fr) 66px minmax(170px, 2fr); }
+.ev-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--ev-cols); min-width: 704px; background: var(--bg-container); border-bottom: 1px solid var(--border-subtle); }
+.ev-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; cursor: pointer; user-select: none; }
+.ev-tbody { min-width: 704px; }
 .ev-tr { display: grid; grid-template-columns: var(--ev-cols); height: 28px; align-items: stretch; background-color: var(--bg-container); border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); cursor: default; }
 .ev-tr:hover { background-color: var(--bg-hover); }
 .ev-tr.is-sel { background-color: var(--brand-50); }
@@ -777,6 +892,8 @@ export default { name: 'ArgusEvents' };
 .ev-empty { min-height: 200px; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ev-empty > * { width: 100%; max-width: 460px; }
 .ev-hd { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
+.ev-hd.is-sort { color: var(--text-primary); }
+.ev-sort { font-style: normal; font-size: 9px; color: var(--brand-500); }
 .ev-cell { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-cell.is-muted { color: var(--text-tertiary); }
 .ev-mono { font-family: var(--font-family-mono, monospace); font-size: 11.5px; font-variant-numeric: tabular-nums; }

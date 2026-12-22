@@ -59,4 +59,12 @@ export const POLICY_CONFIG_LABELS: Record<string, string> = {
   address: "服务地址",
   encryption: "加密方式",
   enableEncryption: "启用加密",
+  // —— 限流与名单 system ——
+  globalEnabled: "全局总开关",
+  globalQps: "全局 QPS",
+  globalBurst: "突发额度",
+  globalDimension: "限流维度",
+  // —— AI 内容审查 ai-review ——
+  model: "审查模型名",
+  threshold: "触发阈值",
 };

@@ -238,6 +238,8 @@ watch(hostId, () => {
   hostName.value = "";
   specDisks.value = [];
   history.value = [];
+  // 独立页（非嵌在资产工作区）需要自己登记 SSD 推送的主机订阅，否则服务端不推 host-section
+  if (!props.embedded) hostAssetsSse.setSummaryHost(hostId.value || null);
   reload();
 }, { immediate: false });
 
@@ -245,6 +247,7 @@ onMounted(() => {
   reload();
   // 九段分区推送：info 更新全机口径，processes 触发进程页静默重取（刷新节奏由后端配置决定）
   hostAssetsSse.open();
+  if (!props.embedded && hostId.value) hostAssetsSse.setSummaryHost(hostId.value);
   offSection = hostAssetsSse.onHostSection(push => {
     if (push.hostId !== hostId.value) return;
     if (push.section === "info") applyWhole(push.data as Record<string, unknown> | null);
@@ -254,6 +257,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   offSection?.();
   offSection = null;
+  if (!props.embedded) hostAssetsSse.setSummaryHost(null);
+  hostAssetsSse.close();
 });
 </script>
 

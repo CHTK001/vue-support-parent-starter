@@ -50,7 +50,7 @@ import { getConfig } from "@repo/config";
 import { isToolbarVisible } from "../Header/toolbarPrefs";
 import { resolveAssetUrl } from "@repo/assets";
 import { translateConfigText } from "@repo/languages";
-import fallbackLogoUrl from "@repo/assets/images/logo/logo.svg";
+import fallbackLogoUrl from "@repo/assets/images/logo/guada-logo.png";
 
 const breakpoints = useBreakpoints(breakpointsEnum);
 

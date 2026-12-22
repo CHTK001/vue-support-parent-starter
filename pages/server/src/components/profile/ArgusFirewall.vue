@@ -32,6 +32,7 @@ import {
   type FirewallRuleUpdate,
 } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
+import ArgusHoverPop from './ArgusHoverPop.vue';
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
@@ -574,6 +575,7 @@ function reRowStyle(row: Record<string, unknown>): Record<string, string> {
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
   const th = t.closest('.vxe-header--column') as HTMLElement | null;
   if (th) {
     const wrap = ev.currentTarget as HTMLElement | null;
@@ -599,8 +601,69 @@ function onTableCtx(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('rowid') || '');
   if (!row) return;
   ev.preventDefault();
+  hideHoverPop();
   menu.value = { visible: true, x: ev.clientX, y: ev.clientY, row };
 }
+
+/* ---------------- 行悬停详情浮层 ---------------- */
+
+const hoverPop = ref<{ row: FwRow; x: number; y: number } | null>(null);
+let hoverTimer: number | null = null;
+let hoverRowEl: HTMLElement | null = null;
+function hideHoverPop(): void {
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverRowEl = null;
+  hoverPop.value = null;
+}
+/** ReTable（vxe）行无自定义 DOM 事件：在 .fw-tablewrap 上做 mouseover/mouseout 事件委托 */
+function onTableHover(ev: MouseEvent): void {
+  const t = ev.target as HTMLElement | null;
+  if (!t) return;
+  const tr = t.closest('.vxe-body--row') as HTMLElement | null;
+  if (!tr) return;
+  if (tr === hoverRowEl) return;
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverRowEl = tr;
+  hoverPop.value = null;
+  const row = rowById.value.get(tr.getAttribute('rowid') || '');
+  if (!row) return;
+  const x = ev.clientX;
+  const y = ev.clientY;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = null;
+    if (hoverRowEl === tr) hoverPop.value = { row, x, y };
+  }, 280);
+}
+function onTableHoverOut(ev: MouseEvent): void {
+  const related = ev.relatedTarget as Node | null;
+  if (related && hoverRowEl && hoverRowEl.contains(related)) return;
+  hideHoverPop();
+}
+const hoverTitle = computed(() => hoverPop.value?.row.rule ?? '');
+const hoverFields = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return [];
+  return [
+    { label: '方向', value: r.dirText },
+    { label: '动作', value: r.actText },
+    { label: '启用', value: r.enableText },
+    { label: '协议', value: r.protocol, muted: r.protocol === DASH },
+    { label: '端口', value: r.port, mono: true, muted: r.port === DASH },
+    { label: '配置', value: r.profile, muted: r.profile === DASH },
+    { label: '来源', value: r.source, muted: r.source === DASH },
+    { label: '目的', value: r.destination, muted: r.destination === DASH },
+  ];
+});
+const hoverMessage = computed(() => {
+  const i = hoverPop.value?.row.info ?? '';
+  return i && i !== DASH ? i : '';
+});
 
 const menuItems = computed<ReContextMenuItem[]>(() => {
   const r = menu.value.row;
@@ -1013,6 +1076,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   reqSeq += 1;
+  hideHoverPop();
   window.removeEventListener('keydown', onKeydown);
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -1193,6 +1257,9 @@ onBeforeUnmount(() => {
           aria-label="防火墙规则列表"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @mouseover="onTableHover"
+          @mouseout="onTableHoverOut"
+          @scroll.passive="hideHoverPop"
         >
           <ReTable
             :data="tableData"
@@ -1346,6 +1413,16 @@ onBeforeUnmount(() => {
         <span class="fw-foot__live"><i aria-hidden="true"></i>手动刷新</span>
       </span>
     </footer>
+
+    <ArgusHoverPop
+      :show="!!hoverPop"
+      :x="hoverPop?.x ?? 0"
+      :y="hoverPop?.y ?? 0"
+      :title="hoverTitle"
+      :tag="hoverPop?.row.chain && hoverPop.row.chain !== DASH ? hoverPop.row.chain : ''"
+      :fields="hoverFields"
+      :message="hoverMessage"
+    />
 
     <!-- 行右键菜单 -->
     <ReContextMenu

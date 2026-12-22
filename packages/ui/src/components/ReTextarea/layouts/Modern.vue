@@ -1,5 +1,11 @@
 <template>
-  <div class="re-textarea re-textarea--modern">
+  <div class="re-textarea re-textarea--modern" :class="{ 'is-immersive': immersiveOpen }">
+    <div v-if="immersiveOpen" class="re-textarea__immersive-bar">
+      <span>沉浸编辑</span>
+      <div class="re-textarea__immersive-acts">
+        <button type="button" class="re-textarea__mode" @click="immersiveOpen = false">退出（Esc）</button>
+      </div>
+    </div>
     <div
       class="re-textarea__card"
       :class="{ 'is-disabled': disabled, 'is-fold': phase !== 'idle', 'is-fly': phase === 'fly' }"
@@ -19,29 +25,54 @@
           <path d="M10 14.2c-2.7-1.7-4-3-4-4.5 0-1 .8-1.8 1.8-1.8.9 0 1.7.5 2.2 1.3.5-.8 1.3-1.3 2.2-1.3 1 0 1.8.8 1.8 1.8 0 1.5-1.3 2.8-4 4.5z" />
         </svg>
       </div>
-      <div class="re-textarea__editor">
-        <pre class="re-textarea__highlight" aria-hidden="true"><span v-html="mention.highlightHtml.value"></span></pre>
-        <textarea
-          ref="textareaRef"
-          class="re-textarea__input"
-          :value="modelValue"
-          :placeholder="placeholder"
-          :rows="rows"
-          :maxlength="maxlength"
-          :disabled="disabled"
-          :readonly="readonly"
-          :name="name"
-          :tabindex="tabindex"
-          :aria-label="ariaLabel"
-          :style="{ resize: disabled || readonly ? 'none' : resize, ...minStyle }"
-          spellcheck="false"
-          @input="onInput"
-          @keydown="onKeydown"
-          @focus="onFocus"
-          @blur="onBlur"
-          @scroll="syncScroll"
-        />
-        <div ref="mirrorRef" class="re-textarea__mirror" aria-hidden="true" />
+      <div
+        v-if="!(mode === 'md' && mdView === 'preview')"
+        class="re-textarea__editor"
+        :class="[`is-mode-${mode}`, { 'is-split': mode === 'md' && mdView === 'split' }]"
+      >
+        <template v-if="mode === 'codemirror'">
+          <CodeMirror
+            :model-value="modelValue"
+            :placeholder="placeholder"
+            :readonly="readonly || disabled"
+            :maxlength="maxlength"
+            :height="editorHeight"
+            @update:model-value="onCodeMirrorInput"
+            @keydown="onKeydown"
+          />
+        </template>
+        <template v-else>
+          <pre class="re-textarea__highlight" aria-hidden="true"><span v-html="mention.highlightHtml.value"></span></pre>
+          <textarea
+            ref="textareaRef"
+            class="re-textarea__input"
+            :value="modelValue"
+            :placeholder="placeholder"
+            :rows="rows"
+            :maxlength="maxlength"
+            :disabled="disabled"
+            :readonly="readonly"
+            :name="name"
+            :tabindex="tabindex"
+            :aria-label="ariaLabel"
+            :style="{ resize: disabled || readonly ? 'none' : resize, ...minStyle }"
+            spellcheck="false"
+            @input="onInput"
+            @keydown="onKeydown"
+            @focus="onFocus"
+            @blur="onBlur"
+            @scroll="syncScroll"
+          />
+          <div ref="mirrorRef" class="re-textarea__mirror" aria-hidden="true" />
+        </template>
+      </div>
+
+      <div
+        v-if="mode === 'md' && mdView !== 'edit'"
+        class="re-textarea__preview"
+        :class="{ 'is-only': mdView === 'preview' }"
+      >
+        <div class="re-md" v-html="mdHtml" />
       </div>
 
       <div v-if="showFooter" class="re-textarea__footer">
@@ -58,10 +89,40 @@
           >
             <span class="re-textarea__at">@</span>
           </button>
+          <div v-if="modeOptions.length > 1" class="re-textarea__modes" role="group" aria-label="编辑模式">
+            <button
+              v-for="option in modeOptions"
+              :key="option.value"
+              type="button"
+              class="re-textarea__mode"
+              :class="{ 'is-on': mode === option.value }"
+              :aria-pressed="mode === option.value"
+              @click="switchMode(option.value)"
+            >{{ option.label }}</button>
+          </div>
+          <div v-if="mode === 'md'" class="re-textarea__modes" role="group" aria-label="Markdown 视图">
+            <button
+              v-for="view in mdViewOptions"
+              :key="view.value"
+              type="button"
+              class="re-textarea__mode"
+              :class="{ 'is-on': mdView === view.value }"
+              :aria-pressed="mdView === view.value"
+              @click="mdView = view.value"
+            >{{ view.label }}</button>
+          </div>
           <slot name="footer-left" />
         </div>
         <div class="re-textarea__footer-right">
           <span v-if="showWordLimit && maxlength" class="re-textarea__count">{{ modelValue.length }} / {{ maxlength }}</span>
+          <button
+            v-if="immersive"
+            type="button"
+            class="re-textarea__mode"
+            :aria-pressed="immersiveOpen"
+            :title="immersiveOpen ? '退出沉浸编辑' : '沉浸编辑'"
+            @click="toggleImmersive"
+          >{{ immersiveOpen ? "退出沉浸" : "沉浸" }}</button>
           <slot name="footer-right" />
           <button
             v-if="showSend"
@@ -100,8 +161,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useSlots, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, useSlots, watch } from "vue";
 import { useDraft, useMentions, type ReTextareaVariable } from "../useReTextarea";
+import CodeMirror from "./CodeMirror.vue";
+import { loadMarkdownRenderer } from "../markdown";
 
 const props = withDefaults(
   defineProps<{
@@ -128,6 +191,12 @@ const props = withDefaults(
     draftId?: string;
     restoreDraft?: boolean;
     saveDraftDelay?: number;
+    /** 编辑模式（text 默认 / md / codemirror）；数组形式表示允许在这些模式间切换 */
+    editorMode?: "text" | "md" | "codemirror" | Array<"text" | "md" | "codemirror">;
+    /** 初始 md 视图（edit 仅编辑 / split 左右分栏 / preview 仅预览） */
+    markdownView?: "edit" | "split" | "preview";
+    /** 沉浸模式（铺满视口、隐藏周边） */
+    immersive?: boolean;
   }>(),
   {
     modelValue: "",
@@ -152,7 +221,10 @@ const props = withDefaults(
     sendAnimation: true,
     draftId: undefined,
     restoreDraft: true,
-    saveDraftDelay: 300
+    saveDraftDelay: 300,
+    editorMode: "text",
+    markdownView: "split",
+    immersive: false
   }
 );
 
@@ -170,6 +242,40 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const mirrorRef = ref<HTMLElement | null>(null);
 /** 发送动效阶段：idle → fold（折成信封）→ fly（飞走）→ idle */
 const phase = ref<"idle" | "fold" | "fly">("idle");
+
+const MODE_LABELS: Record<string, string> = { text: "文本", md: "Markdown", codemirror: "代码" };
+const modeOptions = computed(() => {
+  const raw = props.editorMode;
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list.map((value) => ({ value, label: MODE_LABELS[value] ?? value }));
+});
+const mode = ref<string>(Array.isArray(props.editorMode) ? props.editorMode[0] : props.editorMode);
+const mdView = ref<"edit" | "split" | "preview">(props.markdownView);
+const mdViewOptions = [
+  { value: "edit", label: "编辑" },
+  { value: "split", label: "分栏" },
+  { value: "preview", label: "预览" }
+] as const;
+const mdHtml = ref("");
+const editorHeight = computed(() => (typeof props.minHeight === "number" ? props.minHeight : 220));
+
+/** 切模式：进入 md 时懒加载渲染器并立刻出预览 */
+async function switchMode(next: string): Promise<void> {
+  mode.value = next;
+  if (next === "md") {
+    await refreshMarkdown();
+  }
+}
+
+async function refreshMarkdown(): Promise<void> {
+  const renderer = await loadMarkdownRenderer();
+  mdHtml.value = renderer.render(props.modelValue ?? "");
+}
+
+function onCodeMirrorInput(next: string): void {
+  value.value = next;
+  emit("input", next);
+}
 
 const value = computed({
   get: () => props.modelValue,
@@ -195,7 +301,9 @@ const showFooter = computed(
   () =>
     props.showSend ||
     props.showWordLimit ||
+    props.immersive ||
     (props.variables?.length ?? 0) > 0 ||
+    modeOptions.value.length > 1 ||
     !!slots["footer-left"] ||
     !!slots["footer-right"]
 );
@@ -206,6 +314,32 @@ const minStyle = computed(() =>
     : { minHeight: typeof props.minHeight === "number" ? `${props.minHeight}px` : props.minHeight }
 );
 
+const immersiveOpen = ref(false);
+
+/** 进入/退出沉浸（Esc 或再点一次按钮） */
+function toggleImmersive(): void {
+  immersiveOpen.value = !immersiveOpen.value;
+  if (immersiveOpen.value) {
+    window.addEventListener("keydown", onImmersiveKey, true);
+    nextTick(() => textareaRef.value?.focus());
+  } else {
+    window.removeEventListener("keydown", onImmersiveKey, true);
+  }
+}
+
+function onImmersiveKey(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    immersiveOpen.value = false;
+    window.removeEventListener("keydown", onImmersiveKey, true);
+  }
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onImmersiveKey, true);
+});
+
 function onInput(event: Event): void {
   const next = (event.target as HTMLTextAreaElement).value;
   value.value = next;
@@ -213,6 +347,29 @@ function onInput(event: Event): void {
   mention.detect();
   syncScroll();
 }
+
+// md 模式下正文变化时刷新预览（防抖，避免每次按键都跑 marked）
+let mdTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  () => props.modelValue,
+  () => {
+    if (mode.value !== "md") {
+      return;
+    }
+    if (mdTimer) {
+      clearTimeout(mdTimer);
+    }
+    mdTimer = setTimeout(() => {
+      void refreshMarkdown();
+    }, 180);
+  }
+);
+
+onBeforeUnmount(() => {
+  if (mdTimer) {
+    clearTimeout(mdTimer);
+  }
+});
 
 function onKeydown(event: KeyboardEvent): void {
   const result = mention.onKeydown(event);
@@ -319,6 +476,9 @@ onMounted(async () => {
   if (props.autofocus) {
     textareaRef.value?.focus();
   }
+  if (mode.value === "md") {
+    await refreshMarkdown();
+  }
 });
 
 watch(
@@ -330,12 +490,51 @@ watch(
   }
 );
 
-defineExpose({ focus, blur, clearDraft, hasDraft, insertMention, insertText });
+defineExpose({ focus, blur, clearDraft, hasDraft, insertMention, insertText, toggleImmersive });
 </script>
 
 <style lang="scss" scoped>
 .re-textarea {
   position: relative;
+  transition: inset 0.24s var(--ease-out, ease);
+
+  &.is-immersive {
+    position: fixed;
+    inset: 12px;
+    z-index: 2400;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    background: var(--bg-container, var(--el-bg-color));
+    border: 1px solid var(--border-default, var(--el-border-color));
+    border-radius: var(--radius-lg, 12px);
+    box-shadow: var(--shadow-xl, 0 24px 60px rgb(0 0 0 / 22%));
+
+    .re-textarea__card {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .re-textarea__editor {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .re-textarea__preview {
+      max-height: none;
+    }
+  }
+
+  &__immersive-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--text-secondary, var(--el-text-color-regular));
+  }
 
   &__card {
     display: flex;
@@ -378,6 +577,50 @@ defineExpose({ focus, blur, clearDraft, hasDraft, insertMention, insertText });
   &__editor,
   &__footer {
     transition: opacity 0.2s var(--ease-out, ease);
+  }
+
+  &__editor.is-split {
+    min-height: 160px;
+  }
+
+  &__modes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    background: var(--bg-fill, var(--el-fill-color));
+    border-radius: 8px;
+  }
+
+  &__mode {
+    padding: 2px 8px;
+    font-size: 11.5px;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+
+    &.is-on {
+      color: var(--text-primary, var(--el-text-color-primary));
+      background: var(--bg-container, var(--el-bg-color));
+      box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 8%));
+    }
+  }
+
+  &__preview {
+    flex: 1;
+    min-height: 160px;
+    max-height: 420px;
+    margin-top: 6px;
+    padding: 10px 12px;
+    overflow: auto;
+    background: var(--bg-fill, var(--el-fill-color-lighter));
+    border: 1px solid var(--border-default, var(--el-border-color));
+    border-radius: var(--radius-md, 8px);
+
+    &.is-only {
+      min-height: 220px;
+    }
   }
 
   &__envelope {

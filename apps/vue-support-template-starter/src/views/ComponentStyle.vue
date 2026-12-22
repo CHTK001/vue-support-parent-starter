@@ -34,7 +34,12 @@ const workspace = ref('团队工作区')
 // 单选演示：选中时圆点回弹、按下回缩（见 @repo/ui 的 shared/re-radio.css）。
 const radioPick = ref('daily')
 const environment = ref<string | number | (string | number)[] | null>('production')
-const options = [{ label: '生产环境', value: 'production' }, { label: '测试环境', value: 'test' }, { label: '开发环境', value: 'dev' }]
+// 展示数据仅用于模板项目：modern 布局通过 description（副标题）+ meta（行内右列）示例 #429 增强。
+const options = [
+  { label: '生产环境', value: 'production', description: '线上主站', meta: '正式' },
+  { label: '测试环境', value: 'test', description: '联调与回归', meta: 'UAT' },
+  { label: '开发环境', value: 'dev', description: '本地开发', meta: 'LOCAL' },
+]
 // 校验反馈演示：schema 字段 + 失焦校验，展示提示 / 错误 / 通过三态状态行。
 const demoForm = ref<Record<string, unknown>>({ workspaceName: '', contactEmail: '' })
 const demoFormRef = ref<InstanceType<typeof ReForm> | null>(null)
@@ -126,7 +131,7 @@ const columns = [
         <label>输入框<ReInput v-model="workspace" aria-label="默认输入框" clearable /></label>
         <label>选择器<ReSelect v-model="environment" :options="options" aria-label="默认选择器" clearable filterable /></label>
         <label>Modern 输入<ReInput v-model="workspace" layout="modern" aria-label="Modern 输入框" /></label>
-        <label>Modern 选择<ReSelect v-model="environment" layout="modern" :options="options" aria-label="Modern 选择器" /></label>
+        <label>Modern 选择<ReSelect v-model="environment" layout="modern" filterable :options="options" aria-label="Modern 选择器" /></label>
         <label>开始日期<ReDatePicker v-model="startDate" placeholder="选择开始日期" aria-label="开始日期" value-format="YYYY-MM-DD" clearable /></label>
         <label>单选
           <ReRadioGroup v-model="radioPick" layout="el">

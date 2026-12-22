@@ -3,12 +3,12 @@
  * ReEChart —— 轻量 ECharts 封装
  * 自动 init / 跟随容器 resize / option 变化重绘 / 卸载销毁。
  */
-import * as echarts from "echarts";
 import { onMounted, onBeforeUnmount, ref, shallowRef, watch, nextTick } from "vue";
+import type { ECharts, EChartsOption } from "echarts";
 
 const props = withDefaults(
   defineProps<{
-    option: echarts.EChartsOption;
+    option: EChartsOption;
     height?: string;
     loading?: boolean;
   }>(),
@@ -16,7 +16,7 @@ const props = withDefaults(
 );
 
 const el = ref<HTMLElement>();
-const chart = shallowRef<echarts.ECharts>();
+const chart = shallowRef<ECharts>();
 let ro: ResizeObserver | null = null;
 
 let inited = false;
@@ -30,6 +30,7 @@ function render() {
 onMounted(async () => {
   await nextTick();
   if (!el.value) return;
+  const echarts = await import("echarts");
   chart.value = echarts.init(el.value);
   render();
   ro = new ResizeObserver(() => chart.value?.resize());

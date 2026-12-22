@@ -69,6 +69,18 @@
             <button type="button" :class="{ 'is-active': treeEmptyFilter === 'nonempty' }" @click="treeEmptyFilter = 'nonempty'">仅非空</button>
           </div>
         </div>
+        <!-- 数据源清单（台账）失败只降级成提示条：默认主数据源走宿主 DataSource Bean，
+             不依赖 /ms/datasource/list，树与表照常加载，这里给一个重试入口把清单补回来。 -->
+        <div v-if="datasourceListError" class="dbm-ds-warn" role="status" data-testid="dbm-ds-warn">
+          <ReIcon name="WarningFilled" :size="13" class="dbm-ds-warn__icon" />
+          <span class="dbm-ds-warn__text" :title="datasourceListError">{{ datasourceListError }}，仅显示默认主数据源</span>
+          <button
+            type="button"
+            class="dbm-ds-warn__retry"
+            :disabled="loadingDatasources"
+            @click="loadDatasources"
+          >重试</button>
+        </div>
         <div class="dbm-tree" @contextmenu.prevent="onSidebarContextMenu">
           <!-- 数据源根节点 -->
           <div
@@ -7121,7 +7133,7 @@ function resolveDatasourceId(): number {
 }
 
 
-const { loadingDatasources, bootLoading, bootError, loadDatasources } = useDbmDatasourceBootstrap({
+const { loadingDatasources, bootLoading, bootError, datasourceListError, loadDatasources } = useDbmDatasourceBootstrap({
   datasources,
   currentDatasourceId,
   resolveDatasourceId,
@@ -7251,7 +7263,13 @@ function clearDatasourceTreeCaches(): void {
 }
 
 
-async function loadTree() {
+/**
+ * 加载当前数据源的库 / 表树。
+ *
+ * @returns 成功（或请求已过期被丢弃）返回 null；失败返回错误原因（同时弹 toast，
+ *          首屏由 bootstrap 据此进入「加载数据库树失败」错误态并给重试）
+ */
+async function loadTree(): Promise<string | null> {
   const datasourceId = currentDatasourceId.value;
   const generation = datasourceGeneration;
   const requestSequence = ++treeRequestSequence;
@@ -7260,7 +7278,7 @@ async function loadTree() {
       ? await fetchVisibleDbDatabases(dbBeanId.value, dbCredentials.value)
       : await fetchDbDatabases(datasourceId);
     if (!datasourceRequestIsCurrent(datasourceId, generation)
-      || treeRequestSequence !== requestSequence) return;
+      || treeRequestSequence !== requestSequence) return null;
     // 文件库（SQLite）没有「库」概念，接口返回 []：兜一个空串占位库，
     // 让树有根、首节点展开后走 fetchDbTables(id, "") 直连默认库拉表
     databases.value = loadedDatabases.length ? loadedDatabases : [""];
@@ -7270,16 +7288,19 @@ async function loadTree() {
       activeDatabase.value = firstDatabase;
       const loaded = await loadTables(firstDatabase, datasourceId, generation);
       if (!loaded || !datasourceRequestIsCurrent(datasourceId, generation)
-        || treeRequestSequence !== requestSequence) return;
+        || treeRequestSequence !== requestSequence) return null;
       // 表清单刚到，顺手按它清理已失效的每表偏好 —— 复用刚才那份清单，
       // 不要再单独打一次 /tables。
       await pruneStaleTablePrefs(datasourceId, generation);
     }
+    return null;
   } catch (e) {
+    const reason = String((e as Error)?.message ?? e);
     if (datasourceRequestIsCurrent(datasourceId, generation)
       && treeRequestSequence === requestSequence) {
-      message.error(`加载数据库树失败: ${String((e as Error)?.message ?? e)}`);
+      message.error(`加载数据库树失败: ${reason}`);
     }
+    return reason;
   }
 }
 
@@ -13553,6 +13574,43 @@ onBeforeUnmount(() => {
   border-bottom: 0;
   background: transparent;
 }
+/* 数据源清单失败提示条（软降级：默认主数据源照常可用） */
+.dbm-ds-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin: 0 12px 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--sev-p2-bg);
+  color: var(--sev-p2-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dbm-ds-warn__icon { flex: none; }
+.dbm-ds-warn__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbm-ds-warn__retry {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--el-radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.dbm-ds-warn__retry:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.dbm-ds-warn__retry:disabled { opacity: 0.55; cursor: default; }
 .dbm-tree-search {
   height: 26px;
   padding: 0 8px;
@@ -13669,8 +13727,9 @@ onBeforeUnmount(() => {
 /* 表格（表数据 / 设计网格 / 查询结果共用）：表头 / 斑马纹 / 选中行 */
 .dbm :deep(.re-table) {
   --rt-padding: 0;
-  --rt-radius: 0;
-  --rt-radius-md: 0;
+  /* 2026-12-21 九轮：圆角恢复为 koi 卡片圆角（全局圆角口径），不再拍平为 0 */
+  --rt-radius: var(--radius-lg);
+  --rt-radius-md: var(--radius-md);
   /* 与画布同底：el-card 变量（亮色 #fbfbff / 暗色 #141414），不再写死 --bg-elevated（暗色偏亮） */
   background: var(--el-card-bg-color, var(--ws-card));
 }

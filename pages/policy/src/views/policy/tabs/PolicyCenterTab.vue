@@ -627,7 +627,8 @@ void load();
         <el-form-item :label="labelOf(key)">
           <template v-if="editorType(key) === 'bool'">
             <ReSegmented
-              v-model="form[key]"
+              :model-value="form[key] as string | number | boolean | undefined"
+              @update:model-value="(value: string | number | boolean | undefined) => { form[key] = value; }"
               :options="[
                 { label: t('policy.common.enable'), value: true },
                 { label: t('policy.common.disabled'), value: false },
@@ -637,12 +638,14 @@ void load();
           </template>
           <ReSegmented
             v-else-if="editorType(key) === 'enum'"
-            v-model="form[key]"
+            :model-value="form[key] as string | number | boolean | undefined"
+            @update:model-value="(value: string | number | boolean | undefined) => { form[key] = value; }"
             :options="enumOptions(key)"
           />
           <ReInputNumber
             v-else-if="editorType(key) === 'number'"
-            v-model="form[key]"
+            :model-value="typeof form[key] === 'number' ? form[key] as number : undefined"
+            @update:model-value="(value: number | null | undefined) => { form[key] = value; }"
             layout="modern"
             :min="keyMetas[key]?.min ?? undefined"
             :max="keyMetas[key]?.max ?? undefined"
@@ -650,7 +653,8 @@ void load();
           />
           <ReInput
             v-else
-            v-model="form[key]"
+            :model-value="typeof form[key] === 'string' ? form[key] as string : undefined"
+            @update:model-value="(value: string | number | null | undefined) => { form[key] = value ?? ''; }"
             :type="editorType(key) === 'secret' ? 'password' : 'text'"
             :placeholder="editorType(key) === 'secret'
               ? t('policy.pcenter.secretPlaceholder')
@@ -698,16 +702,16 @@ void load();
         row-key="rowKey"
         table-id="policy-center-rows"
       >
-        <template #module="{ row }">
+        <template #col-module="{ row }">
           <span>{{ moduleNameOf(row.module) }}</span>
         </template>
-        <template #configKey="{ row }">
+        <template #col-configKey="{ row }">
           <span class="pcenter__key-cell">
             <span class="pcenter__key-label">{{ labelOf(row.configKey) }}</span>
             <span class="pcenter__key-raw">{{ row.configKey }}</span>
           </span>
         </template>
-        <template #registered="{ row }">
+        <template #col-registered="{ row }">
           <ReTag v-if="row.registered" type="success">{{ t("policy.pcenter.registeredYes") }}</ReTag>
           <ReTag v-else type="warning">{{ t("policy.pcenter.registeredNo") }}</ReTag>
         </template>
@@ -740,16 +744,16 @@ void load();
         table-id="policy-center-audit"
         row-key="at"
       >
-        <template #module="{ row }">
+        <template #col-module="{ row }">
           <span>{{ moduleNameOf(row.module) }}</span>
         </template>
-        <template #configKey="{ row }">
+        <template #col-configKey="{ row }">
           <span class="pcenter__key-cell">
             <span class="pcenter__key-label">{{ labelOf(row.configKey) }}</span>
             <span class="pcenter__key-raw">{{ row.configKey }}</span>
           </span>
         </template>
-        <template #applied="{ row }">
+        <template #col-applied="{ row }">
           <ReTag :type="row.applied ? 'success' : row.requiresRestart ? 'warning' : 'danger'">
             {{
               row.applied
@@ -764,8 +768,9 @@ void load();
           <p v-if="ready">{{ t("policy.pcenter.auditEmpty") }}</p>
         </template>
       </ReTable>
-      </div><!-- /pcenter__main -->
-    </div><!-- /pcenter__layout -->
+      </div><!-- /pcenter__ledger -->
+    </div><!-- /pcenter__main -->
+  </div><!-- /pcenter__layout -->
 
     <el-dialog v-model="snapshotOpen" :title="t('policy.pcenter.snapshotTitle')" width="560px" append-to-body>
       <p class="pcenter__snap-tip">{{ t("policy.pcenter.snapshotTip") }}</p>

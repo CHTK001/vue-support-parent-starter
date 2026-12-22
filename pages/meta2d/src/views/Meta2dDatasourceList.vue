@@ -120,7 +120,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import { datasourceTypes, pageDatasources, removeDatasource, saveDatasource } from "../api/meta2dApi";
 import type { Meta2dDatasource, Meta2dDatasourceType } from "../api/types";
@@ -173,14 +173,14 @@ const statusFormOptions = [
 ];
 
 /** 表格列 */
-const columns = [
-  { field: "meta2dDatasourceName", title: "名称", minWidth: 180 },
-  { field: "meta2dDatasourceType", title: "类型", width: 130, slot: "col-type" },
-  { field: "meta2dDatasourceDeviceId", title: "目标设备 / 地址", minWidth: 220, slot: "col-target" },
-  { field: "meta2dDatasourceToken", title: "令牌", width: 100, slot: "col-token" },
-  { field: "meta2dDatasourceStatus", title: "状态", width: 90, slot: "col-status" },
-  { field: "updateTime", title: "更新时间", width: 170 },
-  { field: "actions", title: "操作", width: 110, slot: "col-actions", fixed: "right" },
+const columns: ReTableColumn[] = [
+  { prop: "meta2dDatasourceName", label: "名称", minWidth: 180 },
+  { prop: "meta2dDatasourceType", label: "类型", width: 130, slot: "col-type" },
+  { prop: "meta2dDatasourceDeviceId", label: "目标设备 / 地址", minWidth: 220, slot: "col-target" },
+  { prop: "meta2dDatasourceToken", label: "令牌", width: 100, slot: "col-token" },
+  { prop: "meta2dDatasourceStatus", label: "状态", width: 90, slot: "col-status" },
+  { prop: "updateTime", label: "更新时间", width: 170 },
+  { prop: "actions", label: "操作", width: 110, slot: "col-actions", fixed: "right" },
 ];
 
 /**

@@ -348,7 +348,8 @@ defineExpose({
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 0;
+  /* 2026-12-21 九轮：分栏布局根统一按 koi 圆角收口（底部状态栏底角由 overflow:hidden 裁圆） */
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
   color: var(--ws-text, var(--text-primary));
   background: var(--el-card-bg-color, var(--ws-card));
 }

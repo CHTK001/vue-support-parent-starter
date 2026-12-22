@@ -99,7 +99,8 @@ const props = withDefaults(
   padding: 0 14px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
-  background: var(--ws-frame, var(--bg-fill));
+  /* 与状态栏 / 画布同底（el-card 变量），不再用 --ws-frame 灰底 */
+  background: var(--el-card-bg-color, var(--ws-card));
   border-top: 0;
   user-select: none;
 }

@@ -1,4 +1,4 @@
-模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-19
+模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
@@ -13,7 +13,7 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 异步任务监控页（`/task/async`）：6 张引擎统计卡 / 处理器指标表 / 状态分段与处理器下拉与关键词筛选 / 最近条数下拉 / 详情抽屉与复制任务 ID / 取消（确认框取消与确认双路径）/ 指标刷新 / 暗色 | 支持 | 生产级浏览器验收 54/54，`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md`（51 张断言截图 + `results.json`）；探针 `temp/asy-accept/` |
+| 异步任务监控页（`/task/async`）：6 张引擎统计卡 / 处理器指标表 / 状态分段与处理器下拉与关键词筛选 / 最近条数下拉 / 详情抽屉与复制任务 ID / 取消（确认框取消与确认双路径）/ 指标刷新 / 暗色 | 支持 | 原始验收 54/54；2026-12-21 复验 54/54，42 张新截图与 `results-replay-20261221T105551Z.json`；报告 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` |
 | 异步任务实时流（`/v2/asynctask/stream` 原始 `SseEmitter`） | 不支持（浏览器） | 该端点鉴权走请求头，浏览器 `EventSource` 无法带 Bearer；页面按「活跃任务 3s 轮询 + 手动刷新 + 界面标注」实现，不伪造实时 |
 | 任务中心菜单与路由（`/task` 分组 → `/task/async` 叶子；`redirect` 指异步任务） | 支持 | `src/routes/index.ts` 的 `taskRoutes`/`taskMenus`；monitor 与 system 宿主均经 `@pages/task` 安装 |
 | F2 页面命令（命令面板「任务中心 → 异步任务」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`） |
@@ -31,6 +31,7 @@
 
 - ~~任务派发人机面退役（前端侧）~~（2026-12-19，证据：删除 `views/DispatchManage.vue`、`api/taskApi.ts`、`composables/useTaskRealtime.ts`；`api/types.ts` 去掉 `DispatchTask/DispatchTaskDetail/DispatchMeta/DispatchNode/DispatchCreateRequest`；`routes/index.ts` 只留 `/task/async` 且 `redirect` 改指异步任务；`index.ts` 去掉 `views/task/dispatch` 菜单映射与 `taskApi` 导出；`commands.ts` 命令改「异步任务」；`apps/vue-support-monitor-starter` 的 vite/tsconfig/router 三处注释同步；全仓 grep `DispatchManage|taskApi|useTaskRealtime|DispatchTask|/task/dispatch` 在源码内为 0（仅保留退役说明注释））
 - ~~异步任务监控页生产级逐控件浏览器验收（54/54）~~（2026-12-18，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同目录 51 张断言截图与 `results.json`；探针 `temp/asy-accept/fast.mjs` + 驱动 `fast-run.ps1`）
+- ~~异步任务监控页真实浏览器完整复验（54/54）~~（2026-12-21，证据：同一报告 §七、42 张 `复验-20261221T105551Z-*` 截图及 `results-replay-20261221T105551Z.json`；真实 GROOVY 成功、dispatch 无执行器失败、排队/取消状态与四任务终态清理均已回读）
 - ~~异步任务监控页：`/task/async` 快照列表 + 引擎统计 + 处理器指标 + 取消/详情~~（2026-12-17，证据：新增 `AsyncTaskMonitor.vue`/`asyncTaskApi.ts`、`task` 路由与菜单补子项；数据全部走 `/v2/asynctask/**`，活跃任务 3s 轮询）
 - ~~本轮修出的三处真实缺陷：后端 `/v2/asynctask` 404（自动配置未注册控制器）/ `Task` 直出序列化为 `{}`（改 `TaskSnapshot`）/ 条数下拉切换不重新取数（补 `watch(limit)`）~~（2026-12-17，证据：同报告「本轮发现并修复的缺陷」节）
 - ~~任务派发页历史验收（2026-12-14~16：筛选/计数/详情抽屉/新建派发/批量条/实时 SSE，34/34、49/49、18/19 等轮次）~~（历史证据保留在 `D:\ch\验收报告\02-监控\任务派发页生产级验收\`；页面已于 2026-12-18 退役，不再维护）
@@ -58,4 +59,4 @@
   - **`@repo/utils` 链式 `http().post(url)` 只接 URL**，请求体必须 `.data(body)`（历史事故，写 `post(url, body)` 会静默丢体）。
   - 后端返回 `ResponseEntity` 时不会套 `{code,data}` 信封；本包只读 asynctask 的 `Map`/record 端点，均已按 `res.data` 读取。
   - ReTable 勾选模型与 `selectedTasks` 不同步：批量操作后要重进页面再勾选（历史实测）。
-- 最近一次大任务结论：2026-12-19 完成「任务派发人机面退役」前端侧改造；后端同批把 `TaskDistributionController` 收缩为 4 个机器端点，`spring-support-asynctask-starter` 编译 EXIT=0（见该模块 `docs/MODULE.md`）。退役依据与调用面实测见 `D:\ch\验收报告\09-源码与规范\核心基础包能力归属与重复盘点\核心基础包能力归属与重复盘点.md` §十一。
+- 最近一次大任务结论：2026-12-21 复验 `/task/async` 全部 54 项通过。真实 GROOVY 脚本成功；dispatch 真实失败与排队/取消状态均有后端回读；4 条夹具收尾全部为终态。报告及本轮 42 张截图见 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` §七。此前 2026-12-19 的派发人机面退役结论仍有效，后端 `TaskDistributionController` 只保留 4 个机器端点。

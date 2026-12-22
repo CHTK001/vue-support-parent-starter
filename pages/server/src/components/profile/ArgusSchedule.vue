@@ -21,6 +21,7 @@ import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu'
 import ReErrorState from '@repo/ui/re-error-state';
 import { fetchScheduledTasks, type ScheduledTaskRow } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
+import ArgusHoverPop from './ArgusHoverPop.vue';
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
@@ -303,6 +304,7 @@ const emptyText = computed(() => {
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
   const th = t.closest('.tsk-th') as HTMLElement | null;
   if (th) {
     const col = th.getAttribute('data-col') as ColKey | null;
@@ -314,6 +316,47 @@ function onTableClick(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (row) selectRow(row);
 }
+
+/* ---------------- 行悬停详情浮层 ---------------- */
+
+const hoverPop = ref<{ row: TaskRow; x: number; y: number } | null>(null);
+let hoverTimer: number | null = null;
+function hideHoverPop(): void {
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverPop.value = null;
+}
+function onRowHoverEnter(ev: MouseEvent, row: TaskRow): void {
+  if (hoverPop.value && hoverPop.value.row.id === row.id) return;
+  if (hoverTimer != null) window.clearTimeout(hoverTimer);
+  const x = ev.clientX;
+  const y = ev.clientY;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = null;
+    hoverPop.value = { row, x, y };
+  }, 280);
+}
+const hoverTitle = computed(() => hoverPop.value?.row.name ?? '');
+const hoverFields = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return [];
+  return [
+    { label: '状态', value: r.stateText },
+    { label: '来源', value: r.source, muted: r.source === DASH },
+    { label: '触发规则', value: r.schedule, mono: true, muted: r.schedule === DASH },
+    { label: '执行动作', value: r.action, mono: true, muted: r.action === DASH },
+    { label: '运行身份', value: r.user, muted: r.user === DASH },
+    { label: '位置', value: r.path, mono: true, muted: r.path === DASH },
+    { label: '下次运行', value: r.nextRun || DASH, mono: true, muted: !r.nextRun },
+    { label: '上次运行', value: r.lastRun || DASH, mono: true, muted: !r.lastRun },
+  ];
+});
+const hoverMessage = computed(() => {
+  const d = hoverPop.value?.row.description ?? '';
+  return d && d !== DASH ? d : '';
+});
 
 /* ---------------- 右键菜单 ---------------- */
 
@@ -327,6 +370,7 @@ function onTableCtx(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (!row) return;
   ev.preventDefault();
+  hideHoverPop();
   selectedId.value = row.id;
   menu.value = { visible: true, x: ev.clientX, y: ev.clientY, row };
 }
@@ -336,9 +380,9 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   const has = !!r;
   return [
     { label: '复制任务名', icon: 'CopyDocument', command: 'copy-name', disabled: !has || r?.name === DASH },
-    { label: '复制触发规则', command: 'copy-schedule', disabled: !has || r?.schedule === DASH },
-    { label: '复制执行动作', command: 'copy-action', disabled: !has || r?.action === DASH },
-    { label: '复制位置', command: 'copy-path', disabled: !has || r?.path === DASH },
+    { label: '复制触发规则', icon: 'Timer', command: 'copy-schedule', disabled: !has || r?.schedule === DASH },
+    { label: '复制执行动作', icon: 'VideoPlay', command: 'copy-action', disabled: !has || r?.action === DASH },
+    { label: '复制位置', icon: 'FolderOpened', command: 'copy-path', disabled: !has || r?.path === DASH },
     { separator: true },
     { label: '复制整行', icon: 'Tickets', command: 'copy-row', disabled: !has },
     { separator: true },
@@ -426,6 +470,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   reqSeq += 1;
+  hideHoverPop();
   window.removeEventListener('keydown', onKeydown);
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -576,6 +621,7 @@ defineExpose({ reload });
           aria-label="任务计划清单"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @scroll.passive="hideHoverPop"
         >
           <div class="tsk-thead" role="row">
             <div
@@ -602,6 +648,8 @@ defineExpose({ reload });
                 role="row"
                 :data-id="r.id"
                 :aria-selected="r.id === selectedId"
+                @mouseenter="onRowHoverEnter($event, r)"
+                @mouseleave="hideHoverPop"
               >
                 <div class="tsk-td tsk-col-name" role="gridcell">
                   <i class="tsk-dot" :class="`is-${r.stateKind}`" aria-hidden="true"></i>
@@ -730,6 +778,16 @@ defineExpose({ reload });
         <span class="tsk-foot__live"><i aria-hidden="true"></i>手动刷新</span>
       </span>
     </footer>
+
+    <ArgusHoverPop
+      :show="!!hoverPop"
+      :x="hoverPop?.x ?? 0"
+      :y="hoverPop?.y ?? 0"
+      :title="hoverTitle"
+      :tag="hoverPop?.row.stateText ?? ''"
+      :fields="hoverFields"
+      :message="hoverMessage"
+    />
 
     <ReContextMenu
       :items="menuItems"

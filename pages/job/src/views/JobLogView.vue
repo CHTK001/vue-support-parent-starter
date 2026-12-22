@@ -20,6 +20,7 @@ import { useRoute, useRouter } from "vue-router";
 import { msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReStatCard from "@repo/ui/re-stat-card";
@@ -729,14 +730,12 @@ onBeforeUnmount(leavePage);
         empty-text 属性保留不动，它仍是 #empty 插槽 description 的回退值。
       -->
       <template #empty>
-        <div class="page-empty">
-          <span class="page-empty__icon"><ReIcon name="Tickets" :size="22" /></span>
-          <span class="page-empty__title">还没有执行日志</span>
-          <span class="page-empty__desc">作业执行日志在这里按轮次记录；启用一个任务或手动触发一次后就会写入。</span>
-          <span class="page-empty__actions">
-            <ReButton icon="Refresh" @click="reloadAll">刷新</ReButton>
-          </span>
-        </div>
+        <ReEmpty
+          description="还没有执行日志；启用一个任务或手动触发一次后就会写入"
+          :image-size="72"
+        >
+          <ReButton icon="Refresh" @click="reloadAll">刷新</ReButton>
+        </ReEmpty>
       </template>
 
       <template #time="{ row }"><span class="collect-num">{{ fmtMs(row.triggerTime) }}</span></template>
@@ -914,48 +913,6 @@ onBeforeUnmount(leavePage);
 </template>
 
 <style scoped>
-/* ============ 可操作空态 ============
-   .page-empty 系列的定义在 pages/system/src/styles/system-page.css，那是 system 包的
-   全局 css（随宿主一次性加载）；job 包只有 scheduler.css，未收录这一组类名，
-   且本页样式是 scoped 的，拿不到别的包的全局类，所以此处自带一份最小必要样式，
-   取值与 system 包逐条对齐，换包不会走样。 */
-.page-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 16px;
-  text-align: center;
-}
-.page-empty__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--el-radius-lg, 12px);
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  color: var(--el-color-primary);
-}
-.page-empty__title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--el-text-color-primary);
-}
-.page-empty__desc {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-}
-.page-empty__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
 /*
   ReTable 的卡片外壳（描边 / 圆角 / 底色 / focus-within 转主色）已由插件提供，
   见 packages/ui ReTable/shared/table-vars.css 与 ReTable.vue 的

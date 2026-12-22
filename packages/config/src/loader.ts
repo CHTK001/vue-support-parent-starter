@@ -577,6 +577,8 @@ function flattenSettingToConfig(list: Array<Record<string, unknown>>): Partial<A
     if (lower === "true") value = true;
     else if (lower === "false") value = false;
     else if (!Number.isNaN(Number(rawValue)) && String(rawValue).trim() !== "") value = Number(rawValue);
+    // 后台「品牌Logo」留空的语义是「使用系统内置 Logo」：空串不得覆盖 app.yaml 配置的品牌图
+    if (pathKey === "login.logoUrl" && String(value ?? "").trim() === "") continue;
     // <b>修复原型链污染</b>：原实现按点号逐层下钻，下钻读的是继承链属性，
     // 于是 sysSettingCode="__proto__.xxx" 会把 cur 指向 Object.prototype，
     // 最后一行直接写到全局原型上（详见 safe-path.ts 顶部注释）。

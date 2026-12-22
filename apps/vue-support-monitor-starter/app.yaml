@@ -5,6 +5,10 @@
 # 系统信息
 appConfig:
   title: 监控管理平台
+  # 品牌 Logo / favicon 统一用官方 logo（/images 由共享图片目录提供）
+  logoUrl: /images/guada_logo_small.png
+  logoLargeUrl: /images/guada_logo.png
+  favicon: /images/guada_logo.png
   # 验收完成后必须调回 true（本文件必须保持 true）
   openAuth:
     enable: true
@@ -91,7 +95,7 @@ loginConfig:
   captcha: false
   otp: false
   slider: false
-  logoUrl: /logo.svg
+  logoUrl: /images/guada_logo.png
   brandName: 监控管理
   title: 监控管理平台
   description: 监控管理平台

@@ -661,10 +661,23 @@ function closeTab(tab: ReLayoutTab): void {
   min-height: 0;
   height: 100%;
   overflow: hidden;
+  /* 2026-12-21 九轮：工作台根统一按 koi 圆角收口（描边走 ::after 覆盖层，避免被不透明子画布盖住） */
+  position: relative;
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
   color: var(--ws-text, var(--text-primary));
   /* 2026-12-19 扁平化（对齐截图）：整块工作台是一张连续的 --ws-card 画布（#fbfbfc），
      区域之间只用 1px 分隔线划界，不再用岛式灰框 + 两张圆角白卡 */
   background: var(--el-card-bg-color, var(--ws-card));
+}
+
+.re-layout::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: 1px solid var(--ws-border, var(--border-default));
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .re-layout__toolbar {
@@ -1083,8 +1096,9 @@ function closeTab(tab: ReLayoutTab): void {
   padding: 0 14px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
-  background: var(--ws-frame, var(--bg-fill));
-  border-top: 0;
+  /* 2026-12-21 八轮：底部状态栏与画布同底（el-card 变量 --el-card-bg-color），不再用 --ws-frame 灰底；顶部 1px 分隔线划界 */
+  background: var(--el-card-bg-color, var(--ws-card));
+  border-top: 1px solid var(--ws-separator, var(--border-default));
 }
 
 .re-layout__status-group {

@@ -29,7 +29,7 @@ onMounted(load);
   </div>
 </template>
 <style scoped>
-.pipeline-select { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.pipeline-select { display: flex; flex-wrap: wrap; gap: var(--dl-space-2, var(--space-2)); min-width: 0; }
 .pipeline-select .el-select { flex: 1; min-width: 140px; }
 .pipeline-select p { flex-basis: 100%; margin: 0; color: var(--text-secondary); font-size: var(--font-size-small); }
 </style>

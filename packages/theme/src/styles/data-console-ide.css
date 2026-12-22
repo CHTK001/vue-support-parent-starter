@@ -19,9 +19,23 @@
   overflow: hidden;
   color: var(--ws-text, var(--text-primary));
   background: var(--el-card-bg-color, var(--ws-card));
+  /* 2026-12-21 九轮：整块控制台按 koi 卡片圆角收口（与 el-card 同令牌），内描边不用 border 避免撑破 100% 高度；
+     顶栏顶角 / 底部状态栏底角由 overflow:hidden 统一裁圆 */
+  position: relative;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--el-card-border-radius, var(--radius-lg));
   box-shadow: none;
+}
+
+/* 圆角描边：子元素是不透明整块画布，父级 inset 阴影会被盖住 → 用 ::after 覆盖层画 1px 内描边（不占尺寸、不挡事件） */
+.data-workspace.data-console:not(.is-fullscreen):not(.dbm--fullscreen)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: 1px solid var(--el-card-border-color, var(--ws-border, var(--border-default)));
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 /* 弹出新页面的 standalone 路由（/xxx/full）：无应用外壳，控制台就是整个视口 */
@@ -30,6 +44,13 @@
   height: 100vh;
   height: 100dvh;
   min-height: 0;
+  /* standalone /full 路由铺满视口：保持直角、不画内描边 */
+  border-radius: 0;
+  box-shadow: none;
+}
+.data-workspace.data-console.is-fullscreen::after,
+.data-workspace.data-console.dbm--fullscreen::after {
+  display: none;
 }
 
 /* ReLayout 作为控制台主体时吃满剩余高度：不能带 height:100% 把工具栏顶出视口 */
@@ -362,7 +383,7 @@
   min-height: 0;
 }
 
-/* Winc 状态栏（26px 通栏 --ws-frame）：左组吃剩余宽度，右组 ReLayoutStatusBar 贴右不换行 */
+/* 底部状态栏（26px 通栏，与画布同底 --el-card-bg-color）：左组吃剩余宽度，右组 ReLayoutStatusBar 贴右不换行 */
 .data-workspace.data-console .re-layout__statusbar {
   gap: 12px;
   min-width: 0;
@@ -383,6 +404,19 @@
   align-items: center;
   flex: none;
   min-width: 0;
+}
+
+/* ---------- 5.1 全局圆角（kot 圆角令牌；控制台内部卡片 / 表格统一收口） ---------- */
+/* ReTable 在控制台里保持 koi 圆角卡片：DB 管理台等局部曾把 --rt-radius 拍平为 0，这里全局兜底 */
+.data-workspace.data-console .re-table {
+  --rt-radius: var(--radius-lg);
+  --rt-radius-md: var(--radius-md);
+}
+
+/* 键详情 / 命令结果 / 表格容器等内部卡片：按 koi 圆角令牌统一（原先被压成直角的补回） */
+.data-workspace.data-console :is(.dsm-section, .dsm-command-result, .dsm-table-wrap, .dsm-panel-output) {
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 /* ---------- 6. 窄屏 ---------- */

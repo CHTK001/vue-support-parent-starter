@@ -111,7 +111,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import type { ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableLoader, ReTableLoadParams } from "@repo/ui/re-table";
 import { message, msgError, msgSuccess, msgWarning } from "@repo/core";
 import {
   datasourceOptions,
@@ -155,20 +155,20 @@ const statusOptions = [
 ];
 
 /** 表格列 */
-const columns = [
-  { field: "meta2dProjectName", title: "工程名称", minWidth: 200 },
-  { field: "meta2dProjectCategory", title: "分类", width: 120 },
+const columns: ReTableColumn[] = [
+  { prop: "meta2dProjectName", label: "工程名称", minWidth: 200 },
+  { prop: "meta2dProjectCategory", label: "分类", width: 120 },
   {
-    field: "meta2dProjectDatasourceId",
-    title: "数据源",
+    prop: "meta2dProjectDatasourceId",
+    label: "数据源",
     width: 180,
     slot: "col-datasource",
   },
-  { field: "meta2dProjectPenCount", title: "图元数", width: 90, align: "right" },
-  { field: "meta2dProjectStatus", title: "状态", width: 100, slot: "col-status" },
-  { field: "meta2dProjectPublishVersion", title: "发布版本", width: 100, align: "right" },
-  { field: "updateTime", title: "更新时间", width: 170 },
-  { field: "actions", title: "操作", width: 150, slot: "col-actions", fixed: "right" },
+  { prop: "meta2dProjectPenCount", label: "图元数", width: 90, align: "right" },
+  { prop: "meta2dProjectStatus", label: "状态", width: 100, slot: "col-status" },
+  { prop: "meta2dProjectPublishVersion", label: "发布版本", width: 100, align: "right" },
+  { prop: "updateTime", label: "更新时间", width: 170 },
+  { prop: "actions", label: "操作", width: 150, slot: "col-actions", fixed: "right" },
 ];
 
 /** 数据源下拉选项 */

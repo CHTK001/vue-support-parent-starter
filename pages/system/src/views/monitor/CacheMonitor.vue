@@ -547,7 +547,7 @@ async function copyCode() {
               <ReButtonGroup
                 class="code-mode"
                 density="compact"
-                aria-label="缓存值预览方式"
+                ariaLabel="缓存值预览方式"
                 :options="previewModeOptions"
                 :model-value="effectivePreviewMode"
                 @update:model-value="setPreviewMode"

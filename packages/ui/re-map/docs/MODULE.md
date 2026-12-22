@@ -1,4 +1,4 @@
-模块：@repo/re-map｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui/re-map｜构建：package.json｜最后更新：2026-12-16
+模块：@repo/re-map｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui/re-map｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
@@ -57,6 +57,7 @@
 - ~~P1 增强：工具栏 a11y / 缩放复位控件 / 测距去重 / fitBounds~~（2026-12-16，证据：`accept-remap-p1.mjs` 16/16，截图 `32-`~`34-`；17 项 role/aria-label、Enter 激活、方向键与 End 遍历、aria-expanded、zoom 11→12→11、复位回 39.9042/116.4074、fitBounds 中心 39.905、测距单标签且无「0 米」；回归 23/23）
 - ~~P2 增强：快捷键 / 全屏 / maxBounds / 聚合运行时配置 / tile-status 事件~~（2026-12-17，证据：`accept-remap-p2.mjs` 11/11，截图 `35-`~`36-`；`+`/`-` 缩放、输入框内不劫持、Esc 关面板、全屏进入与退出、maxBounds 限制生效、聚合半径读回 20、`瓦片=ok:10/0`；回归 23/23 + 16/16 + 16/16）
 - ~~P3 增强：canvas 万点批量 / 导出 PNG / 飞线批量装载~~（2026-12-17，证据：`accept-remap-p3a.mjs` 9/9 + `accept-remap-p3b.mjs` 4/4，截图 `37-`~`39-`；1 万点 19.6ms、DOM 标记 0、点击回传业务标识；跨域瓦片导出如实 `canvas-tainted`、同源代理导出 1384×520 tiles=14 且预览可解码；飞线装载 3 条后板正好 3 行）
+- ~~离线 Worker 桥接消费方定向复验~~（2026-12-21，证据：`vue-tsc -p packages/ui/re-map/tsconfig.json` EXIT=0；联合类型修复落在 `@repo/utils`，本包消费链无新增诊断）
 
 ## 5. 任务：进行中
 

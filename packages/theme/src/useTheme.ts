@@ -67,7 +67,7 @@ export function normalizeThemeSkin(value: unknown): ThemeSkinValue {
     : "default";
 }
 
-/** 装饰密度（仅季节皮肤生效）：full=全量 / standard=标准（收飘雪） / minimal=仅剪纸条与角标 */
+/** 春节装饰密度（仅春季节日皮肤生效）：full=全量 / standard=标准 / minimal=精简 */
 export type SeasonDecoDensityValue = "full" | "standard" | "minimal";
 
 /** 装饰密度收敛：未知值回落 full；standard = 标准（仅去掉飘雪） */
@@ -147,8 +147,8 @@ export const useTheme = () => {
       setGlobalState("isDark", effectiveDark);
     }
     html.classList.toggle("dark", effectiveDark);
-    /* 皮肤层（与明暗正交）：html.skin-<皮肤> 类只开/关装饰套件；默认皮肤不写任何装饰类。
-       删除旧皮肤类再写当前类，保证切换皮肤时旧装饰不残留；未知值收敛为默认皮肤（不加类）。 */
+    /* 皮肤层（与明暗正交）：html.skin-<皮肤> 类只开/关对应视觉层；默认皮肤不写任何皮肤类。
+       删除旧皮肤类再写当前类，保证切换皮肤时旧规则不残留；未知值收敛为默认皮肤（不加类）。 */
     const skin = normalizeThemeSkin(themeSkin?.value);
     for (const def of THEME_SKINS) {
       if (def.id !== "default") html.classList.toggle(`skin-${def.id}`, skin === def.id);
@@ -306,19 +306,19 @@ export const useTheme = () => {
    * 设置主题皮肤（default / spring-festival / pixel）。
    * 皮肤与明暗正交：只切换 html.skin-* 装饰类，不改 themeMode/isDark，
    * 明亮/黑暗/自动三态在任一皮肤下行为一致；未知值收敛为默认皮肤。
-   * 切换观感与明暗共用同一套揭幕：进季节皮肤时新帧铺开、退回默认时旧帧收回，
+    * 切换观感与明暗共用同一套揭幕：进入任一非默认皮肤时新帧铺开、退回默认时旧帧收回，
    * reduced-motion 直接硬切（与 spring-festival.scss 的过渡关闭同口径）。
    */
   const changeThemeSkin = (skin: ThemeSkinValue) => {
     const nextSkin = normalizeThemeSkin(skin);
-    const enterSeason = nextSkin !== "default";
+    const enterSkin = nextSkin !== "default";
     runThemeTransition(() => {
       setGlobalState("themeSkin", nextSkin);
       applyTheme();
-    }, enterSeason);
+    }, enterSkin);
   };
 
-  /** 设置装饰密度（full / minimal；仅季节皮肤生效，未知值收敛为 full） */
+  /** 设置春节装饰密度（full / standard / minimal；未知值收敛为 full） */
   const changeSeasonDecoDensity = (density: SeasonDecoDensityValue) => {
     setGlobalState("seasonDecoDensity", normalizeSeasonDensity(density));
     applyTheme();

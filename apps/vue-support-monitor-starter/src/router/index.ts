@@ -82,6 +82,9 @@ import { templateChildRoutes } from "@pages/account/src/router";
 import { softwareRoutes } from "@pages/software/src/routes";
 // 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
 import { speedTestRoutes } from "@pages/speedtest/src/routes";
+// 相册（@pages/album）：我的相册页（/album），端点 /album/**（同主后端 8082）。
+// 视图 / API / 路由同源，宿主只展开路由常量。
+import { albumRoutes } from "@pages/album/src/routes";
 // 任务中心（@pages/task）：/task/async 异步任务监控（/v2/asynctask）；
 // 任务派发页已在 2026-12-18 退役，/v2/taskdistribution 仅剩远端节点机器端点。
 import { taskRoutes } from "@pages/task/src/routes";
@@ -269,6 +272,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
         component: () => import("@pages/filesystem/src/views/FileCollabManage.vue"),
         meta: { title: "协同管理", icon: "Grid", showLink: true, rank: 4 },
       },
+      // 我的相册（@pages/album）：用户端相册/照片元数据 + AI 标注，端点 /album/** 同主后端 8082。
+      // 视图 / API / 路由同源，宿主只展开一个叶子。
+      ...albumRoutes,
     ],
   },
 

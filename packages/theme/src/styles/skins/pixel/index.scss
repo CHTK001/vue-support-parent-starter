@@ -1,0 +1,181 @@
+/**
+ * Pixel skin (themeSkin = "pixel") —— Minecraft-inspired block interface.
+ *
+ * This skin is independent from spring-festival. It owns the Fusion Pixel font,
+ * square geometry, hard shadows and block terrain accents. It does not mount
+ * Spring Festival's SeasonDeco layer or consume its decoration-density setting.
+ */
+
+@font-face {
+  font-family: "Fusion Pixel";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fusion-pixel.ttf") format("truetype");
+}
+
+html.skin-pixel {
+  --font-family-base: var(--pixel-font-family) !important;
+  --font-family-mono: var(--pixel-font-family) !important;
+  --el-font-family: var(--pixel-font-family) !important;
+  --vxe-ui-font-family: var(--pixel-font-family) !important;
+  --el-color-primary: var(--pixel-accent) !important;
+  --el-color-primary-dark-2: var(--pixel-accent-strong) !important;
+  --brand-500: var(--pixel-accent) !important;
+  --brand-600: var(--pixel-accent-strong) !important;
+  --brand-gradient: linear-gradient(135deg, var(--pixel-accent), var(--pixel-accent-strong)) !important;
+  --koi-surface-header: var(--pixel-surface-deep);
+  --koi-surface-aside: var(--pixel-surface-deep);
+  --koi-surface-main: var(--pixel-surface);
+  color: var(--pixel-ink);
+  font-family: var(--pixel-font-family) !important;
+  image-rendering: pixelated;
+}
+
+html.skin-pixel body,
+html.skin-pixel button,
+html.skin-pixel input,
+html.skin-pixel textarea,
+html.skin-pixel select,
+html.skin-pixel .el-button,
+html.skin-pixel .rs-btn,
+html.skin-pixel .rm-btn,
+html.skin-pixel .el-menu,
+html.skin-pixel .el-menu-item,
+html.skin-pixel .el-sub-menu__title,
+html.skin-pixel .layout-tabs-bar__item,
+html.skin-pixel .re-tabs__tab,
+html.skin-pixel .el-table,
+html.skin-pixel .vxe-table,
+html.skin-pixel .el-popper,
+html.skin-pixel .el-dialog,
+html.skin-pixel .el-drawer {
+  font-family: var(--pixel-font-family) !important;
+}
+
+html.skin-pixel .layout-header,
+html.skin-pixel .layout-group-header,
+html.skin-pixel .layout-tabs-bar,
+html.skin-pixel .layout-column,
+html.skin-pixel .layout-aside,
+html.skin-pixel .layout-vertical-aside,
+html.skin-pixel .layout-classic-aside,
+html.skin-pixel .layout-group-aside,
+html.skin-pixel .layout-columns-second-aside,
+html.skin-pixel .layout-optimum-aside,
+html.skin-pixel .layout-double-first-aside,
+html.skin-pixel .layout-double-second-aside {
+  background-color: var(--pixel-surface-deep) !important;
+  border-color: var(--pixel-accent) !important;
+}
+
+html.skin-pixel .layout-header,
+html.skin-pixel .layout-group-header {
+  box-shadow: inset 0 -3px 0 var(--pixel-accent), 3px 3px 0 var(--pixel-shadow);
+}
+
+html.skin-pixel .layout-tabs-bar__item,
+html.skin-pixel .el-menu-item,
+html.skin-pixel .el-sub-menu__title,
+html.skin-pixel .el-button,
+html.skin-pixel .rs-btn,
+html.skin-pixel .rm-btn,
+html.skin-pixel .el-tag,
+html.skin-pixel .re-tag,
+html.skin-pixel .el-popper,
+html.skin-pixel .el-dialog,
+html.skin-pixel .el-drawer,
+html.skin-pixel .el-input__wrapper,
+html.skin-pixel .el-select__wrapper,
+html.skin-pixel .el-textarea__inner,
+html.skin-pixel .el-card,
+html.skin-pixel .re-card,
+html.skin-pixel .re-table {
+  border-radius: 0 !important;
+}
+
+html.skin-pixel .layout-tabs-bar__item.is-active,
+html.skin-pixel .el-menu-item.is-active,
+html.skin-pixel .el-sub-menu.is-active > .el-sub-menu__title {
+  color: var(--pixel-accent-strong) !important;
+  background-color: var(--pixel-surface) !important;
+  box-shadow: inset 3px 0 0 var(--pixel-accent-strong), 3px 3px 0 var(--pixel-shadow);
+}
+
+html.skin-pixel .el-button,
+html.skin-pixel .rs-btn,
+html.skin-pixel .rm-btn {
+  border-width: 2px !important;
+  border-color: var(--pixel-accent) !important;
+  box-shadow: 2px 2px 0 var(--pixel-shadow) !important;
+  transform: translate(0, 0);
+}
+
+html.skin-pixel .el-button:hover,
+html.skin-pixel .rs-btn:hover,
+html.skin-pixel .rm-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--pixel-accent-strong) !important;
+}
+
+html.skin-pixel .el-button:active,
+html.skin-pixel .rs-btn:active,
+html.skin-pixel .rm-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 transparent !important;
+}
+
+html.skin-pixel .el-table,
+html.skin-pixel .vxe-table,
+html.skin-pixel .el-card,
+html.skin-pixel .re-card,
+html.skin-pixel .re-table {
+  border: 2px solid var(--pixel-accent);
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+html.skin-pixel .el-popper,
+html.skin-pixel .el-dialog,
+html.skin-pixel .el-drawer {
+  border: 2px solid var(--pixel-accent) !important;
+  box-shadow: 4px 4px 0 var(--pixel-shadow) !important;
+}
+
+html.skin-pixel .el-menu-item,
+html.skin-pixel .el-sub-menu__title,
+html.skin-pixel .layout-tabs-bar__item {
+  text-shadow: 1px 1px 0 var(--pixel-shadow);
+}
+
+html.skin-pixel .main-content {
+  background-color: var(--pixel-surface);
+  position: relative;
+}
+
+html.skin-pixel .main-content::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--pixel-accent) 0 25%, var(--pixel-accent-strong) 25% 50%, var(--pixel-accent) 50% 75%, var(--pixel-accent-strong) 75% 100%);
+  background-size: 32px 10px;
+  opacity: 0.82;
+}
+
+html.skin-pixel .koi-logo__title,
+html.skin-pixel .layout-tabs-bar__item.is-active,
+html.skin-pixel .el-menu-item.is-active {
+  text-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.skin-pixel .el-button,
+  html.skin-pixel .rs-btn,
+  html.skin-pixel .rm-btn {
+    transition: none !important;
+  }
+}

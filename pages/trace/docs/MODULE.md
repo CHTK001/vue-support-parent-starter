@@ -1,9 +1,9 @@
-模块：@pages/logger｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/logger｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/trace｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/trace｜构建：package.json｜最后更新：2026-12-21
 
 ## 1. 模块说明
 
 - 一句话定位：日志控制台页面包（Stats/Search/Trace/Console/Apps/Blocked），对接 `/v2/logger/**`。
-- 依赖方向：上游（本模块依赖）`@repo/ui`、`@repo/core`、element-plus；下游（依赖本模块）monitor 宿主挂路由、独立 logger 壳直跑。
+- 依赖方向：上游（本模块依赖）`@repo/ui`、`@repo/core`、element-plus；下游（依赖本模块）monitor 宿主挂路由、独立 trace 壳直跑。
 - 边界：归属本模块的是六页展示、筛选草稿/提交、SSE 实时流与链路下钻；不归属后端日志采集、trace 聚合与频控规则（见规则.md R1/R2）。
 - 装配入口：`src/main.ts`（独立）、`src/routes/index.ts`（宿主挂载）、`src/router/index.ts`（独立 hash 路由）。
 - 协作契约：提供 SPI：无；消费 SPI：无（ServiceProvider.of 命中 0 处）
@@ -13,40 +13,40 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/api/http.ts | 支持 | vue-support-parent-starter/pages/logger/src/api/http.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/api/logger.ts | 支持 | vue-support-parent-starter/pages/logger/src/api/logger.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/api/trace.ts | 支持 | vue-support-parent-starter/pages/logger/src/api/trace.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/App.vue | 支持 | vue-support-parent-starter/pages/logger/src/App.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/commands.ts | 支持 | vue-support-parent-starter/pages/logger/src/commands.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/CopyButton.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/CopyButton.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/IngestGuide.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/IngestGuide.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/LevelTag.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/LevelTag.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/LoggerLayout.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/LoggerLayout.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/MethodDiagnosticPanel.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/MethodDiagnosticPanel.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/SpanTracePanel.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/SpanTracePanel.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/components/TraceEventDetail.vue | 支持 | vue-support-parent-starter/pages/logger/src/components/TraceEventDetail.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/index.ts | 支持 | vue-support-parent-starter/pages/logger/src/index.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/install.ts | 支持 | vue-support-parent-starter/pages/logger/src/install.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/main.ts | 支持 | vue-support-parent-starter/pages/logger/src/main.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/router/index.ts | 支持 | vue-support-parent-starter/pages/logger/src/router/index.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/routes/index.ts | 支持 | vue-support-parent-starter/pages/logger/src/routes/index.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/utils/format.ts | 支持 | vue-support-parent-starter/pages/logger/src/utils/format.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/utils/navigation.ts | 支持 | vue-support-parent-starter/pages/logger/src/utils/navigation.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/utils/spanTree.ts | 支持 | vue-support-parent-starter/pages/logger/src/utils/spanTree.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/utils/traceEventsCache.ts | 支持 | vue-support-parent-starter/pages/logger/src/utils/traceEventsCache.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/utils/traceId.ts | 支持 | vue-support-parent-starter/pages/logger/src/utils/traceId.ts |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/AppsView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/AppsView.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/BlockedView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/BlockedView.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/ConsoleView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/ConsoleView.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/SearchView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/SearchView.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/StatsView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/StatsView.vue |
-| 页面/视图 vue-support-parent-starter/pages/logger/src/views/TraceView.vue | 支持 | vue-support-parent-starter/pages/logger/src/views/TraceView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/api/http.ts | 支持 | vue-support-parent-starter/pages/trace/src/api/http.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/api/logger.ts | 支持 | vue-support-parent-starter/pages/trace/src/api/logger.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/api/trace.ts | 支持 | vue-support-parent-starter/pages/trace/src/api/trace.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/App.vue | 支持 | vue-support-parent-starter/pages/trace/src/App.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/commands.ts | 支持 | vue-support-parent-starter/pages/trace/src/commands.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/CopyButton.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/CopyButton.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/IngestGuide.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/IngestGuide.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/LevelTag.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/LevelTag.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/LoggerLayout.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/LoggerLayout.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/MethodDiagnosticPanel.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/MethodDiagnosticPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/SpanTracePanel.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/SpanTracePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/components/TraceEventDetail.vue | 支持 | vue-support-parent-starter/pages/trace/src/components/TraceEventDetail.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/index.ts | 支持 | vue-support-parent-starter/pages/trace/src/index.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/install.ts | 支持 | vue-support-parent-starter/pages/trace/src/install.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/main.ts | 支持 | vue-support-parent-starter/pages/trace/src/main.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/router/index.ts | 支持 | vue-support-parent-starter/pages/trace/src/router/index.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/routes/index.ts | 支持 | vue-support-parent-starter/pages/trace/src/routes/index.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/utils/format.ts | 支持 | vue-support-parent-starter/pages/trace/src/utils/format.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/utils/navigation.ts | 支持 | vue-support-parent-starter/pages/trace/src/utils/navigation.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/utils/spanTree.ts | 支持 | vue-support-parent-starter/pages/trace/src/utils/spanTree.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/utils/traceEventsCache.ts | 支持 | vue-support-parent-starter/pages/trace/src/utils/traceEventsCache.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/utils/traceId.ts | 支持 | vue-support-parent-starter/pages/trace/src/utils/traceId.ts |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/AppsView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/AppsView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/BlockedView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/BlockedView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/ConsoleView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/ConsoleView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/SearchView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/SearchView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/StatsView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/StatsView.vue |
+| 页面/视图 vue-support-parent-starter/pages/trace/src/views/TraceView.vue | 支持 | vue-support-parent-starter/pages/trace/src/views/TraceView.vue |
 
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| 无 | - | - | @pages/logger | 不支持 | 扫描依据：前端包源码 28 个文件内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
+| 无 | - | - | @pages/trace | 不支持 | 扫描依据：前端包源码内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
 
 ## 4. 任务：已完成
 
@@ -64,6 +64,8 @@
 
 ## 5. 任务：进行中
 
+- 迁移后定向类型检查复跑（开始 2026-12-21）：当前页面包检查仍被 `@repo/theme/koi/.../paletteRegistry` 路径未解析与 `@repo/assets/file-icons` 既有依赖错误阻塞；TraceView 自身未发现新的 SFC 语法阻断。
+
 - Logger 六页生产级浏览器验收单实例复跑（开始 2026-12-14；2026-12-15 已用真实 Arthas 4.3.5 attach 探针验证后端 trace 链路与诊断日志；2026-12-16 按白名单端口分段复跑：统计 12/12、检索 13/16、链路 16/17、控制台 13/14、应用 9/9、封锁 8/9 = 71/77，详见 `D:\ch\验收报告\07-平台能力\Logger链路追踪生产级验收\Logger链路追踪生产级验收.md`；剩余项均为探针/产品缺陷待收口，未宣称整体通过）
 
 ## 6. 任务：未完成
@@ -74,13 +76,13 @@
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：vue-support-parent-starter/pages/logger/src/api/http.ts、vue-support-parent-starter/pages/logger/src/api/logger.ts、vue-support-parent-starter/pages/logger/src/api/trace.ts、vue-support-parent-starter/pages/logger/src/App.vue
-- 当前有效口径：前端包 @pages/logger；入口 ./src/index.ts；依赖内部包 2 个
+- 关键类/入口：vue-support-parent-starter/pages/trace/src/api/http.ts、vue-support-parent-starter/pages/trace/src/api/logger.ts、vue-support-parent-starter/pages/trace/src/api/trace.ts、vue-support-parent-starter/pages/trace/src/views/TraceView.vue
+- 当前有效口径：前端包 @pages/trace；入口 ./src/index.ts；依赖内部包 2 个
 - 易踩坑：
   - **ReTable 的 `layoutTable.minHeight` 会关掉 fill**（`hasMinHeight → fillActive=false`），页面卡片就只到内容高度、下方留一大片空白；要「吃满父容器」必须不传 minHeight（或显式 `fill:true`），父链没有确定高度时组件自己按最近滚动容器量像素高度补偿。
   - **链路树行不能单行挤**：`traceId` 可伸缩、时间/指标不可伸缩，单行时 flex 先把 traceId 压成 0 宽、再把时间截成半截；已改两行（标识 + 时间 / 指标 + 标签），时间只显示 `HH:mm:ss`、完整起止进 `title`。
   - **检索页进页面要有缺省时间窗**（最近 24 小时，不写 URL），否则首屏是「空条件整表扫描」；重置也按同一缺省窗，不要退化成不限时间。
   - **链路详情必须带窗口**：`/events?traceId=` 不带 `start/end` 时后端倒序扫描要凑满 `limit` 条匹配，旧链路能把整张表扫穿（详情区永远转圈）；页面用行的 `firstTs/lastTs`（直查退回工具条时间范围）传窗口，并给 20 秒兜底超时落 `ReErrorState`。
   - **树模式的「懒展开」是数据层实现，不是 el-tree 的 lazy**：ReTree 的 `lazy` 只对非 local 数据源生效（`:data` 走本地数组），所以给链路根挂一个占位子节点 + 首次展开时取数替换 `children`；替换 `:data` 会让 el-tree 重建节点、展开态丢失，必须用 `default-expanded-keys` 把展开中的链路 key 补回。
-  - **页面组件一律显式 import，不要依赖全局注册**：`ReSegmented` 在宿主里被 `installUi` 全局注册，独立壳（`pages/logger` 单独 `vite build`）没装全局组件时会渲染成 `<resegmented>` 未知标签（控件整块不显示、无报错）。新增 Re* 组件时先补 import 再谈样式。
+  - **页面组件一律显式 import，不要依赖全局注册**：`ReSegmented` 在宿主里被 `installUi` 全局注册，独立 trace 壳没装全局组件时会渲染成 `<resegmented>` 未知标签（控件整块不显示、无报错）。新增 Re* 组件时先补 import 再谈样式。
 - 最近一次大任务结论：2026-12-17 按截图反馈修 UI（检索吃满高度/自动检索、链路树两行与详情加载收口、方法诊断缺项提示），同时补后端 `newestPage` 扫描预算；`mvn -o -q compile -pl spring-support-logger-starter` EXIT=0。

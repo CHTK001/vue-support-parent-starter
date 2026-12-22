@@ -123,10 +123,10 @@ const ready = (eng: FlowGraphEngine) => {
   min-width: 100%;
 }
 .dl-flow-skel {
-  display: flex; align-items: center; min-height: 230px; padding: var(--space-4);
+  display: flex; align-items: center; min-height: 230px; padding: var(--dl-space-4, var(--space-4));
 }
 .dl-flow-skel-row {
-  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  display: flex; align-items: center; gap: var(--dl-space-3, var(--space-3)); width: 100%;
 }
 .dl-flow-skel-node {
   width: 216px; height: 64px; flex: 0 0 auto; border-radius: var(--radius-md); background: var(--bg-fill);

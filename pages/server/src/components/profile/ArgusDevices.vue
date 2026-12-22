@@ -21,6 +21,7 @@ import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu'
 import ReErrorState from '@repo/ui/re-error-state';
 import { fetchDevices, type DeviceInfo } from '../../api/hostRuntime';
 import { copyText } from './useRowContextMenu';
+import ArgusHoverPop from './ArgusHoverPop.vue';
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
@@ -446,6 +447,7 @@ function toggleExpand(id: string): void {
 function onTableClick(ev: MouseEvent): void {
   const t = ev.target as HTMLElement | null;
   if (!t) return;
+  hideHoverPop();
   const chev = t.closest('.dv-chev') as HTMLElement | null;
   if (chev) {
     const id = chev.getAttribute('data-chev') || '';
@@ -463,6 +465,46 @@ function onTableClick(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (row) selectRow(row);
 }
+
+/* ---------------- 行悬停详情浮层 ---------------- */
+
+const hoverPop = ref<{ row: DevRow; x: number; y: number } | null>(null);
+let hoverTimer: number | null = null;
+function hideHoverPop(): void {
+  if (hoverTimer != null) {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverPop.value = null;
+}
+function onRowHoverEnter(ev: MouseEvent, row: DevRow): void {
+  if (hoverPop.value && hoverPop.value.row.id === row.id) return;
+  if (hoverTimer != null) window.clearTimeout(hoverTimer);
+  const x = ev.clientX;
+  const y = ev.clientY;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = null;
+    hoverPop.value = { row, x, y };
+  }, 280);
+}
+function statusLabelOf(k: StatusKind): string {
+  return k === 'ok' ? '正常' : k === 'bad' ? '异常' : '状态未知';
+}
+const hoverTitle = computed(() => hoverPop.value?.row.name ?? '');
+const hoverFields = computed(() => {
+  const r = hoverPop.value?.row;
+  if (!r) return [];
+  const raw = r.statusRaw && r.statusRaw !== DASH && r.statusRaw.toUpperCase() !== 'UNKNOWN' && r.statusRaw !== statusLabelOf(r.statusKind) ? `（${r.statusRaw}）` : '';
+  return [
+    { label: '状态', value: `${statusLabelOf(r.statusKind)}${raw}` },
+    { label: '厂商', value: r.manufacturer, muted: r.manufacturer === DASH },
+    { label: '服务', value: r.service, muted: r.service === DASH },
+    { label: '设备类', value: r.deviceClass, muted: r.deviceClass === DASH },
+    { label: '枚举器', value: r.enumerator, muted: r.enumerator === DASH },
+    { label: '安装时间', value: r.installed, muted: r.installed === DASH },
+    { label: '实例标识', value: r.instanceId, mono: true, muted: r.instanceId === DASH },
+  ];
+});
 
 /* ---------------- 统计带 ---------------- */
 
@@ -550,6 +592,7 @@ function onTableCtx(ev: MouseEvent): void {
   const row = rowById.value.get(tr.getAttribute('data-id') || '');
   if (!row) return;
   ev.preventDefault();
+  hideHoverPop();
   selectedId.value = row.id;
   menu.value = { visible: true, x: ev.clientX, y: ev.clientY, row };
 }
@@ -561,11 +604,11 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   const isOpen = !!r && expandedKeys.value.has(r.id);
   return [
     { label: '复制名称', icon: 'CopyDocument', command: 'copy-name', disabled: !has || r?.name === DASH },
-    { label: '复制厂商', command: 'copy-manufacturer', disabled: !has || r?.manufacturer === DASH },
-    { label: '复制服务', command: 'copy-service', disabled: !has || r?.service === DASH },
-    { label: '复制设备类', command: 'copy-class', disabled: !has || r?.deviceClass === DASH },
-    { label: '复制枚举器', command: 'copy-enumerator', disabled: !has || r?.enumerator === DASH },
-    { label: '复制实例标识', command: 'copy-id', disabled: !has || r?.instanceId === DASH },
+    { label: '复制厂商', icon: 'OfficeBuilding', command: 'copy-manufacturer', disabled: !has || r?.manufacturer === DASH },
+    { label: '复制服务', icon: 'Service', command: 'copy-service', disabled: !has || r?.service === DASH },
+    { label: '复制设备类', icon: 'CollectionTag', command: 'copy-class', disabled: !has || r?.deviceClass === DASH },
+    { label: '复制枚举器', icon: 'List', command: 'copy-enumerator', disabled: !has || r?.enumerator === DASH },
+    { label: '复制实例标识', icon: 'Postcard', command: 'copy-id', disabled: !has || r?.instanceId === DASH },
     { separator: true },
     { label: '复制整行', icon: 'Tickets', command: 'copy-row', disabled: !has },
     { separator: true },
@@ -660,6 +703,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   reqSeq += 1;
+  hideHoverPop();
   window.removeEventListener('keydown', onKeydown);
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -830,6 +874,7 @@ defineExpose({ reload });
           aria-label="设备清单"
           @click="onTableClick"
           @contextmenu="onTableCtx"
+          @scroll.passive="hideHoverPop"
         >
           <div class="dv-thead" role="row">
             <div
@@ -858,6 +903,8 @@ defineExpose({ reload });
                 :aria-level="r.depth + 1"
                 :aria-expanded="r.hasChildren ? r.expanded : undefined"
                 :aria-selected="r.id === selectedId"
+                @mouseenter="onRowHoverEnter($event, r)"
+                @mouseleave="hideHoverPop"
               >
                 <div class="dv-td dv-col-name" role="gridcell" :style="{ paddingLeft: `${8 + r.depth * 16}px` }">
                   <button
@@ -995,6 +1042,15 @@ defineExpose({ reload });
         <span class="dv-foot__live"><i aria-hidden="true"></i>手动刷新</span>
       </span>
     </footer>
+
+    <ArgusHoverPop
+      :show="!!hoverPop"
+      :x="hoverPop?.x ?? 0"
+      :y="hoverPop?.y ?? 0"
+      :title="hoverTitle"
+      :tag="hoverPop ? statusLabelOf(hoverPop.row.statusKind) : ''"
+      :fields="hoverFields"
+    />
 
     <ReContextMenu
       :items="menuItems"

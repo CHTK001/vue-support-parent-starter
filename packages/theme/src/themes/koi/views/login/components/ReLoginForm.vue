@@ -504,7 +504,7 @@ import { HOME_URL, getConfig } from "@repo/config";
 import { initAuthRouter, resetRouter } from "@repo/pinia";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import { resolveAssetUrl } from "@repo/assets";
-import fallbackLogoUrl from "@repo/assets/images/logo/logo.svg";
+import fallbackLogoUrl from "@repo/assets/images/logo/guada-logo.png";
 import { translateConfigText } from "@repo/languages";
 import { useI18n } from "vue-i18n";
 import ReOtpDialog from "./ReOtpDialog.vue";

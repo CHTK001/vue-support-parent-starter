@@ -12,7 +12,7 @@
     <Teleport :key="`banner-${teleportKey}`" to=".layout-header, .layout-group-header" :disabled="!headerTarget">
       <div class="season-deco__banner" :class="{ 'season-deco__banner--inline': !headerTarget }" aria-hidden="true">{{ bannerText }}</div>
     </Teleport>
-    <Teleport :key="`couplet-${teleportKey}`" to=".el-aside" :disabled="!asideTarget">
+    <Teleport :key="`couplet-${teleportKey}`" to=".el-aside, .layout-column" :disabled="!asideTarget">
       <div
         class="season-deco__couplet season-deco__couplet--aside"
         :class="{ 'season-deco__couplet--inline': !asideTarget }"
@@ -70,7 +70,7 @@ const teleportKey = ref(0);
 function resolveTargets() {
   if (typeof document === "undefined") return;
   headerTarget.value = !!document.querySelector(".layout-header, .layout-group-header");
-  asideTarget.value = !!document.querySelector(".el-aside");
+  asideTarget.value = !!document.querySelector(".el-aside, .layout-column");
 }
 
 /**
