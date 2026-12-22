@@ -248,6 +248,8 @@
                 :draft-id="draftId"
                 :rows="10"
                 :min-height="210"
+                :editor-mode="['text', 'md', 'codemirror']"
+                immersive
                 placeholder="输入 @ 或按 Ctrl+/ 选择变量，Ctrl+Enter 保存"
               />
             </div>

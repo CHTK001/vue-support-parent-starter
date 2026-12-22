@@ -293,6 +293,7 @@ export function useFlowProgress(
     if (!total) return;
     clearTimer();
     cycleSeq += 1;
+    console.debug("[progress] startSweep", cycleSeq, "failedNow", signal.failed.join(","), "warnNow", signal.warn.join(","));
     sweep.value = {
       index: 0,
       total,
@@ -375,8 +376,9 @@ export function useFlowProgress(
       if (activity > 0) startSweep({ failed: [], warn: [] });
       return;
     }
-    if (countersReset(before, next)) return;
+    if (countersReset(before, next)) { console.debug("[progress] reset", before.failed, next.failed); return; }
     const { signal, traffic } = buildSignal(before, next);
+    console.debug("[progress] ingest", before.failed, "->", next.failed, "traffic", traffic, "failed", signal.failed.join(","), "warn", signal.warn.join(","), "running", Boolean(sweep.value), "hold", Boolean(sweep.value?.hold));
     if (traffic) trigger(signal);
   }
 
