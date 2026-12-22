@@ -618,6 +618,15 @@ html.dark {
   --status-success: #4ade80;
   --status-warning: #fbbf24;
 
+  /* 协议色（远程控制）在深底上提亮一档；明色块同名成对，
+     --log-level-info / --metric-cpu|mem|disk / --weather-cloud-ink 等引用方在暗色下同样生效。 */
+  --proto-ssh: #60a5fa;
+  --proto-vnc: #a78bfa;
+  --proto-rdp: #fbbf24;
+
+  /* 字体：深色块沿用根上的 mono 栈，页面写 var(--font-mono) 时两套主题同源 */
+  --font-mono: var(--font-family-mono);
+
   /* 滚动条 */
   --scroll-thumb: #3a3f52;
   --scroll-thumb-hover: #4a5068;

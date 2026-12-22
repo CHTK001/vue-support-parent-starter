@@ -128,8 +128,9 @@ other:
     weather: false
     location: false
     typhoon: false
-    # ipLookup 一直是关的：/v2/ip/lookup 由 api 业务层的 SysIpController 提供，
-    # AI 后端（8787）未引入，探测必然落空。
+    # ipLookup 保持关闭：/v2/ip/lookup 由 spring-support-ip-starter 提供（此前在
+    # common / datasearch 两侧各有一份，已合并），AI 后端（8787）没有引入该模块，
+    # 打开只会让 ReIpText 每次渲染换来一次 404。宿主装了这个 starter 后再改 true。
     ipLookup: false
   toolbar:
     searchMenu: false
