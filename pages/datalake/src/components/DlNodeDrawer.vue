@@ -11,8 +11,11 @@
  */
 import { computed, reactive, ref, watch } from "vue";
 import { ElButton } from "element-plus";
+import { getConfig } from "@repo/config";
 import ReDrawer from "@repo/ui/re-drawer";
-import type { DlSubscription } from "../types/datalake";
+import ReSelect, { type ReOption } from "@repo/ui/re-select";
+import { createDatalakeApi } from "../api/datalakeApi";
+import type { DatalakeSink, DatalakeStage, DlSpiItem, DlSubscription } from "../types/datalake";
 import type { NodeDrawerForm, NodeInitial, StageItem } from "../utils/flowStage";
 
 const visible = defineModel<boolean>({ default: false });
@@ -27,6 +30,8 @@ const props = withDefaults(
     stageOptions?: Array<{ key: string; label: string }>;
     subscriber?: DlSubscription | null;
     saving?: boolean;
+    /** 可选后端基址（嵌入宿主时由页面传入，默认走宿主 http.baseUrl） */
+    apiBase?: string;
   }>(),
   {
     mode: "edit",
@@ -37,6 +42,7 @@ const props = withDefaults(
     stageOptions: () => [],
     subscriber: null,
     saving: false,
+    apiBase: "",
   },
 );
 
@@ -94,6 +100,161 @@ const primaryText = computed(() => {
 
 const canRemove = computed(() => !isCreate.value && kind.value !== "subscriber" && Boolean(props.item) && !props.item?.placeholder);
 
+/* ---------- 远程 SPI 目录（ReSelect 的 data 传函数即远程模式：加载 / 防抖 / 竞态丢弃由组件处理） ---------- */
+const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
+const remoteError = ref("");
+let stagesPromise: Promise<DatalakeStage[]> | null = null;
+let collectorsPromise: Promise<DlSpiItem[]> | null = null;
+let sinksPromise: Promise<ReOption[]> | null = null;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 当前值不在远程列表里（历史配置 / decision 自定实现）时补到首位，保证回显不丢 */
+function withCurrent(options: ReOption[], current: string): ReOption[] {
+  const value = (current ?? "").trim();
+  if (!value || options.some((option) => String(option.value) === value)) return options;
+  return [{ label: value, value }, ...options];
+}
+
+/** 处理段实现：GET /v2/datalake/stages（按当前阶段过滤，available=false 置灰并标注） */
+async function fetchStages(): Promise<DatalakeStage[]> {
+  if (!stagesPromise) {
+    stagesPromise = api.listStages().catch((error) => {
+      stagesPromise = null;
+      throw error;
+    });
+  }
+  return stagesPromise;
+}
+
+async function stageLoader(params?: Record<string, unknown>): Promise<ReOption[]> {
+  const stage = String(params?.stage ?? form.stage ?? "");
+  try {
+    const rows = await fetchStages();
+    remoteError.value = "";
+    const options: ReOption[] = rows
+      .filter((row) => row.stage === stage)
+      .map((row) => {
+        const unavailable = row.available === false;
+        return {
+          label: unavailable ? `${row.type}（不可用）` : row.type,
+          value: row.type,
+          disabled: unavailable,
+          description: unavailable ? "宿主未装配运行依赖，引用后会被跳过" : (row.impl ? String(row.impl).split(".").pop() : ""),
+        };
+      });
+    return withCurrent(options, form.impl);
+  } catch (error) {
+    remoteError.value = errorText(error);
+    return withCurrent([], form.impl);
+  }
+}
+
+/** Sink 类型：GET /v2/datalake/spi?kind=sink（SPI 名归一为 DSL 的 type）+ GET /v2/datalake/sinks（运行期注册名） */
+async function fetchSinkOptions(): Promise<ReOption[]> {
+  if (!sinksPromise) {
+    sinksPromise = Promise.all([api.getSpi("sink"), api.listSinks().catch(() => [] as DatalakeSink[])])
+      .then(([spi, runtime]) => {
+        const registered = (runtime ?? []).map((row) => String(row.type || "").trim()).filter(Boolean);
+        const byLower = new Map(registered.map((type) => [type.toLowerCase(), type]));
+        const names = new Map<string, string>();
+        for (const type of registered) names.set(type, type);
+        for (const item of spi.sinks ?? []) {
+          const raw = String(item.name || "").trim();
+          if (!raw) continue;
+          const lower = raw.toLowerCase();
+          const base = lower.endsWith("sink") ? lower.slice(0, -4) : lower;
+          const canonical = byLower.get(lower) ?? byLower.get(base) ?? base;
+          if (canonical && !names.has(canonical)) names.set(canonical, canonical);
+        }
+        return [...names.keys()].sort((a, b) => a.localeCompare(b)).map((value) => ({ label: value, value }));
+      })
+      .catch((error) => {
+        sinksPromise = null;
+        throw error;
+      });
+  }
+  return sinksPromise;
+}
+
+async function sinkLoader(): Promise<ReOption[]> {
+  try {
+    const options = await fetchSinkOptions();
+    remoteError.value = "";
+    return withCurrent(options, form.sinkType);
+  } catch (error) {
+    remoteError.value = errorText(error);
+    return withCurrent([], form.sinkType);
+  }
+}
+
+/** 采集器类型：GET /v2/datalake/spi?kind=collector（被动含内置 HTTP + note=passive；主动取 note=active） */
+async function collectorOptionsFor(kind: "passive" | "active"): Promise<ReOption[]> {
+  if (!collectorsPromise) {
+    collectorsPromise = api.getSpi("collector")
+      .then((catalog) => catalog.collectors ?? [])
+      .catch((error) => {
+        collectorsPromise = null;
+        throw error;
+      });
+  }
+  const items = await collectorsPromise;
+  const seen = new Set<string>();
+  const options: ReOption[] = [];
+  for (const item of items) {
+    const name = String(item.name || "").trim();
+    if (!name) continue;
+    const hit = kind === "active"
+      ? item.note === "active"
+      : item.source === "builtin" || item.note === "passive";
+    if (!hit || seen.has(name)) continue;
+    seen.add(name);
+    options.push({ label: name, value: name });
+  }
+  return options;
+}
+
+async function collectorLoader(params?: Record<string, unknown>): Promise<ReOption[]> {
+  const kind = String(params?.kind ?? form.collectorKind) === "active" ? "active" : "passive";
+  try {
+    const options = await collectorOptionsFor(kind);
+    remoteError.value = "";
+    return withCurrent(options, form.collectorType);
+  } catch (error) {
+    remoteError.value = errorText(error);
+    return withCurrent([], form.collectorType);
+  }
+}
+
+function setImpl(value: string | number | Array<string | number> | null | undefined): void {
+  form.impl = value === null || value === undefined ? "" : String(value);
+}
+function setSinkType(value: string | number | Array<string | number> | null | undefined): void {
+  form.sinkType = value === null || value === undefined ? "" : String(value);
+}
+function setCollectorType(value: string | number | Array<string | number> | null | undefined): void {
+  form.collectorType = value === null || value === undefined ? "" : String(value);
+}
+
+/** 切换被动/主动采集方式时，把不在新目录里的旧类型换成该目录的默认项（主动优先 SCRIPT） */
+async function pickCollectorKind(next: "passive" | "active"): Promise<void> {
+  if (form.collectorKind === next) return;
+  form.collectorKind = next;
+  try {
+    const options = await collectorOptionsFor(next);
+    const values = options.map((option) => String(option.value));
+    if (!values.includes(form.collectorType)) {
+      form.collectorType = next === "active"
+        ? (values.includes("SCRIPT") ? "SCRIPT" : (values[0] ?? "SCRIPT"))
+        : (values.includes("HTTP") ? "HTTP" : (values[0] ?? "HTTP"));
+    }
+  } catch {
+    /* 远程目录取不到时保留当前类型，加载失败提示由 collectorLoader 给出 */
+  }
+}
+
 function pretty(value: unknown): string {
   try {
     return JSON.stringify(value ?? {}, null, 2);
@@ -126,6 +287,7 @@ function pickCreateKind(next: "stage" | "sink" | "collector"): void {
 
 function fill(): void {
   error.value = "";
+  remoteError.value = "";
   const init = props.initial ?? {};
   if (isCreate.value) {
     createKind.value = props.kind === "sink" || props.kind === "collector" ? props.kind : "stage";
@@ -241,36 +403,71 @@ function close(): void {
               >{{ opt.label }}</button>
             </div>
           </div>
-          <label class="nd-field">
-            <span>实现（DSL 里的 name）</span>
-            <input v-model="form.impl" data-nd="impl" type="text" autocomplete="off" placeholder="如 null / json / trim / quality-gate" />
-          </label>
+          <div class="nd-field" data-nd-field="impl">
+            <span>实现（远程 SPI 加载 · 写入 DSL 的 name）</span>
+            <ReSelect
+              :model-value="form.impl"
+              data-nd="impl"
+              :data="stageLoader"
+              :params="{ stage: form.stage }"
+              :history="false"
+              :clearable="false"
+              filterable
+              allow-create
+              placeholder="选择或输入 SPI 实现（如 null / json / trim）"
+              aria-label="处理节点实现（远程 SPI）"
+              @update:model-value="setImpl"
+            />
+          </div>
         </template>
 
         <!-- Sink -->
-        <label v-if="kind === 'sink'" class="nd-field">
-          <span>Sink 类型（DSL 里的 type）</span>
-          <input v-model="form.sinkType" data-nd="sinkType" type="text" autocomplete="off" placeholder="如 realtime / history / statistic" />
-        </label>
+        <div v-if="kind === 'sink'" class="nd-field" data-nd-field="sinkType">
+          <span>Sink 类型（远程 SPI 加载 · 写入 DSL 的 type）</span>
+          <ReSelect
+            :model-value="form.sinkType"
+            data-nd="sinkType"
+            :data="sinkLoader"
+            :history="false"
+            :clearable="false"
+            filterable
+            placeholder="选择 SPI Sink（如 realtime / history / statistic）"
+            aria-label="Sink 类型（远程 SPI）"
+            @update:model-value="setSinkType"
+          />
+        </div>
 
         <!-- 采集器 -->
         <template v-if="kind === 'collector'">
           <div class="nd-field">
             <span>采集方式</span>
             <div class="nd-chips" role="group" aria-label="采集方式">
-              <button type="button" class="nd-chip" :aria-pressed="form.collectorKind === 'passive'" @click="form.collectorKind = 'passive'">被动</button>
-              <button type="button" class="nd-chip" :aria-pressed="form.collectorKind === 'active'" @click="form.collectorKind = 'active'">主动</button>
+              <button type="button" class="nd-chip" :aria-pressed="form.collectorKind === 'passive'" @click="pickCollectorKind('passive')">被动</button>
+              <button type="button" class="nd-chip" :aria-pressed="form.collectorKind === 'active'" @click="pickCollectorKind('active')">主动</button>
             </div>
           </div>
-          <label class="nd-field">
-            <span>类型</span>
-            <input v-model="form.collectorType" data-nd="collectorType" type="text" autocomplete="off" placeholder="如 HTTP / TCP / MQTT" />
-          </label>
+          <div class="nd-field" data-nd-field="collectorType">
+            <span>类型（远程 SPI 加载）</span>
+            <ReSelect
+              :model-value="form.collectorType"
+              data-nd="collectorType"
+              :data="collectorLoader"
+              :params="{ kind: form.collectorKind }"
+              :history="false"
+              :clearable="false"
+              filterable
+              :placeholder="form.collectorKind === 'active' ? '选择主动采集器 SPI（如 SCRIPT / TCP）' : '选择被动采集器 SPI（如 HTTP / MQTT-V5）'"
+              aria-label="采集器类型（远程 SPI）"
+              @update:model-value="setCollectorType"
+            />
+          </div>
           <label class="nd-field">
             <span>源标识（逗号分隔）</span>
             <input v-model="form.sourcesText" data-nd="sources" type="text" autocomplete="off" placeholder="如 order.created, payment.settled" />
           </label>
         </template>
+
+        <p v-if="remoteError" class="nd-tip nd-remote-error" role="alert" data-nd="remote-error">远程 SPI 目录加载失败：{{ remoteError }}</p>
 
         <!-- 订阅客户端：只读信息 -->
         <template v-if="kind === 'subscriber'">
@@ -322,6 +519,7 @@ function close(): void {
   font-weight: 500; outline: none;
   transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
 }
+.nd-field :deep(.re-select) { width: 100%; }
 .nd-field input[type="text"]:focus, .nd-field textarea:focus { border-color: var(--brand-400); background: var(--bg-container); box-shadow: var(--focus-ring); }
 .nd-field textarea { font-family: var(--font-family-mono); font-size: 12px; line-height: 1.55; resize: vertical; min-height: 108px; }
 .nd-chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -341,6 +539,7 @@ function close(): void {
 .nd-facts dd.is-on { color: var(--status-success); }
 .nd-facts dd.is-off { color: var(--text-tertiary); }
 .nd-tip { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--text-tertiary); }
+.nd-remote-error { color: var(--status-error); font-weight: 600; }
 .nd-error { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--status-error); }
 .nd-foot { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
 .nd-sp { flex: 1 1 auto; }

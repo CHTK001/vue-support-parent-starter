@@ -5,18 +5,18 @@
  * 工程制图：细网格坐标纸 + 角标 + 图签 + 直角零件框（A 采集 / B 处理 / C 投递 / D 订阅）
  * + 正交带箭头导线 + 跨距尺寸标注；数字走 koi 令牌的等宽字体。
  */
-import { computed, ref, watch } from "vue";
-import type { StageItem, StageModel } from "../../utils/flowStage";
+import { computed, ref } from "vue";
+import type { StageItem, StageModel, StageNodeState, StageNodeStates } from "../../utils/flowStage";
 import { useStageFrame } from "../../composables/useStageFrame";
 
-const props = withDefaults(defineProps<{ model: StageModel; active?: boolean; pickedId?: string | null }>(), { active: false, pickedId: null });
+const props = withDefaults(defineProps<{ model: StageModel; states?: StageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
 const emit = defineEmits<{ (e: "node-click", item: StageItem): void; (e: "add", stage?: string): void }>();
 
 const flowEl = ref<HTMLElement | null>(null);
 const { w, h } = useStageFrame(flowEl);
 
-interface BpNode { item: StageItem; x: number; y: number; cls: string; no: string; role: string; }
-interface BpWire { id: string; d: string; hot: boolean; dim: boolean; delay: number; endX: number; endY: number; startX: number; startY: number; }
+interface BpNode { item: StageItem; x: number; y: number; cls: string; no: string; role: string; state?: StageNodeState; }
+interface BpWire { id: string; d: string; hot: boolean; dim: boolean; delay: number; endX: number; endY: number; startX: number; startY: number; state?: StageNodeState; }
 
 const geo = computed(() => {
   const W = w.value || 1000;
@@ -25,6 +25,17 @@ const geo = computed(() => {
   const baseY = Math.round(H * 0.46);
   const pos = new Map<string, { x: number; y: number }>();
   const nodes: BpNode[] = [];
+  const stateOf = (id: string): StageNodeState | undefined => props.states?.[id];
+  // 画线状态取两端节点：失败 > 进行中 > 有异常 > 已通过
+  const edgeState = (from: string, to: string): StageNodeState | undefined => {
+    const a = stateOf(from);
+    const b = stateOf(to);
+    if (a === "failed" || b === "failed") return "failed";
+    if (a === "active" || b === "active") return "active";
+    if (a === "warn" || b === "warn") return "warn";
+    if (b === "passed" || a === "passed") return "passed";
+    return undefined;
+  };
 
   const stageN = m.stageItems.length;
   const stageLo = 0.215;
@@ -65,7 +76,7 @@ const geo = computed(() => {
         (item.kind === "sink" && !item.registered && !item.placeholder ? " is-off" : "") +
         (item.kind === "subscriber" && !item.enabled && !item.placeholder ? " is-off" : "") +
         (props.pickedId === item.id ? " is-picked" : "");
-      nodes.push({ item, x: cx, y: cy, cls, no: `${letter}${counter[letter]}`, role });
+      nodes.push({ item, x: cx, y: cy, cls, no: `${letter}${counter[letter]}`, role, state: stateOf(item.id) });
     });
   });
 
@@ -97,7 +108,7 @@ const geo = computed(() => {
     const y2 = p2.y;
     const midX = Math.round((x1 + x2) / 2);
     const d = Math.abs(y1 - y2) < 1 ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} L${midX} ${y1} L${midX} ${y2} L${x2} ${y2}`;
-    wires.push({ id: `bpw${idx}`, d, hot: e.hot, dim: !e.hot, delay: Math.min(idx * 55, 520), endX: x2, endY: y2, startX: x1, startY: y1 });
+    wires.push({ id: `bpw${idx}`, d, hot: e.hot, dim: !e.hot, delay: Math.min(idx * 55, 520), endX: x2, endY: y2, startX: x1, startY: y1, state: edgeState(e.from, e.to) });
   });
   const mainWire = wires.filter((x) => x.hot).sort((a, b) => b.d.length - a.d.length)[0] ?? null;
 
@@ -114,20 +125,6 @@ const geo = computed(() => {
   return { W, H, baseY, nodes, wires, nodeW, subW, dense, mainWire, x0, x1d, dimY, dimMid, addX, addY, stageN };
 });
 
-const beatId = ref<string | null>(null);
-let beatTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  () => props.active,
-  (on) => {
-    if (!on) return;
-    const list = props.model.all.filter((it) => !it.placeholder);
-    if (!list.length) return;
-    const pick = list[Math.floor(Date.now() / 1600) % list.length];
-    beatId.value = pick.id;
-    if (beatTimer) clearTimeout(beatTimer);
-    beatTimer = setTimeout(() => { beatId.value = null; }, 950);
-  },
-);
 </script>
 
 <template>
@@ -150,9 +147,9 @@ watch(
     <div ref="flowEl" class="bp-flow" :style="{ '--bp-w': `${geo.nodeW}px`, '--bp-subw': `${geo.subW}px` }">
       <svg class="bp-svg" :viewBox="`0 0 ${geo.W} ${geo.H}`" :width="geo.W" :height="geo.H" aria-hidden="true">
         <template v-for="wire in geo.wires" :key="wire.id">
-          <path class="bp-wire" :class="{ 'is-dim': wire.dim }" :d="wire.d" :style="{ animationDelay: `${wire.delay}ms` }" />
-          <path class="bp-arrow" :class="{ 'is-dim': wire.dim }" :d="`M${wire.endX + 1} ${wire.endY} l-7 -3.6 v7.2 z`" />
-          <circle class="bp-junction" :cx="wire.startX" :cy="wire.startY" r="2.6" />
+          <path class="bp-wire" :class="[{ 'is-dim': wire.dim }, wire.state ? `is-s-${wire.state}` : '']" :d="wire.d" :style="{ animationDelay: `${wire.delay}ms` }" />
+          <path class="bp-arrow" :class="[{ 'is-dim': wire.dim }, wire.state ? `is-s-${wire.state}` : '']" :d="`M${wire.endX + 1} ${wire.endY} l-7 -3.6 v7.2 z`" />
+          <circle class="bp-junction" :class="wire.state ? `is-s-${wire.state}` : ''" :cx="wire.startX" :cy="wire.startY" r="2.6" />
         </template>
         <template v-if="geo.mainWire">
           <path :id="geo.mainWire.id + '-motion'" :d="geo.mainWire.d" fill="none" stroke="none" />
@@ -177,9 +174,10 @@ watch(
         :key="p.item.id"
         type="button"
         class="bp-node"
-        :class="[p.cls, { 'is-beat': beatId === p.item.id }]"
+        :class="[p.cls, p.state ? `is-s-${p.state}` : '']"
         :style="{ left: `${p.x}px`, top: `${p.y}px` }"
         :data-node-id="p.item.id"
+        :data-node-state="p.state || 'idle'"
         :title="`${p.item.label} · ${p.item.summary || p.item.impl}`"
         :aria-label="p.item.label"
         @click="emit('node-click', p.item)"
@@ -243,9 +241,23 @@ watch(
 .bp-wire { fill: none; stroke: var(--brand-500); stroke-width: 1.4; stroke-linejoin: miter; stroke-dasharray: 520; stroke-dashoffset: 520; animation: bp-draw 1.2s var(--ease-out) forwards; }
 .bp-wire.is-dim { stroke: var(--text-tertiary); stroke-dasharray: 4 4; stroke-dashoffset: 0; animation: none; opacity: 0.7; }
 @keyframes bp-draw { to { stroke-dashoffset: 0; } }
+/* 实时进度导线：经过（绿）/ 进行中（橙，流动）/ 有异常（黄）/ 失败（红） */
+.bp-wire.is-s-passed { stroke: var(--status-success); stroke-width: 1.8; stroke-dasharray: none; stroke-dashoffset: 0; animation: none; opacity: 1; }
+.bp-wire.is-s-active { stroke: var(--pulse-unknown); stroke-width: 2.2; stroke-dasharray: 7 5; stroke-dashoffset: 0; animation: bp-flow 0.7s linear infinite; opacity: 1; }
+.bp-wire.is-s-warn { stroke: var(--sev-p2-text); stroke-width: 1.8; stroke-dasharray: 3 4; stroke-dashoffset: 0; animation: none; opacity: 1; }
+.bp-wire.is-s-failed { stroke: var(--status-error); stroke-width: 2.2; stroke-dasharray: none; stroke-dashoffset: 0; animation: none; opacity: 1; }
+@keyframes bp-flow { to { stroke-dashoffset: -24; } }
 .bp-arrow { fill: var(--brand-500); }
 .bp-arrow.is-dim { fill: var(--text-tertiary); }
+.bp-arrow.is-s-passed { fill: var(--status-success); }
+.bp-arrow.is-s-active { fill: var(--pulse-unknown); }
+.bp-arrow.is-s-warn { fill: var(--sev-p2-text); }
+.bp-arrow.is-s-failed { fill: var(--status-error); }
 .bp-junction { fill: var(--bg-page); stroke: var(--brand-500); stroke-width: 1.4; }
+.bp-junction.is-s-passed { stroke: var(--status-success); }
+.bp-junction.is-s-active { stroke: var(--pulse-unknown); }
+.bp-junction.is-s-warn { stroke: var(--sev-p2-text); }
+.bp-junction.is-s-failed { stroke: var(--status-error); }
 .bp-packet { fill: var(--brand-500); }
 .bp-dim { stroke: var(--brand-600); stroke-width: 1; opacity: 0.85; }
 .bp-dim-text { fill: var(--brand-600); font-family: var(--font-family-mono); font-size: 10px; letter-spacing: 0.08em; }
@@ -283,8 +295,9 @@ watch(
 .bp.is-dense .bp-node-name { font-size: 11px; line-height: 1.2; }
 .bp.is-dense .bp-node-impl { font-size: 9.5px; }
 .bp-node.is-collector { border-color: var(--brand-600); }
-.bp-node.is-sink { border-color: var(--status-success); box-shadow: 3px 3px 0 color-mix(in srgb, var(--status-success) 18%, transparent); }
-.bp-node.is-sink .bp-node-top { color: var(--status-success); }
+/* Sink 默认不再用绿色（绿色只表达进度「已经过」），改用品牌色区分类型 */
+.bp-node.is-sink { border-color: var(--brand-400); box-shadow: 3px 3px 0 color-mix(in srgb, var(--brand-400) 18%, transparent); }
+.bp-node.is-sink .bp-node-top { color: var(--brand-600); }
 .bp-node.is-sink.is-off, .bp-node.is-ghost { border-color: var(--text-tertiary); border-style: dashed; box-shadow: none; }
 .bp-node.is-sink.is-off .bp-node-top, .bp-node.is-ghost .bp-node-top { color: var(--text-tertiary); }
 .bp-node.is-subscriber { width: var(--bp-subw); padding: 5px 8px 6px; border-style: dashed; border-color: var(--border-strong); box-shadow: none; background: color-mix(in srgb, var(--bg-page) 62%, transparent); }
@@ -294,11 +307,23 @@ watch(
 .bp.is-dense .bp-node.is-subscriber .bp-node-name { font-size: 10.5px; }
 .bp-node.is-subscriber.is-off { border-color: var(--text-tertiary); }
 .bp-node.is-ghost .bp-node-name, .bp-node.is-off .bp-node-name { color: var(--text-tertiary); }
-.bp-node.is-picked { border-color: var(--brand-500); border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-500) 25%, transparent), 4px 4px 0 color-mix(in srgb, var(--brand-500) 20%, transparent); }
-.bp-node.is-beat { animation: bp-beat 0.9s var(--ease-out); }
-@keyframes bp-beat {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-500) 50%, transparent), 3px 3px 0 color-mix(in srgb, var(--brand-500) 16%, transparent); }
-  100% { box-shadow: 0 0 0 14px transparent, 3px 3px 0 color-mix(in srgb, var(--brand-500) 16%, transparent); }
+.bp-node.is-picked { border-color: var(--brand-500); border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-500) 25%, transparent), 4px 4px 0 color-mix(in srgb, var(--brand-500) 20%, transparent); outline: 2px solid var(--brand-500); outline-offset: 2px; }
+/* 实时进度节点：经过（绿）/ 进行中（橙，呼吸环）/ 有异常（黄）/ 失败（红）——放在选中样式之后，进度色优先，选中态由 outline 保留 */
+.bp-node.is-s-passed { border-color: var(--status-success); border-style: solid; background: color-mix(in srgb, var(--status-success) 10%, var(--bg-page)); box-shadow: 3px 3px 0 color-mix(in srgb, var(--status-success) 24%, transparent); }
+.bp-node.is-s-passed .bp-node-top, .bp-node.is-s-passed .bp-node-name { color: var(--status-success); }
+.bp-node.is-s-passed .bp-node-impl { color: color-mix(in srgb, var(--status-success) 74%, var(--text-primary)); }
+.bp-node.is-s-active { border-color: var(--pulse-unknown); border-style: solid; background: color-mix(in srgb, var(--pulse-unknown) 14%, var(--bg-page)); animation: bp-progress-pulse 1s var(--ease-out) infinite; }
+.bp-node.is-s-active .bp-node-top, .bp-node.is-s-active .bp-node-name { color: var(--pulse-unknown); }
+.bp-node.is-s-active .bp-node-impl { color: color-mix(in srgb, var(--pulse-unknown) 76%, var(--text-primary)); }
+.bp-node.is-s-warn { border-color: var(--sev-p2-text); border-style: solid; background: var(--sev-p2-bg); box-shadow: 3px 3px 0 var(--sev-p2-border); }
+.bp-node.is-s-warn .bp-node-top, .bp-node.is-s-warn .bp-node-name { color: var(--sev-p2-text); }
+.bp-node.is-s-warn .bp-node-impl { color: var(--sev-p2-text); opacity: 0.82; }
+.bp-node.is-s-failed { border-color: var(--status-error); border-style: solid; background: color-mix(in srgb, var(--status-error) 12%, var(--bg-page)); box-shadow: 4px 4px 0 color-mix(in srgb, var(--status-error) 24%, transparent), 0 0 0 3px color-mix(in srgb, var(--status-error) 22%, transparent); }
+.bp-node.is-s-failed .bp-node-top, .bp-node.is-s-failed .bp-node-name { color: var(--status-error); }
+.bp-node.is-s-failed .bp-node-impl { color: var(--status-error); opacity: 0.82; }
+@keyframes bp-progress-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pulse-unknown) 50%, transparent), 3px 3px 0 color-mix(in srgb, var(--pulse-unknown) 22%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--pulse-unknown) 16%, transparent), 3px 3px 0 color-mix(in srgb, var(--pulse-unknown) 22%, transparent); }
 }
 
 .bp-add {
@@ -315,7 +340,7 @@ watch(
 .bp-note { position: absolute; left: 14px; bottom: 6px; font-family: var(--font-family-mono); font-size: 10px; letter-spacing: 0.06em; color: var(--text-tertiary); pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .bp-wire { animation: none; stroke-dashoffset: 0; }
+  .bp-wire, .bp-wire.is-s-active, .bp-node.is-s-active { animation: none; stroke-dashoffset: 0; }
   .bp-packet { display: none; }
 }
 </style>

@@ -8,16 +8,17 @@
 import { computed } from "vue";
 import DlLayoutOrbit from "./DlLayoutOrbit.vue";
 import DlLayoutBlueprint from "./DlLayoutBlueprint.vue";
-import type { StageItem, StageLayout, StageModel } from "../../utils/flowStage";
+import type { StageItem, StageLayout, StageModel, StageNodeStates } from "../../utils/flowStage";
 
 const props = withDefaults(
   defineProps<{
     model: StageModel;
     layout?: StageLayout;
-    active?: boolean;
+    /** 实时进度状态：节点 id → passed / active / failed / warn（缺省为空闲） */
+    states?: StageNodeStates;
     pickedId?: string | null;
   }>(),
-  { layout: "orbit", active: false, pickedId: null },
+  { layout: "orbit", states: () => ({}), pickedId: null },
 );
 const emit = defineEmits<{ (e: "node-click", item: StageItem): void; (e: "add", stage?: string): void }>();
 
@@ -34,7 +35,7 @@ const current = computed(() => COMPONENTS[props.layout] ?? DlLayoutOrbit);
     <component
       :is="current"
       :model="model"
-      :active="active"
+      :states="states"
       :picked-id="pickedId"
       @node-click="(item: StageItem) => emit('node-click', item)"
       @add="(stage?: string) => emit('add', stage)"

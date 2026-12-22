@@ -71,6 +71,18 @@ export interface NodeDrawerForm {
   config: Record<string, unknown>;
 }
 
+/**
+ * 节点实时进度状态（布局只消费结论，不自己推导）：
+ *  - passed：已通过（绿色）
+ *  - active：正在经过（橙色）
+ *  - failed：失败（红色）
+ *  - warn：有异常（黄色）
+ */
+export type StageNodeState = "passed" | "active" | "failed" | "warn";
+
+/** 节点 id → 进度状态；缺省表示空闲/未经过 */
+export type StageNodeStates = Record<string, StageNodeState | undefined>;
+
 export interface StageGroup {
   key: string;
   label: string;

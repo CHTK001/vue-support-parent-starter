@@ -17,6 +17,8 @@ import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi } from "../api/datalakeApi";
+import { useDatalakeRealtime } from "../composables/useDatalakeRealtime";
+import { useFlowProgress } from "../composables/useFlowProgress";
 import DlReFlowLayout from "../components/flow/DlReFlowLayout.vue";
 import DlNodeDrawer from "../components/DlNodeDrawer.vue";
 import {
@@ -41,10 +43,12 @@ import {
 import type {
   DatalakePipeline,
   DatalakeSink,
+  DatalakeStage,
   DeltaConfigRow,
   DeltaEventRow,
   DlCollectorSpec,
   DlService,
+  DlServiceRuntime,
   DlSubscription,
 } from "../types/datalake";
 
@@ -77,8 +81,8 @@ const saving = ref(false);
 
 const layout = ref<StageLayout>(readLayout());
 const pickedId = ref<string | null>(null);
-const pulseActive = ref(false);
 const rate = ref<number | null>(null);
+const stageCatalog = ref<DatalakeStage[]>([]);
 
 /* 抽屉状态 */
 const drawerOpen = ref(false);
@@ -89,11 +93,10 @@ const drawerInitial = ref<NodeInitial | null>(null);
 const drawerDefaultStage = ref("cleaner");
 const editIndex = ref(-1);
 
-let pulseTimer: ReturnType<typeof setTimeout> | undefined;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let active = true;
-let prevTotal: number | undefined;
-let lastTickAt = 0;
+let lastRuntimeObj: DlServiceRuntime | null = null;
+let lastRateAt = 0;
 
 /* ---------- 派生数据 ---------- */
 const pipeline = computed<DatalakePipeline | null>(() => pipelines.value.find((item) => item.id === (service.value?.pipelineId ?? "")) ?? null);
@@ -117,6 +120,15 @@ const levelBars = computed(() => {
   const depth = Math.max(0, Math.min(16, runtime.value?.queueDepth ?? 0));
   return Array.from({ length: 16 }, (_, i) => ({ index: i + 1, on: i + 1 <= depth, warn: i + 1 > 12 }));
 });
+
+/* 实时帧（SSE / Socket / 兜底轮询，2s 级）→ 驱动真实运行态与实时进度动画 */
+const realtime = useDatalakeRealtime(props.apiBase);
+const {
+  states: progressStates,
+  info: progressInfo,
+  ingest: ingestProgress,
+  reset: resetProgress,
+} = useFlowProgress(model, stageCatalog);
 
 /* ---------- 工具 ---------- */
 function readLayout(): StageLayout {
@@ -152,10 +164,31 @@ function fmtTime(value?: string | number | null): string {
 function fmtNumber(value: number | null | undefined): string {
   return Number(value ?? 0).toLocaleString("en-US");
 }
-function triggerPulse(): void {
-  pulseActive.value = true;
-  if (pulseTimer) clearTimeout(pulseTimer);
-  pulseTimer = setTimeout(() => { pulseActive.value = false; }, 1700);
+/**
+ * 应用一帧真实 runtime：刷新吞吐速率并把增量交给进度动画引擎。
+ * 同一对象引用只处理一次；实时通道（2s）与列表刷新（5s）可同时调用。
+ */
+function applyRuntime(next: DlServiceRuntime | null | undefined): void {
+  if (!next || !service.value) return;
+  if (next !== lastRuntimeObj) {
+    const prev = lastRuntimeObj;
+    const now = Date.now();
+    if (prev && lastRateAt && now - lastRateAt > 300) {
+      const delta = (next.delivered ?? 0) - (prev.delivered ?? 0);
+      if (delta >= 0) rate.value = Math.round((delta / ((now - lastRateAt) / 1000)) * 10) / 10;
+    }
+    lastRateAt = now;
+    lastRuntimeObj = next;
+    ingestProgress(next);
+  }
+  service.value = { ...service.value, runtime: next };
+}
+
+function resetRuntimeTracking(): void {
+  lastRuntimeObj = null;
+  lastRateAt = 0;
+  rate.value = null;
+  resetProgress();
 }
 
 /* ---------- 加载 ---------- */
@@ -174,35 +207,23 @@ async function loadEvents(): Promise<void> {
 async function load(silent = false): Promise<void> {
   if (!silent) { loading.value = true; loadError.value = ""; }
   try {
-    const [svcRes, pipeRes, sinkRes, subRes] = await Promise.allSettled([
-      api.listServices(), api.listPipelines(), api.listSinks(), api.listSubscriptions(),
+    const [svcRes, pipeRes, sinkRes, subRes, stageRes] = await Promise.allSettled([
+      api.listServices(), api.listPipelines(), api.listSinks(), api.listSubscriptions(), api.listStages(),
     ]);
     if (svcRes.status === "rejected") {
       if (!silent) { loadError.value = errorText(svcRes.reason); notFound.value = false; }
       return;
     }
     const found = svcRes.value.find((item) => item.id === serviceId.value) ?? null;
-    const prevRt = service.value?.id === found?.id ? service.value?.runtime : undefined;
-    if (found?.runtime) {
-      const now = Date.now();
-      if (prevRt && lastTickAt && now - lastTickAt > 400) {
-        const delta = (found.runtime.delivered ?? 0) - (prevRt.delivered ?? 0);
-        if (delta >= 0) rate.value = Math.round((delta / ((now - lastTickAt) / 1000)) * 10) / 10;
-      }
-      lastTickAt = now;
-      const total = (found.runtime.received ?? 0) + (found.runtime.delivered ?? 0) + (found.runtime.failed ?? 0);
-      if (prevTotal !== undefined && total > prevTotal) triggerPulse();
-      prevTotal = total;
-    } else {
-      lastTickAt = 0;
-      prevTotal = undefined;
-    }
     service.value = found;
     notFound.value = found === null;
     loadError.value = "";
+    if (found?.runtime) applyRuntime(found.runtime);
+    else if (!found) resetRuntimeTracking();
     if (pipeRes.status === "fulfilled") pipelines.value = pipeRes.value;
     if (sinkRes.status === "fulfilled") registeredSinks.value = sinkRes.value;
     if (subRes.status === "fulfilled") subscriptions.value = subRes.value;
+    if (stageRes.status === "fulfilled") stageCatalog.value = stageRes.value;
     if (!silent && found) { void loadVersions(); void loadEvents(); }
   } catch (error) {
     if (!silent) loadError.value = errorText(error);
@@ -489,12 +510,20 @@ watch(serviceId, () => {
   drawerOpen.value = false;
   versions.value = [];
   events.value = [];
-  rate.value = null;
-  prevTotal = undefined;
-  lastTickAt = 0;
+  resetRuntimeTracking();
   bootstrapped.value = false;
   void load(false);
 });
+
+/* 全局实时帧（SSE / Socket / 兜底轮询）到达：只合并 runtime，定义仍由 load() 刷新 */
+watch(
+  () => realtime.services.value,
+  (list) => {
+    if (!service.value || !Array.isArray(list) || !list.length) return;
+    const row = list.find((item) => item.id === serviceId.value);
+    if (row?.runtime) applyRuntime(row.runtime);
+  },
+);
 
 function startPoll(): void {
   if (pollTimer) clearInterval(pollTimer);
@@ -516,7 +545,6 @@ onDeactivated(() => { active = false; stopPoll(); });
 onUnmounted(() => {
   active = false;
   stopPoll();
-  if (pulseTimer) clearTimeout(pulseTimer);
 });
 </script>
 
@@ -555,7 +583,7 @@ onUnmounted(() => {
           <DlReFlowLayout
             :model="model"
             :layout="layout"
-            :active="pulseActive"
+            :states="progressStates"
             :picked-id="pickedId"
             @node-click="onNodeClick"
             @add="onAdd"
@@ -594,6 +622,33 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+
+          <!-- 实时进度：经过=绿 / 进行中=橙 / 有异常=黄 / 失败=红（由真实运行态增量驱动） -->
+          <div
+            class="st-progress"
+            :class="`is-${progressInfo.tone}`"
+            :data-progress-phase="progressInfo.phase"
+            :data-progress-tone="progressInfo.tone"
+            :data-progress-step="progressInfo.sweepIndex"
+            :data-progress-total="progressInfo.total"
+            :data-progress-pct="progressInfo.percent"
+            role="status"
+            :aria-label="`实时进度：${progressInfo.message}`"
+          >
+            <div class="st-progress-head">
+              <span class="st-progress-dot" />
+              <b>实时进度</b>
+              <span class="st-progress-count">{{ progressInfo.phase === "idle" ? "—" : `${progressInfo.sweepIndex}/${progressInfo.total}` }}</span>
+              <span class="st-progress-msg">{{ progressInfo.message }}</span>
+            </div>
+            <div class="st-progress-track" aria-hidden="true"><i :style="{ width: `${progressInfo.percent}%` }" /></div>
+            <div class="st-progress-legend" aria-hidden="true">
+              <span class="is-passed"><i />经过</span>
+              <span class="is-active"><i />进行中</span>
+              <span class="is-warn"><i />有异常</span>
+              <span class="is-failed"><i />失败</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -627,7 +682,7 @@ onUnmounted(() => {
             <i>·</i>
             <span>成功率 <b>{{ okRate.toFixed(1) }}%</b></span>
           </div>
-          <div class="st-hint st-hint--sub">每 {{ POLL_MS / 1000 }}s 采样</div>
+          <div class="st-hint st-hint--sub">{{ realtime.connected.value ? "实时帧 · 2s 刷新" : `兜底轮询 · ${POLL_MS / 1000}s 刷新` }}</div>
         </section>
 
         <section class="st-card" data-phi aria-label="编排版本">
@@ -673,6 +728,7 @@ onUnmounted(() => {
         :stage-options="stageOptions"
         :subscriber="drawerSubscriber"
         :saving="saving"
+        :api-base="apiBase"
         @submit="onDrawerSubmit"
         @remove="onDrawerRemove"
         @toggle-subscriber="toggleSubscriber"
@@ -779,6 +835,45 @@ onUnmounted(() => {
 .st-ev em { flex: 1 1 auto; min-width: 0; font-style: normal; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
 .st-ev > span { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 
+/* 实时进度浮层：经过（绿）/ 进行中（橙）/ 有异常（黄）/ 失败（红） */
+.st-progress {
+  position: absolute; left: 12px; top: 46px; z-index: 4;
+  width: 236px; display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 8px 5px;
+  border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-container) 90%, transparent);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+.st-canvas.is-blueprint .st-progress { top: 64px; }
+.st-progress-head { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 10.5px; line-height: 1.4; color: var(--text-tertiary); white-space: nowrap; }
+.st-progress-head b { flex: 0 0 auto; color: var(--text-secondary); font-weight: 700; letter-spacing: 0.04em; }
+.st-progress-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); align-self: center; }
+.st-progress-count { flex: 0 0 auto; font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.st-progress-msg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.st-progress-track { height: 3px; border-radius: 999px; background: var(--bg-fill); overflow: hidden; }
+.st-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--brand-500); transition: width 0.3s var(--ease-out); }
+.st-progress-legend { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 9.5px; line-height: 1.4; color: var(--text-tertiary); white-space: nowrap; }
+.st-progress-legend span { display: inline-flex; align-items: center; gap: 3px; }
+.st-progress-legend i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.st-progress-legend .is-passed i { background: var(--status-success); }
+.st-progress-legend .is-active i { background: var(--pulse-unknown); }
+.st-progress-legend .is-warn i { background: var(--sev-p2-text); }
+.st-progress-legend .is-failed i { background: var(--status-error); }
+.st-progress.is-running .st-progress-dot { background: var(--pulse-unknown); animation: st-progress-dot 0.9s var(--ease-out) infinite; }
+.st-progress.is-running .st-progress-msg { color: var(--pulse-unknown); font-weight: 650; }
+.st-progress.is-running .st-progress-track i { background: var(--pulse-unknown); }
+.st-progress.is-passed .st-progress-dot { background: var(--status-success); }
+.st-progress.is-passed .st-progress-msg { color: var(--status-success); font-weight: 650; }
+.st-progress.is-passed .st-progress-track i { background: var(--status-success); }
+.st-progress.is-failed .st-progress-dot { background: var(--status-error); }
+.st-progress.is-failed .st-progress-msg { color: var(--status-error); font-weight: 650; }
+.st-progress.is-failed .st-progress-track i { background: var(--status-error); }
+.st-progress.is-warn .st-progress-dot { background: var(--sev-p2-text); }
+.st-progress.is-warn .st-progress-msg { color: var(--sev-p2-text); font-weight: 650; }
+.st-progress.is-warn .st-progress-track i { background: var(--sev-p2-text); }
+@keyframes st-progress-dot { 0%, 100% { transform: scale(0.82); opacity: 0.75; } 50% { transform: scale(1.25); opacity: 1; } }
+
 /* 状态：骨架 / 空态 */
 .st-boot { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 4px; min-height: 0; }
 .st-boot-main { position: relative; border-radius: var(--radius-xl); background: var(--bg-container); border: 1px solid var(--border-subtle); display: grid; place-items: center; }
@@ -801,6 +896,7 @@ onUnmounted(() => {
   .st-boot-side { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-layout-btn, .st-level i, .st-ver-row { transition: none; }
+  .st-layout-btn, .st-level i, .st-ver-row, .st-progress-track i { transition: none; }
+  .st-progress-dot { animation: none; }
 }
 </style>

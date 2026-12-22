@@ -5,11 +5,11 @@
  * 径向同心环：采集内环 → 处理中环 → Sink 外环 → 订阅卫星；中心是管线核心；扫掠弧光每 16s 一圈。
  * 数据来自 StageModel（真实服务 / DSL / Sink / 订阅），节点点击抛出 node-click，添加入口抛出 add。
  */
-import { computed, ref, watch } from "vue";
-import type { StageItem, StageModel } from "../../utils/flowStage";
+import { computed, ref } from "vue";
+import type { StageItem, StageModel, StageNodeState, StageNodeStates } from "../../utils/flowStage";
 import { useStageFrame } from "../../composables/useStageFrame";
 
-const props = withDefaults(defineProps<{ model: StageModel; active?: boolean; pickedId?: string | null }>(), { active: false, pickedId: null });
+const props = withDefaults(defineProps<{ model: StageModel; states?: StageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
 const emit = defineEmits<{ (e: "node-click", item: StageItem): void; (e: "add", stage?: string): void }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -24,6 +24,7 @@ interface OrbitNode {
   y: number;
   cls: string;
   deg: number;
+  state?: StageNodeState;
 }
 interface OrbitEdge {
   id: string;
@@ -32,6 +33,7 @@ interface OrbitEdge {
   pulse: boolean;
   delay: string;
   dur: number;
+  state?: StageNodeState;
 }
 
 const geo = computed(() => {
@@ -44,6 +46,17 @@ const geo = computed(() => {
   const pos = new Map<string, { x: number; y: number }>();
   const items: OrbitNode[] = [];
   const m = props.model;
+  const stateOf = (id: string): StageNodeState | undefined => props.states?.[id];
+  // 连线状态取两端节点：失败 > 进行中 > 有异常 > 已通过（终点已通过说明这条边刚走完）
+  const edgeState = (from: string, to: string): StageNodeState | undefined => {
+    const a = stateOf(from);
+    const b = stateOf(to);
+    if (a === "failed" || b === "failed") return "failed";
+    if (a === "active" || b === "active") return "active";
+    if (a === "warn" || b === "warn") return "warn";
+    if (b === "passed" || a === "passed") return "passed";
+    return undefined;
+  };
 
   const place = (item: StageItem, deg: number, r: number) => {
     const p = polar(cx, cy, r, deg);
@@ -61,7 +74,7 @@ const geo = computed(() => {
       (!item.enabled ? " is-off" : "") +
       (item.kind === "subscriber" && item.enabled && !item.placeholder ? " is-on" : "") +
       (props.pickedId === item.id ? " is-picked" : "");
-    items.push({ item, x: p.x, y: p.y, cls, deg: ((deg % 360) + 360) % 360 });
+    items.push({ item, x: p.x, y: p.y, cls, deg: ((deg % 360) + 360) % 360, state: stateOf(item.id) });
   };
 
   const cDegs = [-170, -128, -86, -44, -8];
@@ -110,13 +123,15 @@ const geo = computed(() => {
     const bend = 16 + len * 0.16;
     const cxp = mx + (ox / len) * bend;
     const cyp = my + (oy / len) * bend;
+    const es = edgeState(e.from, e.to);
     edges.push({
       id: `soe${idx}`,
       d: `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q${cxp.toFixed(1)} ${cyp.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
       hot: e.hot,
-      pulse: e.hot && idx % 3 === 0,
-      delay: (idx * 0.4).toFixed(1),
-      dur: 2.8 + (idx % 3) * 0.6,
+      pulse: es !== undefined || (e.hot && idx % 3 === 0),
+      delay: es !== undefined ? "0s" : (idx * 0.4).toFixed(1),
+      dur: es !== undefined ? 1.8 : 2.8 + (idx % 3) * 0.6,
+      state: es,
     });
   });
 
@@ -141,20 +156,6 @@ const geo = computed(() => {
   return { W, H, cx, cy, R, rings, items, edges, stars, ticks, add, sweepArcX, sweepArcY };
 });
 
-const beatId = ref<string | null>(null);
-let beatTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  () => props.active,
-  (on) => {
-    if (!on) return;
-    const list = props.model.all.filter((item) => !item.placeholder);
-    if (!list.length) return;
-    const pick = list[Math.floor(Date.now() / 1600) % list.length];
-    beatId.value = pick.id;
-    if (beatTimer) clearTimeout(beatTimer);
-    beatTimer = setTimeout(() => { beatId.value = null; }, 950);
-  },
-);
 </script>
 
 <template>
@@ -181,14 +182,14 @@ watch(
       <line v-for="(t, i) in geo.ticks" :key="`tick${i}`" class="so-tick" :x1="t.x1.toFixed(1)" :y1="t.y1.toFixed(1)" :x2="t.x2.toFixed(1)" :y2="t.y2.toFixed(1)" />
 
       <circle class="so-core-halo2" :cx="geo.cx" :cy="geo.cy" :r="(geo.rings.r1 - 30).toFixed(1)" />
-      <circle class="so-core-pulse" :class="{ 'is-on': active }" :cx="geo.cx" :cy="geo.cy" r="34" />
+      <circle class="so-core-pulse" :class="{ 'is-on': model.running }" :cx="geo.cx" :cy="geo.cy" r="34" />
       <circle class="so-core-fill" :cx="geo.cx" :cy="geo.cy" r="38" />
       <text class="so-core-text" :x="geo.cx" :y="geo.cy - 3" text-anchor="middle" font-size="11px">{{ model.pipelineId || "未绑定管线" }}</text>
       <text class="so-core-sub" :x="geo.cx" :y="geo.cy + 13" text-anchor="middle" font-size="9px">{{ model.running ? "运行中 · 核心" : "已停止 · 核心" }}</text>
 
       <template v-for="e in geo.edges" :key="e.id">
-        <path :id="e.id" class="so-edge" :class="e.hot ? 'is-bright' : 'is-dim'" :d="e.d" />
-        <circle v-if="e.pulse" class="so-spark" r="2.2">
+        <path :id="e.id" class="so-edge" :class="[e.hot ? 'is-bright' : 'is-dim', e.state ? `is-s-${e.state}` : '']" :d="e.d" />
+        <circle v-if="e.pulse" class="so-spark" :class="e.state ? `is-s-${e.state}` : ''" r="2.2">
           <animateMotion :dur="`${e.dur}s`" :begin="`${e.delay}s`" repeatCount="indefinite">
             <mpath :href="`#${e.id}`" />
           </animateMotion>
@@ -201,9 +202,10 @@ watch(
       :key="p.item.id"
       type="button"
       class="so-node"
-      :class="[p.cls, { 'is-beat': beatId === p.item.id }]"
+      :class="[p.cls, p.state ? `is-s-${p.state}` : '']"
       :style="{ left: `${p.x.toFixed(1)}px`, top: `${p.y.toFixed(1)}px` }"
       :data-node-id="p.item.id"
+      :data-node-state="p.state || 'idle'"
       :title="`${p.item.label}${p.item.impl ? ' · ' + p.item.impl : ''}${p.item.summary ? ' · ' + p.item.summary : ''}`"
       :aria-label="p.item.label"
       @click="emit('node-click', p.item)"
@@ -230,7 +232,17 @@ watch(
 .so-edge { fill: none; stroke: var(--brand-400); stroke-width: 1.4; opacity: 0.85; }
 .so-edge.is-dim { stroke: var(--border-strong); stroke-dasharray: 3 5; opacity: 0.9; }
 .so-edge.is-bright { stroke: var(--brand-500); opacity: 0.95; }
+/* 实时进度连线：经过（绿）/ 进行中（橙，流动）/ 有异常（黄）/ 失败（红） */
+.so-edge.is-s-passed { stroke: var(--status-success); stroke-width: 1.8; opacity: 1; }
+.so-edge.is-s-active { stroke: var(--pulse-unknown); stroke-width: 2; stroke-dasharray: 5 4; opacity: 1; animation: so-edge-flow 0.6s linear infinite; }
+.so-edge.is-s-warn { stroke: var(--sev-p2-text); stroke-width: 1.8; stroke-dasharray: 2 4; opacity: 1; }
+.so-edge.is-s-failed { stroke: var(--status-error); stroke-width: 2; opacity: 1; }
+@keyframes so-edge-flow { to { stroke-dashoffset: -18; } }
 .so-spark { fill: var(--brand-400); }
+.so-spark.is-s-passed { fill: var(--status-success); }
+.so-spark.is-s-active { fill: var(--pulse-unknown); }
+.so-spark.is-s-warn { fill: var(--sev-p2-text); }
+.so-spark.is-s-failed { fill: var(--status-error); }
 .so-star { fill: var(--text-tertiary); }
 .so-sweep-g { animation: so-rotate 16s linear infinite; }
 @keyframes so-rotate { to { transform: rotate(360deg); } }
@@ -277,9 +289,25 @@ watch(
 .so-node.is-subscriber .so-body::before { inset: -4px; }
 .so-node.is-subscriber.is-on .so-body { border-color: var(--pulse-online); color: var(--pulse-online); }
 .so-node.is-subscriber.is-ghost .so-body { border-style: dashed; }
-.so-node.is-picked .so-body { border-color: var(--brand-500); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-500) 26%, transparent); color: var(--brand-500); }
-.so-node.is-beat .so-body { animation: so-beat 0.9s var(--ease-out); }
-@keyframes so-beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-400) 70%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
+.so-node.is-picked .so-body { border-color: var(--brand-500); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-500) 26%, transparent); color: var(--brand-500); outline: 2px solid var(--brand-500); outline-offset: 2px; }
+/* 实时进度节点：经过（绿）/ 进行中（橙，带呼吸环）/ 有异常（黄）/ 失败（红）——放在选中样式之后，进度色优先，选中态由 outline 保留 */
+.so-node.is-s-passed .so-body, .so-node.is-subscriber.is-s-passed .so-body { border-color: var(--status-success); color: var(--status-success); background: color-mix(in srgb, var(--status-success) 14%, var(--bg-container)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 22%, transparent), var(--shadow-md); opacity: 1; }
+.so-node.is-s-passed .so-body::before { border-color: color-mix(in srgb, var(--status-success) 45%, transparent); opacity: 1; }
+.so-node.is-s-active .so-body, .so-node.is-subscriber.is-s-active .so-body { border-color: var(--pulse-unknown); color: var(--pulse-unknown); background: color-mix(in srgb, var(--pulse-unknown) 18%, var(--bg-container)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse-unknown) 28%, transparent), var(--shadow-md); animation: so-progress-pulse 1s var(--ease-out) infinite; opacity: 1; }
+.so-node.is-s-active .so-body::before { border-color: color-mix(in srgb, var(--pulse-unknown) 55%, transparent); opacity: 1; }
+.so-node.is-s-warn .so-body, .so-node.is-subscriber.is-s-warn .so-body { border-color: var(--sev-p2-text); color: var(--sev-p2-text); background: var(--sev-p2-bg); box-shadow: 0 0 0 3px var(--sev-p2-border), var(--shadow-md); opacity: 1; }
+.so-node.is-s-warn .so-body::before { border-color: var(--sev-p2-border); opacity: 1; }
+.so-node.is-s-failed .so-body, .so-node.is-subscriber.is-s-failed .so-body { border-color: var(--status-error); color: var(--status-error); background: color-mix(in srgb, var(--status-error) 16%, var(--bg-container)); box-shadow: 0 0 0 5px color-mix(in srgb, var(--status-error) 28%, transparent), var(--shadow-md); opacity: 1; }
+.so-node.is-s-failed .so-body::before { border-color: color-mix(in srgb, var(--status-error) 55%, transparent); opacity: 1; }
+@keyframes so-progress-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.so-node.is-s-passed .so-name { color: var(--status-success); }
+.so-node.is-s-passed .so-impl { color: color-mix(in srgb, var(--status-success) 78%, var(--text-primary)); }
+.so-node.is-s-active .so-name { color: var(--pulse-unknown); }
+.so-node.is-s-active .so-impl { color: color-mix(in srgb, var(--pulse-unknown) 72%, var(--text-primary)); }
+.so-node.is-s-warn .so-name { color: var(--sev-p2-text); }
+.so-node.is-s-warn .so-impl { color: var(--sev-p2-text); opacity: 0.82; }
+.so-node.is-s-failed .so-name { color: var(--status-error); }
+.so-node.is-s-failed .so-impl { color: var(--status-error); opacity: 0.82; }
 
 .so-txt {
   position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%);
@@ -312,6 +340,6 @@ watch(
 .so-add i { font-style: normal; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid currentColor; font-size: 11px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-sweep-g, .so-core-pulse { animation: none; }
+  .so-sweep-g, .so-core-pulse, .so-node.is-s-active .so-body, .so-edge.is-s-active { animation: none; }
 }
 </style>
