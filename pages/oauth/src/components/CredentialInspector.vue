@@ -87,6 +87,14 @@
           <dt>IP 白名单</dt>
           <dd>{{ row.ipWhitelist || "任意来源" }}</dd>
         </div>
+        <div v-if="row.kind === 'AKSK'" class="insp__row">
+          <dt>IP 黑名单</dt>
+          <dd>{{ row.ipBlacklist || "无" }}</dd>
+        </div>
+        <div v-if="row.kind === 'AKSK'" class="insp__row">
+          <dt>每秒限流</dt>
+          <dd>{{ row.rateLimit > 0 ? `${row.rateLimit} 次/秒` : "不限速" }}</dd>
+        </div>
         <div class="insp__row">
           <dt>备注</dt>
           <dd>{{ row.remark || "—" }}</dd>

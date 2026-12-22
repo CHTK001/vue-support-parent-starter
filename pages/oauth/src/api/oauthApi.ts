@@ -48,6 +48,10 @@ export interface RawAkSk {
   status?: number | null;
   expireAt?: number | null;
   ipWhitelist?: string | null;
+  /** IP 黑名单（逗号分隔，命中即拒绝，优先白名单） */
+  ipBlacklist?: string | null;
+  /** 每秒允许调用次数（0 = 不限速） */
+  rateLimit?: number | null;
   /** API 前缀白名单（逗号分隔） */
   scopes?: string | null;
   remark?: string | null;
@@ -66,6 +70,8 @@ export interface CredentialPayload extends Record<string, unknown> {
   status: number;
   expireAt?: number | null;
   ipWhitelist?: string | null;
+  ipBlacklist?: string | null;
+  rateLimit?: number | null;
   remark?: string | null;
   /** 调用上限（0 = 不限制） */
   callLimit: number;
@@ -90,6 +96,8 @@ export interface CredentialRow {
   status: 0 | 1;
   expireAt: number | null;
   ipWhitelist: string | null;
+  ipBlacklist: string | null;
+  rateLimit: number;
   remark: string | null;
   lastUsedAt: number | null;
   callLimit: number;
@@ -116,6 +124,8 @@ const fromAppKey = (row: RawAppKey): CredentialRow => ({
   status: (row.status ?? 1) === 1 ? 1 : 0,
   expireAt: row.expireAt ?? null,
   ipWhitelist: row.ipWhitelist ?? null,
+  ipBlacklist: null,
+  rateLimit: 0,
   remark: row.remark ?? null,
   lastUsedAt: row.lastUsedAt ?? null,
   callLimit: Number(row.callLimit ?? 0),
@@ -137,6 +147,8 @@ const fromAkSk = (row: RawAkSk): CredentialRow => ({
   status: (row.status ?? 1) === 1 ? 1 : 0,
   expireAt: row.expireAt ?? null,
   ipWhitelist: row.ipWhitelist ?? null,
+  ipBlacklist: row.ipBlacklist ?? null,
+  rateLimit: Number(row.rateLimit ?? 0),
   remark: row.remark ?? null,
   lastUsedAt: row.lastUsedAt ?? null,
   callLimit: Number(row.callLimit ?? 0),

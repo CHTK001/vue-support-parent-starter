@@ -97,8 +97,31 @@
         </div>
       </template>
 
-      <!-- AK/SK 专属：API 前缀白名单 -->
+      <!-- AK/SK 专属：API 前缀白名单、IP 黑名单、限流 -->
       <template v-else>
+        <div class="cred-form__item">
+          <label class="cred-form__label" for="cred-ip-black">IP 黑名单</label>
+          <ReInput
+            id="cred-ip-black"
+            v-model="form.ipBlacklist"
+            placeholder="逗号分隔，命中即拒绝，优先于白名单"
+            :maxlength="512"
+          />
+        </div>
+        <div class="cred-form__item">
+          <label class="cred-form__label" for="cred-rate">每秒限流</label>
+          <ElInputNumber
+            id="cred-rate"
+            v-model="form.rateLimit"
+            :min="0"
+            :step="1"
+            :precision="0"
+            placeholder="0 表示不限速"
+            controls-position="right"
+            style="width: 100%"
+          />
+          <p class="cred-form__tip">按 AK 维度令牌桶限流；0 表示不限速，配置变更后立即生效。</p>
+        </div>
         <div class="cred-form__item">
           <label class="cred-form__label" for="cred-scopes">API 前缀</label>
           <ElInput
@@ -171,6 +194,8 @@ interface FormState {
   kind: CredentialKind;
   name: string;
   ipWhitelist: string;
+  ipBlacklist: string;
+  rateLimit: number;
   callLimit: number;
   scope: string;
   grantTypes: string;
@@ -184,6 +209,8 @@ const blank = (): FormState => ({
   kind: "APPKEY",
   name: "",
   ipWhitelist: "",
+  ipBlacklist: "",
+  rateLimit: 0,
   callLimit: 0,
   scope: "",
   grantTypes: "",
@@ -207,6 +234,8 @@ watch(
       form.kind = s.kind;
       form.name = s.name ?? "";
       form.ipWhitelist = s.ipWhitelist ?? "";
+      form.ipBlacklist = s.ipBlacklist ?? "";
+      form.rateLimit = Number(s.rateLimit ?? 0);
       form.callLimit = Number(s.callLimit ?? 0);
       form.scope = s.scope ?? "";
       form.grantTypes = s.grantTypes ?? "";
@@ -231,6 +260,8 @@ async function submit(): Promise<void> {
     status: form.status,
     expireAt: expireAt.value ? expireAt.value.getTime() : null,
     ipWhitelist: form.ipWhitelist.trim() || null,
+    ipBlacklist: form.ipBlacklist.trim() || null,
+    rateLimit: Number(form.rateLimit) || 0,
     remark: form.remark.trim() || null,
     callLimit: Number(form.callLimit) || 0,
   };
