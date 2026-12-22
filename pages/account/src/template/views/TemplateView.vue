@@ -746,9 +746,21 @@ const builtInVariableDescriptions: Record<string, string> = {
   time: '当前时间',
   date: '当前日期',
   currentUser: '当前登录用户',
+  currentUsername: '当前登录账号',
+  currentUserId: '当前用户ID',
+  currentPhone: '当前用户手机号',
+  currentEmail: '当前用户邮箱',
+  currentDeptId: '当前用户部门ID',
+  currentTenantId: '当前租户ID',
   currentDate: '当前日期 YYYY-MM-DD',
   currentTime: '当前时间 HH:mm:ss',
-  currentDateTime: '当前日期时间'
+  currentDateTime: '当前日期时间',
+  currentYear: '当前年份',
+  currentMonth: '当前月份 MM',
+  currentDay: '当前日 DD',
+  currentWeekday: '星期几',
+  currentUnix: '当前 Unix 秒',
+  uuid: '随机 UUID'
 }
 
 /** 正文编辑器的 @ 变量候选（与「插入变量」按钮同源） */

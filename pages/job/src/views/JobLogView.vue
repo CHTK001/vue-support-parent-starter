@@ -672,7 +672,7 @@ onBeforeUnmount(leavePage);
       <ReButton text @click="clearPreciseRange">清除时间窗</ReButton>
     </div>
 
-    <ReTable
+      <ReTable
       ref="tableRef"
       class="collect-card"
       table-id="collect-job-log"
