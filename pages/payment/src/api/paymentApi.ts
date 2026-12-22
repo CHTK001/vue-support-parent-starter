@@ -1327,6 +1327,28 @@ export async function checkChannelCredential(id: number): Promise<ChannelCredent
   return unwrapResult<ChannelCredentialCheckVO>(res);
 }
 
+/** 渠道商户资金账户余额（第三方渠道，只读） */
+export interface ChannelBalanceVO {
+  channelId: number;
+  channelType: string | null;
+  channelSubType: string | null;
+  /** 该渠道是否具备余额查询能力（false 表示未开通，不是失败） */
+  supported: boolean;
+  success: boolean;
+  currency: string | null;
+  available: MoneyValue;
+  frozen: MoneyValue;
+  total: MoneyValue;
+  message: string;
+  checkedAt: string | null;
+}
+
+/** 查询渠道的商户账户余额（只读） */
+export async function fetchChannelBalance(id: number): Promise<ChannelBalanceVO> {
+  const res = await http().get(`/api/channel/${id}/balance`);
+  return unwrapResult<ChannelBalanceVO>(res);
+}
+
 // ==================== 7. 全局配置 /payment-global-config ====================
 
 /** 读取支付全局配置 */

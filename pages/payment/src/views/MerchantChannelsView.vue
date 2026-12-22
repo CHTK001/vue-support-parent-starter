@@ -46,8 +46,10 @@ import {
   fetchMerchantPaymentConfig,
   fetchMerchantWalletLimit,
   checkChannelCredential,
+  fetchChannelBalance,
   operateChannel,
   type ChannelCredentialCheckVO,
+  type ChannelBalanceVO,
   operateMerchant,
   saveMerchantPaymentConfig,
   saveMerchantWalletLimit,
@@ -1601,6 +1603,59 @@ function credentialCheckTagType(
   return "danger";
 }
 
+/** 余额查询进行中的渠道 id（同一时刻只允许一个在途）。 */
+const balanceQueryingId = ref<number | null>(null);
+/** 最近一次余额查询结果（按渠道 id）。 */
+const balanceResult = ref<Record<number, ChannelBalanceVO>>({});
+
+/** 渠道商户账户余额查询：只读，结论回显在渠道卡下方。 */
+async function onChannelBalanceQuery(row: MerchantChannelVO): Promise<void> {
+  if (balanceQueryingId.value !== null) return;
+  balanceQueryingId.value = row.id;
+  try {
+    const result = await fetchChannelBalance(row.id);
+    balanceResult.value = { ...balanceResult.value, [row.id]: result };
+    if (!result.supported) {
+      ElMessage.warning(result.message || "该渠道暂不支持查询余额");
+    } else if (result.success) {
+      ElMessage.success(`余额查询完成：${result.message}`);
+    } else {
+      ElMessage.error(result.message || "余额查询失败");
+    }
+  } catch (error) {
+    ElMessage.error(
+      error instanceof Error ? error.message : "余额查询失败",
+    );
+  } finally {
+    balanceQueryingId.value = null;
+  }
+}
+
+/** 余额文本：null 显示「—」，不把缺失值渲染成 0。 */
+function balanceText(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return "—";
+  return num.toFixed(2);
+}
+
+/** 余额查询结论的标签类型。 */
+function balanceTagType(
+  result: ChannelBalanceVO,
+): "success" | "danger" | "info" | "warning" {
+  if (!result.supported) return "info";
+  if (result.success) return "success";
+  return "danger";
+}
+
+/** 具备商户账户余额查询能力的渠道类型（与后端 PaymentChannelBridge 口径一致）。 */
+const BALANCE_CHANNEL_TYPES = new Set(["WECHAT", "ALIPAY"]);
+
+/** 该渠道类型是否展示「查余额」入口（台账里的类型可能大小写不一）。 */
+function canQueryBalance(channelType: string | null | undefined): boolean {
+  return BALANCE_CHANNEL_TYPES.has((channelType ?? "").toUpperCase());
+}
+
 /** 渠道启停 */
 async function onChannelOperate(
   row: MerchantChannelVO,
@@ -1997,6 +2052,40 @@ onMounted(() => {
                     >
                     {{ credentialCheckResult[channel.id]!.message }}
                   </p>
+                  <p
+                    v-if="balanceResult[channel.id]"
+                    class="pay-form-tip pay-credential-check"
+                  >
+                    <ReTag
+                      :type="balanceTagType(balanceResult[channel.id]!)"
+                      size="small"
+                      >{{
+                        !balanceResult[channel.id]!.supported
+                          ? "不支持余额"
+                          : balanceResult[channel.id]!.success
+                            ? "余额"
+                            : "查询失败"
+                      }}</ReTag
+                    >
+                    <template v-if="balanceResult[channel.id]!.success">
+                      <span
+                        >可用
+                        {{ balanceText(balanceResult[channel.id]!.available) }}</span
+                      >
+                      <span
+                        >冻结
+                        {{ balanceText(balanceResult[channel.id]!.frozen) }}</span
+                      >
+                      <span
+                        >合计
+                        {{ balanceText(balanceResult[channel.id]!.total) }}</span
+                      >
+                      <span v-if="balanceResult[channel.id]!.currency">{{
+                        balanceResult[channel.id]!.currency
+                      }}</span>
+                    </template>
+                    <span v-else>{{ balanceResult[channel.id]!.message }}</span>
+                  </p>
                   <div class="pay-method-channel__actions">
                     <ReSegmented
                       :model-value="channel.status"
@@ -2023,6 +2112,18 @@ onMounted(() => {
                         credentialCheckingId !== null || channelOperating !== null
                       "
                       @click="onChannelCredentialCheck(channel)"
+                    />
+                    <ReButton
+                      v-if="canQueryBalance(channel.channelType)"
+                      layout="square"
+                      icon="Money"
+                      :aria-label="`查询${channel.channelName || method.label}商户余额`"
+                      tip="查余额"
+                      :loading="balanceQueryingId === channel.id"
+                      :disabled="
+                        balanceQueryingId !== null || channelOperating !== null
+                      "
+                      @click="onChannelBalanceQuery(channel)"
                     />
                     <ReButton
                       layout="square"
