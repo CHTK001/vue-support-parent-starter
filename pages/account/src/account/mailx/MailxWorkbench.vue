@@ -53,6 +53,7 @@
             :empty-title="emptyTitle"
             :empty-hint="emptyHint"
             :receipt-open="receiptOpen"
+            :sync-disabled-reason="syncDisabledReason"
             @open="openMessage"
             @set-filter="setFilter"
             @refresh="refresh"
@@ -236,6 +237,7 @@ const archiveKey = computed(() => folders.value.find(item => (item.role || '').t
 
 /** 可写能力（发信 / 草稿 / 标记 / 删除 / 移动） */
 const canCompose = computed(() => !unified.value && account.value?.kind === 'EMAIL');
+const syncDisabledReason = computed(() => !unified.value && !account.value?.accountId ? '请先添加邮箱账号' : '');
 const composeSender = computed(() => overview.value?.address || account.value?.username || account.value?.name || '');
 const composeSendable = computed(() => !!overview.value?.sendable);
 const composeDraftable = computed(() => !!overview.value?.draftable);

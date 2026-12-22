@@ -36,7 +36,7 @@
           </button>
         </template>
         <template v-else>
-          <button type="button" class="mx-icon" :title="syncing ? '同步中…' : '同步当前文件夹'" aria-label="同步" :disabled="syncing" @click="$emit('refresh')">
+          <button type="button" class="mx-icon" :title="syncDisabledReason || (syncing ? '同步中…' : '同步当前文件夹')" aria-label="同步" :disabled="syncing || !!syncDisabledReason" @click="$emit('refresh')">
             <ReIcon name="Refresh" :size="15" :class="{ 'is-spin': syncing }" />
           </button>
           <button type="button" class="mx-icon" title="本文件夹全部标为已读" aria-label="全部标为已读" :disabled="!unreadCount" @click="$emit('mark-all-read')">
@@ -158,6 +158,8 @@ const props = withDefaults(defineProps<{
   emptyTitle?: string;
   emptyHint?: string;
   receiptOpen?: boolean;
+  /** 同步不可执行时的业务原因；缺账号时禁用按钮并在 title 中说明。 */
+  syncDisabledReason?: string;
 }>(), {
   previewLines: 2,
 });

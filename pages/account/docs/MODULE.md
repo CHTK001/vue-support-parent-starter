@@ -39,6 +39,7 @@
 - ~~账号资产页生产级逐控件验收（58 控件 + 业务断言 + 写路径还原）~~（2026-12-18/19，证据：全控件盘点 58 项（`inventory.json`）；逐控件 10 片跑完 0–57，52 PASS / 6 SKIP / 0 FAIL；业务断言最终 17/17（`results.json` + `results-filters.json`，两条筛选/排序断言在干净窗口复跑通过）；写路径真实写入并回读还原——能力条 8 个用途「已标记→已移除」、`设为默认`/`停用`/`收录密钥` 均经 `sys_account`/`sys_account_secret` 回读恢复（`status=1/default=0/capabilities=["verify"]/secret deleted=1`），删除仅到确认框并取消、账号仍在。报告 `D:\ch\验收报告\04-系统\账号资产生产级验收\账号资产生产级验收.md`，截图 `biz-*`/`drive-*`/`filters-*`。口径：`listAccounts` 无 `segment` 参数；索引按种类分组、排序只在组内；`关联渠道` KPI 是「重置到全量」；能力条点击是写接口。复跑前修正三处探针问题：常规 Chrome UA 绕过 `HeadlessChrome` 的 BotSniff 403、过期 storageState 重新铸造、排序按组内升序且临时邮箱行不取 `.idx-sub/.idx-tag`。）
 
 - ~~邮箱列表空态去除已删除的 ReEmpty modern 布局用法~~（2026-12-21，证据：`MailboxWorkspace.vue` `<ReEmpty :description="emptyText" />` 走默认 el；源码扫描 ReEmpty modern = 0；BOM=0/U+FFFD=0）
+- ~~空账号同步按钮给出明确业务结果~~（2026-12-22，证据：真实 Chromium 生产级探针 `temp/mail-accept/production-probe.mjs` 最终 27/27；无账号时同步按钮 `disabled=true` 且 `title=请先添加邮箱账号`；代码位于 `MailxWorkbench.vue` / `MailxList.vue`）
 
 ## 5. 任务：进行中
 
@@ -61,6 +62,7 @@
 
 ## 6. 任务：未完成
 
+- 真实可收发 EMAIL 账号缺失：当前 194 `sys_account` 为空，真实邮件详情、附件、已读/标星/移动/删除、写信和草稿链路需真实 SMTP/IMAP 凭据或已装配 native mail 宿主后复验。
 - 无已知产品缺口。待窗口复验的三项见 §5（已读筛选的 DOM 一致性、写信页 HTML/回执字段与回执面板回读、备注保存写入）；后端能力已实测。历史阻塞记录：2026-12-16 因 8082 反复重启与 8848 多会话占用，真实行闭环推迟到 2026-12-17 完成；8072/8848 双抖动时页面会被踢回 `/#/login`（截图 `77-真实行-91-侧栏空.png`），属环境现象不是产品空态。
 
 ## 7. 上下文说明（大任务后必更新）
