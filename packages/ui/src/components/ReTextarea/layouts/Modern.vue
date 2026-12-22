@@ -481,6 +481,11 @@ onMounted(async () => {
   }
 });
 
+// 切换 text ↔ md（textarea 会重建）/ codemirror 后，@ 提层要重新绑定到新的 textarea
+watch(textareaRef, (el) => {
+  mention.bind(el, mirrorRef.value);
+});
+
 watch(
   () => props.draftId,
   () => {

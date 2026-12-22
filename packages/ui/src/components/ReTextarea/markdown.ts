@@ -13,7 +13,7 @@ interface HighlightApi {
 interface MarkedApi {
   parse: (src: string, options?: Record<string, unknown>) => string;
   Renderer: new () => {
-    code: (code: string, infostring: string | undefined) => string;
+    code: (token: { text: string; lang?: string }) => string;
   };
 }
 
@@ -40,8 +40,9 @@ export function loadMarkdownRenderer(): Promise<Rendered> {
       ?? (hljsMod as unknown as HighlightApi));
 
     const renderer = new marked.Renderer();
-    renderer.code = (code: string, infostring: string | undefined): string => {
-      const language = (infostring ?? "").trim().split(/\s+/)[0];
+    renderer.code = (token: { text: string; lang?: string }): string => {
+      const code = token.text ?? "";
+      const language = (token.lang ?? "").trim().split(/\s+/)[0];
       const highlighted = language && hljs.getLanguage(language)
         ? hljs.highlight(code, { language }).value
         : hljs.highlightAuto(code).value;
@@ -50,7 +51,7 @@ export function loadMarkdownRenderer(): Promise<Rendered> {
 
     return {
       render(source: string): string {
-        const html = marked.parse(source, { renderer, gfm: true, breaks: true, async: false }) as string;
+        const html = marked.parse(source ?? "", { renderer, gfm: true, breaks: true, async: false }) as string;
         return html
           .replace(/<script[\s\S]*?<\/script>/gi, "")
           .replace(/\son[a-z]+\s*=\s*"[^"]*"/gi, "")
