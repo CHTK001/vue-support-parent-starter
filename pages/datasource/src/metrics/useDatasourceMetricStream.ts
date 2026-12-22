@@ -68,7 +68,8 @@ export function useDatasourceMetricStream(
   const connect = (): void => {
     close();
     const id = datasourceId.value;
-    if (!id) {
+    // 0 是宿主默认主数据源（应用主库）的合法哨兵，只有真正缺省才不建连
+    if (id === undefined || id === null) {
       return;
     }
     state.value = "connecting";

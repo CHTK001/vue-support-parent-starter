@@ -838,7 +838,7 @@ onUnmounted(() => {
 /* 实时进度浮层：经过（绿）/ 进行中（橙）/ 有异常（黄）/ 失败（红） */
 .st-progress {
   position: absolute; left: 12px; top: 46px; z-index: 4;
-  width: 236px; display: flex; flex-direction: column; gap: 4px;
+  width: 270px; display: flex; flex-direction: column; gap: 4px;
   padding: 6px 8px 5px;
   border: 1px solid var(--border-default); border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--bg-container) 90%, transparent);

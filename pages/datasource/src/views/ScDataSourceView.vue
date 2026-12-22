@@ -1087,10 +1087,18 @@ const restoreSelectionFromUrl = () => {
     detailsOpenedFromUrl = true;
     openWorkspaceTab("details");
   };
+  // 地址栏带 detailTab 时恢复到指定档案页签（overview/connection/metrics/logs 等）；
+  // 未带时保持既有行为（停在概览），不猜测默认页签。
+  const detailTab = String(route.query.detailTab ?? "").trim();
   if (fromUrl === 0) {
     systemSelected.value = true;
     currentId.value = null;
     openDetailsOnce();
+    // 系统数据源同样有连接档案页签（无 SSH 隧道），切页签会改写 detailTab 并触发宿主重建，
+    // 不在这里还原的话点一下「操作日志」就跳回概览。
+    if (detailTab && detailTab !== "overview" && detailTab !== "tunnel") {
+      activeTab.value = detailTab;
+    }
     return;
   }
   const found = list.value.find(d => d.id === fromUrl);
@@ -1098,9 +1106,6 @@ const restoreSelectionFromUrl = () => {
     systemSelected.value = isSystemSource(found);
     currentId.value = found.id ?? null;
     openDetailsOnce();
-    // 地址栏带 detailTab 时恢复到指定档案页签（overview/tunnel/metrics/logs 等）；
-    // 未带时保持既有行为（停在概览），不猜测默认页签。
-    const detailTab = String(route.query.detailTab ?? "").trim();
     if (detailTab && detailTab !== "overview") {
       activeTab.value = detailTab;
     }
@@ -1883,13 +1888,15 @@ const ctxMenuItems = computed(() => {
     { key: "batch", label: batchMode.value ? "完成批量选择" : "批量选择", icon: "Finished" },
     { key: "merge", label: "跨库合并", icon: "Link" },
   ];
-  // 系统数据源（应用主库）：只读入口，编辑/删除/测试/置顶都不适用；
+  // 系统数据源（应用主库 / 默认主数据源）：只读入口，编辑/删除/置顶不适用，
+  // 但「检测连接」与其它数据源一致可用（后端对 id=0 走宿主 DataSource Bean 探活）；
   // 批量选择 / 跨库合并不是针对条目的动作，这里一并保留，保证列表任意位置右键都能进入
   if (item && isSystemSource(item)) {
     return [
       ...pageActions,
       { key: "manage", label: "打开管理", icon: "View", divided: true },
       { key: "manage-full", label: "打开管理（新标签）", icon: "View" },
+      { key: "test", label: "检测连接", icon: "Connection" },
       { key: "docs", label: "查看数据库文档", icon: "Document" },
     ];
   }
@@ -2405,20 +2412,27 @@ const schemaColumnDefs = computed<ReTableColumn[]>(() => [
 /** 测试连接 */
 const test = async (item: DataSourceInfo) => {
   if (testing.value !== null || dialogTesting.value || batchTesting.value || datasourceViewDisposed) return;
-  if (item.id == null) {
+  // 系统数据源（应用主库 / 默认主数据源）不在台账里，后端按宿主默认主库哨兵 0 探活
+  const system = isSystemSource(item);
+  const id = system ? 0 : item.id;
+  if (id == null) {
     message.warning("数据源缺少 ID，无法测试");
     return;
   }
-  const id = item.id;
   const seq = ++listTestRequestSeq;
   testing.value = id;
   try {
     const result = await testDataSource(id);
     if (seq !== listTestRequestSeq || datasourceViewDisposed) return;
-    // 后端在测试时把连接延迟/会话延迟/服务端版本回写台账，这里重新拉一次：
-    // 概览卡片与「版本」行都从台账取，保证显示的就是这一条自己的数据
-    await load();
-    if (seq !== listTestRequestSeq || datasourceViewDisposed) return;
+    if (system) {
+      // 主库没有台账行，测试结果不回写台账：留在本页给概览卡片 / 版本 / 最近检测使用
+      systemTest.value = result ?? null;
+    } else {
+      // 后端在测试时把连接延迟/会话延迟/服务端版本回写台账，这里重新拉一次：
+      // 概览卡片与「版本」行都从台账取，保证显示的就是这一条自己的数据
+      await load();
+      if (seq !== listTestRequestSeq || datasourceViewDisposed) return;
+    }
     if (result?.success) {
       const detail = describeLatency(result);
       const versionHint = result?.version ? `，服务端版本 ${result.version}` : "";

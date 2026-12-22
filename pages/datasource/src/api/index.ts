@@ -594,7 +594,10 @@ export interface DatasourceMetricPush {
  * @returns 相对路径
  */
 export function datasourceMetricStreamUrl(datasourceId?: number | null): string {
-  return datasourceId ? `${hubBase}/metric/stream/${datasourceId}` : `${hubBase}/metric/stream`;
+  // 0 是宿主默认主数据源（应用主库）的合法哨兵，不能用真值判定把它当成「没给」
+  return datasourceId !== undefined && datasourceId !== null
+    ? `${hubBase}/metric/stream/${datasourceId}`
+    : `${hubBase}/metric/stream`;
 }
 
 /**

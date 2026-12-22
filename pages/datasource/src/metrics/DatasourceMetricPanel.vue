@@ -128,7 +128,8 @@ const idRef = toRef(props, "datasourceId");
  */
 async function loadTrend(): Promise<void> {
   const id = idRef.value;
-  if (!id) {
+  // 0 是宿主默认主数据源（应用主库）的合法哨兵，只有真正缺省才跳过
+  if (id === undefined || id === null) {
     points.value = [];
     note.value = null;
     latest.value = null;
