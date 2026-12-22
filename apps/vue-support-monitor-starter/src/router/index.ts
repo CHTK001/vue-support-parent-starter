@@ -43,7 +43,7 @@ import { createDatasourceManageRoutes, createBackupRoutes } from "@pages/datasou
 // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表规则的
 // 运行期页面配置（保存即重建数据源、不重启生效），与台账页互补。
 import { createDatasourceHubRoutes } from "@pages/datasource-hub/src/routes";
-import { createServerHostRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
+import { createServerHostRoutes, createServerServiceRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
 import { createDockerRoutes } from "@pages/docker/src/routes";
 import { createAcmeRoutes } from "@pages/acme/src/routes";
 import { createReleaseRoutes } from "@pages/release/src/routes";
@@ -91,6 +91,8 @@ import { taskRoutes } from "@pages/task/src/routes";
 // 策略任务（@pages/policy）：/monitor/policy 一个工作区页面（8 个分区），
 // 视图 / 页内组件 / 数据访问整体独立成包，宿主只安装路由常量。
 import { policyRoutes } from "@pages/policy/src/routes";
+// AI 图像生成工作台：/home 作为本宿主的真实 AI 主页，页面/API/样式同源于 @pages/home。
+import HomeView from "@pages/home/src/views/HomeView.vue";
 // （链路追踪已并入 @pages/logger 的 /logger/trace，不再单独注册页面包）
 // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计器/预览，
 // 后端为 spring-support-lowcode-starter（/v2/lowcode/**）。
@@ -645,7 +647,14 @@ export const monitorRoutes: RouteConfigsTable[] = [
     path: "/grp-service",
     name: "GroupService",
     meta: { title: "服务运维", icon: "Operation", showLink: true, rank: 15 },
-    children: [...createMonitorRoutes()],
+    children: [...createServerServiceRoutes(), ...createMonitorRoutes()],
+  },
+  // AI 图像生成工作台：不进监控侧边栏，但登录后的 /home 直接落真实工作台。
+  {
+    path: "/home",
+    name: "HomeWorkspace",
+    component: HomeView,
+    meta: { title: "图像工作台", icon: "Picture", showLink: false, rank: 0 },
   },
   ...createServerDiscoveryRoutes({ activeMenu: "/server/hosts" }),
   ...createMonitorManageRoutes({ activeMenu: "/server/hosts" }),
