@@ -268,11 +268,25 @@
         </template>
         <ReCol v-else :span="24">
           <ReFormItem label="临时邮箱">
-            <ReButton v-if="!isEdit" type="primary" :loading="tempBusy" @click="claimTemp">
-              领取临时邮箱
-            </ReButton>
-            <span v-else class="field-hint">该账号是临时邮箱（mail.tm），地址不可修改；需要新地址请重新领取。</span>
-            <div class="field-hint">地址、密码与租期由服务端生成；领取后自动创建账号并回到台账。</div>
+            <div v-if="!isEdit" class="temp-claim">
+              <el-select v-model="tempProvider" placeholder="选择临时邮箱供应商" style="width: 200px">
+                <ReOption
+                  v-for="opt in tempProviderOptions"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+              <ReButton type="primary" :loading="tempBusy" @click="claimTemp">
+                领取临时邮箱
+              </ReButton>
+            </div>
+            <span v-else class="field-hint">
+              该账号是临时邮箱（{{ tempProviderLabel(tempProviderOfAccount) }} · SPI：{{ tempProviderOfAccount || '—' }}），地址不可修改；需要新地址请重新领取。
+            </span>
+            <div class="field-hint">
+              地址与租期由服务端生成，领取后自动创建账号并回到台账；内部用 config.tempProvider 标记所用 SPI。
+            </div>
           </ReFormItem>
         </ReCol>
       </template>
@@ -462,6 +476,7 @@ import {
   getAccountMockDraft,
   isTempMail,
   listAccountSecrets,
+  listTempMailProviders,
   updateAccount,
   type AccountKind,
   type SysAccount,
@@ -1344,17 +1359,64 @@ function buildPayload(): SysAccount {
 /** 临时邮箱领取中 */
 const tempBusy = ref(false);
 
+/** 临时邮箱供应商（SPI 标识）中文名映射 */
+const TEMP_PROVIDER_LABELS: Record<string, string> = {
+  'mail-tm': 'mail.tm',
+  'guerrilla-mail': 'GuerrillaMail',
+  'temp-mail-io': 'temp-mail.io',
+  'temp-fast-mail': 'TempFastMail',
+  'catch-mail': 'CatchMail',
+}
+
+/** 静态兜底供应商清单（接口未返回或失败时仍可领取） */
+const TEMP_PROVIDER_FALLBACK = Object.keys(TEMP_PROVIDER_LABELS)
+
+/** 服务端下发的可用供应商 SPI 清单 */
+const tempProviderList = ref<string[]>([])
+
+/** 新领取时选择的供应商 */
+const tempProvider = ref<string>('mail-tm')
+
+/** 供应商选项（中文名 + SPI 值） */
+const tempProviderOptions = computed(() => {
+  const list = tempProviderList.value.length ? tempProviderList.value : TEMP_PROVIDER_FALLBACK
+  return list.map(v => ({ label: `${tempProviderLabel(v)}（${v}）`, value: v }))
+})
+
+/** 已保存临时邮箱的 SPI 标记（config.tempProvider） */
+const tempProviderOfAccount = computed(() => {
+  const raw = (props.account?.config as Record<string, unknown> | null | undefined)?.tempProvider
+  return String(raw || '')
+})
+
+/** SPI 标识转展示名 */
+function tempProviderLabel(provider?: string): string {
+  const key = String(provider || '').trim()
+  if (!key) return '未标记'
+  return TEMP_PROVIDER_LABELS[key] || key
+}
+
+/** 拉取可用临时邮箱供应商（失败静默回落静态清单） */
+async function loadTempProviders(): Promise<void> {
+  try {
+    const list = await listTempMailProviders()
+    if (Array.isArray(list) && list.length) tempProviderList.value = list
+  } catch {
+    /* 静默回落静态兜底 */
+  }
+}
+
 /**
  * 领取临时邮箱（真实接口）。
  *
- * <p>临时邮箱由服务端在 mail.tm 上创建（地址 / 密码 / 租期都由服务端生成），
+ * <p>临时邮箱由服务端在所选供应商（SPI）上创建（地址 / 租期都由服务端生成），
  * 领取即完成入库，因此不再走表单提交：拿到账号后直接通知宿主刷新并收起表单。</p>
  */
 async function claimTemp(): Promise<void> {
   if (tempBusy.value) return;
   tempBusy.value = true;
   try {
-    const saved = await claimTempMailbox();
+    const saved = await claimTempMailbox('', tempProvider.value);
     message.success(`已领取临时邮箱：${saved.username || ''}`);
     emit('saved', saved);
   } catch (e: any) {
@@ -1581,6 +1643,7 @@ onMounted(() => {
   scrollHost?.addEventListener('scroll', onHostScroll, { passive: true });
   updateActiveSection();
   window.addEventListener('keydown', onFormKeydown);
+  void loadTempProviders();
 });
 
 onBeforeUnmount(() => {
@@ -1609,6 +1672,13 @@ watch(
 </script>
 
 <style scoped>
+/* 临时邮箱领取：供应商下拉 + 领取按钮 */
+.temp-claim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 /* 分屏壳：左侧分区导航 + 右侧表单体 */
 .form-shell {
   display: flex;

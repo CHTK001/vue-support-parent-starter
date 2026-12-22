@@ -450,9 +450,16 @@ export const tempMailExpireAt = (account?: SysAccount | null): number => {
   return Number.isFinite(value) ? value : 0;
 };
 
-/** 领取一个临时邮箱（{@code name} 可空） */
-export const claimTempMailbox = (name?: string) =>
-  http().post(TM).data(body({ name: name || '' })).then(r => unwrap<SysAccount>(r));
+/** 领取一个临时邮箱（{@code name} 可空；{@code provider} 选 SPI，缺省 mail-tm） */
+export const claimTempMailbox = (name?: string, provider?: string) =>
+  http()
+    .post(TM)
+    .data(body({ name: name || '', provider: provider || '' }))
+    .then(r => unwrap<SysAccount>(r));
+
+/** 可用的临时邮箱供应商（SPI 标识清单） */
+export const listTempMailProviders = () =>
+  http().get(`${TM}/providers`).then(r => unwrap<string[]>(r));
 
 /** 当前用户可见的临时邮箱 */
 export const listTempMailboxes = () =>

@@ -75,6 +75,22 @@
         >
           <ReIcon name="Select" :size="14" />
         </button>
+        <el-select
+          v-if="segment === 'TEMP_MAIL'"
+          v-model="tempProvider"
+          size="small"
+          class="bar-select-el"
+          placeholder="供应商"
+          style="width: 170px"
+          aria-label="临时邮箱供应商"
+        >
+          <ReOption
+            v-for="opt in tempProviderOptions"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
         <ReButton show-text size="small" icon="Plus" type="primary" @click="openCreate">{{ createLabel }}</ReButton>
       </div>
 
@@ -267,7 +283,9 @@
               </span>
             </div>
             <ReTag v-if="activeAccount.defaultAccount" type="warning" effect="plain" size="small">默认</ReTag>
-            <ReTag v-if="isTempMail(activeAccount)" type="warning" effect="plain" size="small">临时邮箱</ReTag>
+            <ReTag v-if="isTempMail(activeAccount)" type="warning" effect="plain" size="small">
+              临时邮箱 · {{ tempProviderLabel(tempProviderOf(activeAccount)) }}
+            </ReTag>
             <ReTag :type="activeAccount.status === 0 ? 'info' : 'success'" effect="plain" size="small">
               {{ activeAccount.status === 0 ? '停用' : '启用' }}
             </ReTag>
@@ -329,6 +347,10 @@
                 <div class="fact">
                   <span class="k">更新时间</span>
                   <span class="v">{{ formatTime(activeAccount.updatedAt) }}</span>
+                </div>
+                <div v-if="isTempMail(activeAccount)" class="fact">
+                  <span class="k">邮箱 SPI</span>
+                  <span class="v mono">{{ tempProviderOf(activeAccount) || '—' }}</span>
                 </div>
                 <div v-if="isTempMail(activeAccount)" class="fact">
                   <span class="k">临时邮箱租期</span>
@@ -974,6 +996,7 @@ import {
   listAccountCookies,
   listAccounts,
   listAccountSecrets,
+  listTempMailProviders,
   rotateAccountAppKey,
   syncAccountSmsTemplates,
   tempMailExpireAt,
@@ -1274,6 +1297,45 @@ const batchMode = ref(false);
 const batchBusy = ref(false);
 /** 临时邮箱领取中 */
 const tempBusy = ref(false);
+
+/** 临时邮箱供应商（SPI 标识）中文名 */
+const TEMP_PROVIDER_LABELS: Record<string, string> = {
+  'mail-tm': 'mail.tm',
+  'guerrilla-mail': 'GuerrillaMail',
+  'temp-mail-io': 'temp-mail.io',
+  'temp-fast-mail': 'TempFastMail',
+  'catch-mail': 'CatchMail',
+};
+
+/** 服务端下发的可用供应商 SPI 清单 */
+const tempProviderList = ref<string[]>([]);
+/** 领取时选择的供应商 */
+const tempProvider = ref('mail-tm');
+/** 供应商选项（中文名 + SPI 值） */
+const tempProviderOptions = computed(() => {
+  const list = tempProviderList.value.length ? tempProviderList.value : Object.keys(TEMP_PROVIDER_LABELS);
+  return list.map(v => ({ label: `${tempProviderLabel(v)}（${v}）`, value: v }));
+});
+/** SPI 标识转中文名 */
+function tempProviderLabel(provider?: string): string {
+  const key = String(provider || '').trim();
+  if (!key) return '未标记';
+  return TEMP_PROVIDER_LABELS[key] || key;
+}
+/** 账号上标记的临时邮箱 SPI */
+function tempProviderOf(account?: SysAccount | null): string {
+  const raw = (account?.config as Record<string, unknown> | null | undefined)?.tempProvider;
+  return String(raw || '');
+}
+/** 拉取可用临时邮箱供应商（失败静默回落静态清单） */
+async function loadTempProviders(): Promise<void> {
+  try {
+    const list = await listTempMailProviders();
+    if (Array.isArray(list) && list.length) tempProviderList.value = list;
+  } catch {
+    /* 静默回落静态兜底 */
+  }
+}
 
 /** 账号新增 / 编辑 */
 const formVisible = ref(false);
@@ -2760,7 +2822,7 @@ async function claimTemp(): Promise<void> {
   if (tempBusy.value) return;
   tempBusy.value = true;
   try {
-    const saved = await claimTempMailbox();
+    const saved = await claimTempMailbox('', tempProvider.value);
     await loadAll();
     selectedAccountId.value = saved.accountId;
     segment.value = 'TEMP_MAIL';
@@ -3476,6 +3538,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 onMounted(() => {
   void loadAll();
+  void loadTempProviders();
   window.addEventListener('keydown', onWindowKeydown);
   // 账号页统一 SSE：新邮件 / 新短信 / 账号变更共用同一条 /api/accounts/events 连接
   const events = useAccountEvents();
