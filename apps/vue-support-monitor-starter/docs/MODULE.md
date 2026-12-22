@@ -1,6 +1,6 @@
 # vue-support-monitor-starter
 
-模块：vue-support-monitor-starter｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/apps/vue-support-monitor-starter｜构建：package.json｜最后更新：2026-12-21
+模块：vue-support-monitor-starter｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/apps/vue-support-monitor-starter｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -30,6 +30,8 @@
 - ~~ProcessHost 浮层关闭回调适配 `taskId?: string` 契约~~（2026-12-21，证据：`src/components/ProcessHost.vue` 增加 `handleProcessClose`；`temp/tsc-monitor-focus/tsconfig.json` 定向 `vue-tsc` EXIT=0）
 - ~~TDUCK iframe Koi 主题令牌同步与首帧消息顺序修正~~（2026-12-21，证据：真实 8848 宿主亮/暗主题 7/7；TDUCK 集成报告 §14；生产构建与 tduck-api package 均 EXIT=0）
 
+- ~~壳层官方 Logo 与去边框顶栏（group/vertical 顶栏与页签条同页面底色、侧栏/页签去壳层边框）~~（2026-12-22，证据：`app.yaml` 品牌/登录 logo 指向 `/images/guada_logo*.png` + `src/styles/pages.css` 壳层令牌/边框覆盖；dist-argus19 构建 rc=0；`temp/argus-accept/shell-verify2.mjs` 7/7 PASS（group 布局 header/main/tabs 均 rgb(242,243,245)、aside borderRight 0px、tabs borderTop 0px、侧栏与登录页命中 `/images/guada_logo.png` 800×800）；截图 `V18-壳层官方logo与顶栏底色.png`/`V19-登录页官方logo.png` 归档 `D:\ch\验收报告\02-监控\主机画像Argus复刻\`）
+
 ## 5. 任务：进行中
 
 - 宿主定向类型检查收口（开始 2026-12-21）：本轮触碰的 ProcessHost、Meta2D、OAuth、离线 Worker 文件定向检查 EXIT=0；monitor 全量宿主检查在约 4GB Node 堆上限触发 OOM，不能作为源码诊断；system 仍被既有 monitor cards 依赖图阻塞。
@@ -48,3 +50,4 @@
 - 当前有效口径：前端验收复用共享 8848，不另起私有端口；8082 在 194（`MonitorBackend`），18196 在 194（`DatalakeBackend`）；preview 与 dev 共用同一份 proxy。
 - 易踩坑：精确前缀必须排在 `/v2` 之前，否则落 8082 404；dev 启动预编译与 HMR 会让 Obscura 导航超时，交互验收优先构建产物或既有登录态通道；8848 多会话轮换，验收前先核对属主与引导 200。
 - 最近一次大任务结论：数据湖四页已在共享 8848 真实验收（2026-12-11~12）；历史页接口已修复部署（2026-12-13），浏览器层待补（2026-12-14）。
+- 壳层外观（2026-12-22 用户定版）：默认 `group` 布局（`src/main.ts` 未主动选布局时设 `layout=group`）顶栏/页签条与页面底色同色（`--koi-surface-header: var(--koi-surface-page)` + `.layout-tabs-bar` 背景+去 `border-top`），侧栏去右边框（`--el-aside-border-right-color: transparent` + `border-right: 0`）；季节皮肤/头部反转不覆盖，内容卡片边框保留。品牌 Logo 统一用官方 `/images/guada_logo.png`（`loginConfig.logoUrl`；`appConfig` 另配小图/大图/favicon）；后台 `LogoUrl` 留空语义=系统内置 Logo，由 `packages/config/src/loader.ts` 与 `packages/core/src/setting.ts` 跳过空串，避免把 app.yaml 品牌图覆盖回占位图。

@@ -1,4 +1,4 @@
-模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-21
+模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -89,6 +89,8 @@
 
 - ~~主题配置空状态样式选单去除 modern（同步清洗持久化允许值）~~（2026-12-21，证据：`ReSettingEmptyState.vue` LAYOUTS 仅 el / plot、预览对非 plot 值回落 el；`ThemeConfig/index.vue` 允许值收敛为 `["el", "plot"]`；BOM=0/U+FFFD=0）
 - ~~主题皮肤拆分：春节与像素同级互斥~~（2026-12-21，证据：`THEME_SKINS` 注册 `spring-festival`/`pixel`，Pixel 独立目录与本地 Fusion Pixel/OFL-1.1 资源，`SeasonDeco` 仅春节挂载，密度类仅春节生效；Sass `EXIT=0`；Pixel 最小壳亮/暗两态 **10/10 PASS**，截图与结果在 `07-平台能力/主题皮肤像素/`；源码/文档编码 `BOM=0/STRICT UTF-8/FFFD=0`）
+
+- ~~Koi Logo / 登录页 / LayoutMobile 兜底 Logo 指向官方 guada Logo~~（2026-12-22，证据：`layouts/components/Logo/index.vue`、`views/login/useLoginBrand.ts`、`views/login/styles/default.vue`、`views/login/components/ReLoginForm.vue`、`layouts/LayoutMobile/index.vue` 改引 `@repo/assets/images/logo/guada-logo.png`；monitor dist-argus19 侧栏与登录页命中 `/images/guada_logo.png` 800×800，`shell-verify2.mjs` 7/7）
 
 ## 5. 任务：进行中
 

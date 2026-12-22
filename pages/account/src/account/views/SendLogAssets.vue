@@ -425,8 +425,21 @@ const RAIL_WIDTH_KEY = 'sendlog.rail.width.v1'
 /** 左栏宽度：可拖拽，双击复位，偏好存本地 */
 const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, 300))
 
-/** 视图模式：列表（左列表+右详情）/ 表格（ReTable 全字段） */
-const viewMode = ref<'list' | 'table'>('list')
+/** 视图模式：列表（左列表+右详情）/ 表格（ReTable 全字段）。
+ * 默认表格视图，用户选择存本地，刷新后保持。 */
+const VIEW_MODE_KEY = 'sendlog.view.mode.v1'
+function readViewMode(): 'list' | 'table' {
+  try {
+    const v = localStorage.getItem(VIEW_MODE_KEY)
+    return v === 'list' ? 'list' : 'table'
+  } catch {
+    return 'table'
+  }
+}
+const viewMode = ref<'list' | 'table'>(readViewMode())
+watch(viewMode, (v) => {
+  try { localStorage.setItem(VIEW_MODE_KEY, v) } catch { /* 隐私模式忽略 */ }
+})
 const viewModeOptions = [
   { label: '列表', value: 'list' },
   { label: '表格', value: 'table' },

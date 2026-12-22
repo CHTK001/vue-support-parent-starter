@@ -1,4 +1,4 @@
-模块：@repo/config｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/config｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/config｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/config｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -30,6 +30,8 @@
 - ~~`userScopeKeys` 增加业务前缀条目支持（让动态拼子 key 的存储也能按账号隔离，默认行为不变）~~（2026-12-16，证据：`matchesUserScopeKey` 纯函数探针 13/13（`temp/field-history-scope/check-prefix.ts`，esbuild 打包后 node 跑）；`packages/config` tsc `EXIT=0`；默认未登记 `field-history` 时仍为共享键 `system:field-history:env`）
 
 - ~~ReEmpty 空状态配置去除 modern 布局选项~~（2026-12-21，证据：`EmptyStateConfig.layout` 类型收敛为 `"el" | "plot"`（`src/types/config.ts`）；`src/shared.ts` 默认注释同步；emptyState 相关 `modern` 0 命中；BOM=0/U+FFFD=0）
+
+- ~~远程设置「品牌 Logo」留空不覆盖 app.yaml 配置~~（2026-12-22，证据：`src/loader.ts` `flattenSettingToConfig` 对 `pathKey === "login.logoUrl"` 空串跳过；monitor dist-argus19 侧栏/登录页显示官方 Logo，`temp/argus-accept/shell-verify2.mjs` 7/7）
 
 ## 5. 任务：进行中
 

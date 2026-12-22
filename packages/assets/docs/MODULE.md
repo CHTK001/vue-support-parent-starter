@@ -1,4 +1,4 @@
-模块：@repo/assets｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/assets｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/assets｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/assets｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -24,6 +24,8 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+
+- ~~默认品牌 Logo 改为官方 guada Logo~~（2026-12-22，证据：新增 `src/images/logo/guada-logo.png`（13,961 B，SHA 与官方 `guada_logo_small.png` 一致）并让 `src/index.ts` 的 `defaultLogoUrl` 指向它；monitor dist-argus19 `shell-verify2.mjs` 7/7）
 
 ## 5. 任务：进行中
 

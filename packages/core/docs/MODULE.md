@@ -1,4 +1,4 @@
-模块：@repo/core｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/core｜构建：package.json｜最后更新：2026-12-15
+模块：@repo/core｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/core｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -35,6 +35,8 @@
 - ~~codec 徽章失败/未同步语义与前台恢复静默复拉~~（2026-12-16，证据：后端真实不可达窗口下徽章本体显示「传输加密未同步」、浮层显示「同步状态：同步失败 / timeout of 5000ms exceeded」、`aria-label` 同步带失败态；`setting.ts` 新增 `visibilitychange`+`focus` 监听、5 分钟 `CODEC_STALE_AFTER_MS` 阈值与 `refreshHttpCodecSettingOnce` 单飞去重。**计时断言 3/3**（`page.route` 统计真实请求 + 前移 `Date.now` 模拟流逝）：未过期派发 `focus`/`visibilitychange` 新增请求 0；前移 6 分钟后派发 `visibilitychange` 新增 1；响应延迟 2.5s 期间连发 3 次 `focus` 只新增 1（单飞）。报告 `07-平台能力/传输加密与嗅探/前端验收测试报告.md` §十四，截图 `52/53-*.png`）
 - ~~MessageBox lucian 增强（右上角关闭钮、prompt inputValidator 透传拦截）~~（2026-12-15，证据：增强探针 H12–H15；报告同上）
 - ~~地址栏查询加密收口（初始明文链接改写 + history 直写拦截）~~（2026-12-15，证据：`packages/core/src/router/index.ts` 新增 `encryptHashQueryInUrl` 与 pushState/replaceState 拦截；定向 vue-tsc 目标文件 `TARGET_HITS=0`、逻辑探针 `ADDR_CRYPTO_LOGIC_PASS`；浏览器同窗复验：明文深链 `datasourceId=48&detailTab=overview` 与 `datasourceId/db/table` 地址栏均改写为 `enc1~` 且数据源中心选中 `BACKUP_ACCEPT_SRC_20261205` 不丢，截图入 `03-数据中心/数据中心V5三页生产级验收`）
+
+- ~~登录后默认设置合并时留空 LogoUrl 不覆盖 app.yaml 配置~~（2026-12-22，证据：`src/setting.ts` `mergeDefaultSetting` 对 `code === "login.logoUrl"` 与旧名 `LogoUrl` 空串返回，与 config loader 同口径；monitor dist-argus19 `shell-verify2.mjs` 7/7）
 
 ## 5. 任务：进行中
 
