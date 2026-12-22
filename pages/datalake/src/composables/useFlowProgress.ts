@@ -272,11 +272,7 @@ export function useFlowProgress(
     }
     if (sw.hold) {
       sweep.value = null;
-      if (pending) {
-        const next = pending;
-        pending = null;
-        startSweep(next);
-      }
+      if (pending) startSweep(pending);
       return;
     }
     if (sw.index < path.length - 1) {
@@ -292,8 +288,8 @@ export function useFlowProgress(
     const total = pathNodes.value.length;
     if (!total) return;
     clearTimer();
+    pending = null;
     cycleSeq += 1;
-    console.debug("[progress] startSweep", cycleSeq, "failedNow", signal.failed.join(","), "warnNow", signal.warn.join(","));
     sweep.value = {
       index: 0,
       total,
@@ -307,8 +303,17 @@ export function useFlowProgress(
 
   function trigger(signal: TriggerSignal): void {
     const sw = sweep.value;
-    if (!sw || sw.hold) {
+    if (!sw) {
       startSweep(signal);
+      return;
+    }
+    if (sw.hold) {
+      // 完成保持期间又来新帧：把扫描期间累积的 pending 与新信号合并后立刻开始下一轮，失败/异常信号不能丢
+      const merged: TriggerSignal = {
+        failed: uniq([...(pending?.failed ?? []), ...signal.failed]),
+        warn: uniq([...(pending?.warn ?? []), ...signal.warn]),
+      };
+      startSweep(merged);
       return;
     }
     // 扫描进行中又来新帧：合并成下一轮（失败/异常信号不丢）
@@ -376,9 +381,8 @@ export function useFlowProgress(
       if (activity > 0) startSweep({ failed: [], warn: [] });
       return;
     }
-    if (countersReset(before, next)) { console.debug("[progress] reset", before.failed, next.failed); return; }
+    if (countersReset(before, next)) return;
     const { signal, traffic } = buildSignal(before, next);
-    console.debug("[progress] ingest", before.failed, "->", next.failed, "traffic", traffic, "failed", signal.failed.join(","), "warn", signal.warn.join(","), "running", Boolean(sweep.value), "hold", Boolean(sweep.value?.hold));
     if (traffic) trigger(signal);
   }
 

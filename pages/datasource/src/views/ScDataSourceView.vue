@@ -2839,6 +2839,52 @@ const current = computed<DataSourceInfo | null>(() => {
   return list.value.find(item => item.id === currentId.value) ?? list.value[0];
 });
 
+/**
+ * 系统数据源（应用主库 / 默认主数据源）最近一次本页检测结果。
+ *
+ * <p>它不在台账里，后端 {@code POST /ms/datasource/0/test} 走宿主的 DataSource Bean
+ * 探活、不回写台账，所以结果只能留在本页展示（最近测试 / 延迟 / 版本）。</p>
+ */
+const systemTest = ref<DataSourceTestResult | null>(null);
+
+/**
+ * 当前详情实际访问的后端数据源 ID。
+ *
+ * <p>系统数据源没有台账行，测试 / 指标 / 操作日志统一用宿主默认主库哨兵 0。</p>
+ */
+const detailDatasourceId = computed<number | undefined>(() =>
+  isSystemSource(current.value) ? 0 : current.value?.id,
+);
+
+/** 详情动作（测试连接 / 立即检测）是否正在执行：系统数据源按 id=0 记 */
+const detailTesting = computed<boolean>(
+  () => testing.value !== null && testing.value === detailDatasourceId.value,
+);
+
+/** 详情页「最近检测时间」：系统数据源取本页检测结果，其余读台账回写字段 */
+const detailLastTestTime = computed<string>(() => {
+  if (isSystemSource(current.value)) {
+    return systemTest.value?.testedAt ?? "";
+  }
+  return current.value?.lastTestTime ?? "";
+});
+
+/** 详情页「连接延迟」毫秒数：系统数据源取本页检测结果 */
+const detailConnectLatencyMs = computed<number | null>(() => {
+  if (isSystemSource(current.value)) {
+    return systemTest.value?.connectLatencyMs ?? null;
+  }
+  return current.value?.connectLatencyMs ?? null;
+});
+
+/** 详情页「会话延迟」毫秒数：系统数据源取本页检测结果 */
+const detailSessionLatencyMs = computed<number | null>(() => {
+  if (isSystemSource(current.value)) {
+    return systemTest.value?.sessionLatencyMs ?? null;
+  }
+  return current.value?.sessionLatencyMs ?? null;
+});
+
 /** 左栏按状态和关键词过滤；类型通过资源分组呈现。 */
 const filteredList = computed<DataSourceInfo[]>(() =>
   filterDataSources(list.value, statusKey.value, keyword.value),
@@ -3032,11 +3078,11 @@ const statusFilters = computed<StatusFilterItem[]>(() => {
  */
 const OPER_LOG_ENTRY_VISIBLE = true;
 
-/** 右栏页签定义：内置页签 + 宿主注入页签（extraTabs 追加在后面） */
+/** 右栏页签定义：内置页签 + 宿主注入页签（extraTabs 追加在后面）；系统数据源无 SSH 隧道 */
 const tabItems = computed<ReTabItem[]>(() => [
   { name: "overview", label: "概览" },
   { name: "connection", label: "连接配置" },
-  { name: "tunnel", label: "SSH 隧道" },
+  ...(isSystemSource(current.value) ? [] : [{ name: "tunnel", label: "SSH 隧道" }]),
   { name: "metrics", label: "监控指标" },
   ...(OPER_LOG_ENTRY_VISIBLE ? [{ name: "logs", label: "操作日志" }] : []),
   ...props.extraTabs,
@@ -3090,21 +3136,21 @@ function formatLatency(value?: number | null): string {
   return cost == null ? "—" : formatDuration(cost);
 }
 
-/** 连接延迟卡片值：后端点「测试连接」时回写台账 */
-const connectLatencyText = computed<string>(() => formatLatency(current.value?.connectLatencyMs));
+/** 连接延迟卡片值：后端点「测试连接」时回写台账；系统数据源取本页检测结果 */
+const connectLatencyText = computed<string>(() => formatLatency(detailConnectLatencyMs.value));
 
 /** 会话延迟卡片值 */
-const sessionLatencyText = computed<string>(() => formatLatency(current.value?.sessionLatencyMs));
+const sessionLatencyText = computed<string>(() => formatLatency(detailSessionLatencyMs.value));
 
 /** 趋势面板图例里的最近一次延迟：取后端最近回写的真实探测值。 */
 const latencyLegendText = computed<string>(() => {
-  const v = current.value?.connectLatencyMs;
+  const v = detailConnectLatencyMs.value;
   return typeof v === "number" ? `${v}ms` : "-";
 });
 
 /** 最近测试是否已过期：超过 24 小时仍显示「在线」会误导，详情头改为琥珀色提示。 */
 const lastTestStale = computed<boolean>(() => {
-  const raw = current.value?.lastTestTime;
+  const raw = detailLastTestTime.value;
   if (!raw) return false;
   const ts = Date.parse(raw.replace(" ", "T"));
   return Number.isFinite(ts) && Date.now() - ts > 24 * 60 * 60 * 1000;
@@ -3141,6 +3187,17 @@ const configRows = computed<DatasourceDetailRow[]>(() => {
   if (!item) {
     return [];
   }
+  // 系统数据源（应用主库 / 默认主数据源）：没有台账行，展示平台内置口径与本次检测到的版本
+  if (isSystemSource(item)) {
+    return [
+      { label: "地址", value: formatAddress(item), mono: true },
+      { label: "版本", value: systemTest.value?.version || "—", mono: false },
+      { label: "配置路径", value: "平台内置（部署侧维护）", mono: true },
+      { label: "用户", value: "—", mono: false },
+      { label: "备注", value: item.remark || "平台内置系统数据源", mono: false },
+      { label: "来源类型", value: typeMeta(item.type).label, mono: false },
+    ];
+  }
   // 版本行口径（两类语义，各存各的，互不串台）：
   //  - influxdb：台账存用户选的大版本 2/3（决定走 Flux 还是 InfluxQL）；
   //  - 其余类型：台账存「立即检测」探测到的服务端版本（MySQL 8.4.13 / ClickHouse 24.8.14.39）。
@@ -3173,6 +3230,21 @@ const connectionRows = computed<DatasourceDetailRow[]>(() => {
   if (!item) {
     return [];
   }
+  // 系统数据源（应用主库 / 默认主数据源）：没有台账行，数据源 ID 用宿主默认主库哨兵 0
+  if (isSystemSource(item)) {
+    return [
+      { label: "数据源 ID", value: "0（默认主数据源）", mono: true },
+      { label: "地址", value: formatAddress(item), mono: true },
+      { label: "版本", value: systemTest.value?.version || "—", mono: false },
+      { label: "配置路径", value: "平台内置（部署侧维护）", mono: true },
+      { label: "用户", value: "—", mono: false },
+      { label: "驱动类", value: "—", mono: true },
+      { label: "状态", value: "启用（系统内置）", mono: false },
+      { label: "备注", value: item.remark || "平台内置系统数据源", mono: false },
+      { label: "创建时间", value: "—", mono: true, time: "" },
+      { label: "更新时间", value: "—", mono: true, time: "" },
+    ];
+  }
   // 版本口径与概览一致，统一从台账字段取（influxdb 是 2/3，其余是探测到的服务端版本）
   const versionText = versionLabel(item);
   const calciteIds = calciteMemberIds(item);
@@ -3194,6 +3266,10 @@ const connectionRows = computed<DatasourceDetailRow[]>(() => {
 const selectSource = (item: DataSourceInfo) => {
   systemSelected.value = isSystemSource(item);
   currentId.value = item.id ?? null;
+  // 系统数据源没有 SSH 隧道页签：从别的数据源的隧道页切过来时回落概览
+  if (isSystemSource(item) && activeTab.value === "tunnel") {
+    activeTab.value = "overview";
+  }
   syncSelectedSourceToUrl(item);
   openWorkspaceTab("details");
   // 系统数据源不走 SPI 能力探测（无台账 id，也不需要进程/慢查询入口）
@@ -3801,14 +3877,15 @@ onMounted(load);
               <span class="ds-detail__badge" :class="detailBadgeClass">
                 <span class="ds-detail__badge-dot" />{{ detailBadgeText }}
               </span>
-              <span v-if="!isSystemSource(current) && current.lastTestTime" class="ds-detail__last-test mono" :class="{ 'is-stale': lastTestStale }" :title="lastTestStale ? `最近测试 ${current.lastTestTime}，已超过 24 小时，请重新测试` : `最近测试 ${current.lastTestTime}${current.connectLatencyMs != null ? ` · 连接 ${current.connectLatencyMs}ms` : ''}`">
-                最近测试 <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" /><template v-if="current.connectLatencyMs != null"> · {{ connectLatencyText }}</template><span v-if="lastTestStale" class="ds-detail__stale">（{{ lastTestStaleText }}）</span>
+              <span v-if="detailLastTestTime" class="ds-detail__last-test mono" :class="{ 'is-stale': lastTestStale }" :title="lastTestStale ? `最近测试 ${detailLastTestTime}，已超过 24 小时，请重新测试` : `最近测试 ${detailLastTestTime}${detailConnectLatencyMs != null ? ` · 连接 ${detailConnectLatencyMs}ms` : ''}`">
+                最近测试 <ReTime :value="detailLastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" /><template v-if="detailConnectLatencyMs != null"> · {{ connectLatencyText }}</template><span v-if="lastTestStale" class="ds-detail__stale">（{{ lastTestStaleText }}）</span>
               </span>
-              <span v-else-if="!isSystemSource(current)" class="ds-detail__last-test">未测试</span>
+              <span v-else class="ds-detail__last-test">未测试</span>
             </template>
           </div>
           <div class="ds-selection__actions">
-            <ReButton v-if="current && !isSystemSource(current)" icon="Lightning" :show-text="true" :loading="testing === current.id" @click="test(current)">测试连接</ReButton>
+            <!-- 系统数据源（默认主数据源，id=0）同样可测：后端 doTest 对 0 走宿主的 DataSource Bean 探活 -->
+            <ReButton v-if="current" icon="Lightning" :show-text="true" :loading="detailTesting" @click="test(current)">测试连接</ReButton>
             <ReButton v-if="current && hasManagerPage(current)" icon="View" :show-text="true" type="primary" @click="openManager(current)">打开管理</ReButton>
             <ElDropdown trigger="click" placement="bottom-end" @command="(cmd: string | number | object) => runHeadCommand(cmd as string)">
               <!-- 裸 el-button 避免 ReButton tooltip 与 ElDropdown 的 OnlyChild 嵌套。 -->
@@ -3828,16 +3905,17 @@ onMounted(load);
           </div>
         </div>
 
-        <template v-if="current && isSystemSource(current)">
-          <!-- 系统数据源只读面板：应用主库没有台账 id，概览/监控/日志页签统统按 id 发请求，
-               系统条目没有 id，这里用只读信息面板替代整条页签条，不渲染任何页签。 -->
-          <div class="ds-system">
+        <template v-if="current">
+          <!-- 系统数据源（应用主库 / 默认主数据源）说明卡：只读语义不变，但和台账数据源一样
+               可展开概览 / 连接配置 / 监控指标 / 操作日志页签并测试连接。
+               它没有台账行，所有按 id 访问的接口统一用宿主默认主库哨兵 0（detailDatasourceId）。 -->
+          <div v-if="isSystemSource(current)" class="ds-system">
             <section class="ds-panel ds-system__intro">
-              <h3 class="ds-panel__title">平台内置系统数据源</h3>
+              <h3 class="ds-panel__title">平台内置系统数据源（默认主数据源）</h3>
               <p class="ds-panel__hint">
                 应用主库由平台启动时统一初始化、配置由部署侧维护，应用查询默认走它。
                 它是系统内置数据源：不支持在这里新增、编辑、删除或手动配置，
-                需要调整只能改部署配置后重启生效。
+                需要调整只能改部署配置后重启生效；连接测试与详情页签照常可用。
               </p>
               <dl class="ds-kv">
                 <div class="ds-kv__row">
@@ -3867,9 +3945,7 @@ onMounted(load);
               <ReButton icon="View" :show-text="true" @click="openFullManager(current)">打开管理（新标签）</ReButton>
             </div>
           </div>
-        </template>
 
-        <template v-else-if="current">
           <!-- 页签：下划线式（UI 稿：页签条自带一条贯通的底线，激活项压主色下划线） -->
           <ReTab v-model="activeTab" layout="underline" :tabs="tabItems" stretch>
             <!-- 概览：统计卡 + （趋势 | 连接配置）双栏 -->
@@ -3880,8 +3956,8 @@ onMounted(load);
                   <div class="ds-metric"><span>会话延迟</span><strong>{{ sessionLatencyText }}</strong></div>
                   <div class="ds-metric ds-metric--time">
                     <span>最后检测</span>
-                    <strong v-if="current.lastTestTime" class="ds-metric__time-value">
-                      <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" />
+                    <strong v-if="detailLastTestTime" class="ds-metric__time-value">
+                      <ReTime :value="detailLastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" />
                     </strong>
                     <strong v-else class="ds-metric__empty">未测试</strong>
                   </div>
@@ -3907,13 +3983,13 @@ onMounted(load);
                         </div>
                       </header>
                       <div class="ds-trend">
-                        <DatasourceMetricPanel :datasource-id="current?.id" embedded @latest="latestMetric = $event" />
+                        <DatasourceMetricPanel :datasource-id="detailDatasourceId" embedded @latest="latestMetric = $event" />
                       </div>
                     </section>
 
                     <section class="ds-panel ds-panel--server-stats">
                       <DatasourceServerStatsPanel
-                        :datasource-id="current?.id"
+                        :datasource-id="detailDatasourceId"
                         :type="current.type"
                         :url="current.database"
                         :driver-class-name="current.driverClassName"
@@ -3937,18 +4013,21 @@ onMounted(load);
                         type="primary"
                         icon="RefreshRight"
                         :show-text="true"
-                        :loading="testing === current.id"
+                        :loading="detailTesting"
                         @click="test(current)"
                       >立即检测</ReButton>
-                      <ReButton class="ds-pill" icon="EditPen" :show-text="true" @click="openEdit(current)">编辑连接配置</ReButton>
-                      <ReButton class="ds-pill" icon="Connection" :show-text="true" @click="activeTab = 'tunnel'">SSH 隧道</ReButton>
+                      <!-- 系统数据源（默认主数据源）只读：不提供编辑 / 置顶 / SSH 隧道；打开管理保留 -->
+                      <ReButton v-if="!isSystemSource(current)" class="ds-pill" icon="EditPen" :show-text="true" @click="openEdit(current)">编辑连接配置</ReButton>
+                      <ReButton v-if="!isSystemSource(current)" class="ds-pill" icon="Connection" :show-text="true" @click="activeTab = 'tunnel'">SSH 隧道</ReButton>
                       <ReButton
+                        v-if="!isSystemSource(current)"
                         class="ds-pill"
                         icon="Top"
                         :show-text="true"
                         :loading="tryingTop === current.id"
                         @click="toggleTop(current)"
                       >{{ current.topFlag === 1 ? "取消置顶" : "置顶" }}</ReButton>
+                      <ReButton v-if="isSystemSource(current)" class="ds-pill" icon="View" :show-text="true" @click="openManager(current)">打开管理</ReButton>
                       <!-- 入口开关与页签条同源：页签藏了，这里也不能留一个跳不到的面包屑 -->
                       <ReButton v-if="OPER_LOG_ENTRY_VISIBLE" class="ds-pill" icon="Document" :show-text="true" @click="activeTab = 'logs'">查看操作日志</ReButton>
                     </div>
@@ -4094,14 +4173,14 @@ onMounted(load);
 
             <!-- 监控指标：SSE 实时推送 + 首屏趋势 -->
             <template #metrics>
-              <DatasourceMetricPanel :datasource-id="current?.id" />
+              <DatasourceMetricPanel :datasource-id="detailDatasourceId" />
             </template>
 
             <!-- 操作日志：功能已通（GET /ms/datasource/oper-log/{id} + 表格见
                  DatasourceOperLogPanel），入口按需求先不露出。
                  重新露出只需把下面注释掉的一行加回 tabItems。 -->
             <template #logs>
-              <DatasourceOperLogPanel :datasource-id="current?.id" />
+              <DatasourceOperLogPanel :datasource-id="detailDatasourceId" />
             </template>
 
             <!-- 宿注入页签：插槽名与 extraTabs[].name 一致。

@@ -79,6 +79,14 @@
         </button>
       </div>
 
+      <!-- 视图切换：左列表+右详情 / ReTable 全字段表格 -->
+      <ReSegmented
+        v-model="viewMode"
+        :options="viewModeOptions"
+        size="small"
+        aria-label="发送日志视图"
+      />
+
       <div class="bar__acts">
         <ReButton
           text
@@ -96,8 +104,9 @@
       </div>
     </header>
 
-    <!-- ==================== 主体：左列表 + 右详情 ==================== -->
-    <div class="body" :style="{ '--rail-width': railWidth + 'px' }">
+    <!-- ==================== 主体 ==================== -->
+    <!-- 视图一：左列表 + 右详情（默认） -->
+    <div v-if="viewMode === 'list'" class="body" :style="{ '--rail-width': railWidth + 'px' }">
       <!-- 左栏：日志列表（服务端分页，滚动追加） -->
       <aside class="rail">
         <div class="rail-head">
@@ -227,7 +236,7 @@
               </div>
               <div class="fact">
                 <span class="k">耗时</span>
-                <span class="v">{{ costText(selected.sendLogCostMs) }}</span>
+                <ReCostText :cost="selected.sendLogCostMs" />
               </div>
               <div class="fact">
                 <span class="k">调用来源</span>
@@ -264,6 +273,106 @@
       </section>
     </div>
 
+    <!-- 视图二：ReTable 全字段表格（与列表视图共用筛选条件与数据） -->
+    <div v-else class="table-view">
+      <ReTable
+        ref="tableRef"
+        table-id="account-send-logs"
+        :columns="tableColumns"
+        :loader="loadTablePage"
+        :params="tableParams"
+        :pagination="true"
+        :search-collapsible="false"
+        row-key="sendLogId"
+        v-model:page="tablePage"
+        v-model:page-size="tablePageSize"
+        :layout-table="{ fill: true, minHeight: 0 }"
+      >
+        <template #empty>
+          <ReEmpty description="暂无发送记录：发信后会在这里留下通道级日志" />
+        </template>
+        <template #sendLogTime="{ row }">
+          <span class="mono">{{ formatTime(row.sendLogTime) }}</span>
+        </template>
+        <template #sendLogKind="{ row }">
+          <ReTag :type="row.sendLogKind === 'SMS' ? 'warning' : 'primary'" effect="plain" size="small">
+            {{ kindLabel(row.sendLogKind) }}
+          </ReTag>
+        </template>
+        <template #sendLogSuccess="{ row }">
+          <ReTag :type="row.sendLogSuccess ? 'success' : 'danger'" effect="plain" size="small">
+            {{ row.sendLogSuccess ? '成功' : '失败' }}
+          </ReTag>
+        </template>
+        <template #sendLogCostMs="{ row }">
+          <ReCostText :cost="row.sendLogCostMs" />
+        </template>
+        <template #ops="{ row }">
+          <ReButton
+            layout="square"
+            icon="View"
+            tip="查看详情"
+            aria-label="查看详情"
+            @click="openTableDetail(row as unknown as SysAccountSendLog)"
+          />
+        </template>
+      </ReTable>
+    </div>
+
+    <!-- 表格视图的详情弹窗：与列表视图右栏同源字段 -->
+    <ReDialog v-model="tableDetailVisible" title="发送日志详情" width="720px" append-to-body destroy-on-close>
+      <template v-if="tableDetail">
+        <div class="detail__head">
+          <span class="detail__mark" :class="tableDetail.sendLogKind === 'SMS' ? 'is-sms' : 'is-mail'">
+            <ReIcon :name="kindIcon(tableDetail.sendLogKind)" :size="16" />
+          </span>
+          <div class="detail__title">
+            <h2 :title="entryTitle(tableDetail)">{{ entryTitle(tableDetail) }}</h2>
+            <p>
+              {{ kindLabel(tableDetail.sendLogKind) }} · {{ providerLabel(tableDetail.sendLogProvider) }} ·
+              {{ formatTime(tableDetail.sendLogTime) }}
+            </p>
+          </div>
+          <ReTag :type="tableDetail.sendLogSuccess ? 'success' : 'danger'" effect="plain" size="small">
+            {{ tableDetail.sendLogSuccess ? '成功' : '失败' }}
+          </ReTag>
+        </div>
+        <div class="detail__body">
+          <div class="cred-card" :class="tableDetail.sendLogSuccess ? 'is-ok' : 'is-warn'">
+            <ReIcon :name="tableDetail.sendLogSuccess ? 'CircleCheckFilled' : 'WarningFilled'" :size="16" />
+            <div>
+              <b>{{ tableDetail.sendLogSuccess ? '发送成功' : '发送失败' }}</b>
+              <span>
+                {{
+                  tableDetail.sendLogSuccess
+                    ? `上游已受理${tableDetail.sendLogMessageId ? `，消息标识 ${tableDetail.sendLogMessageId}` : ''}。`
+                    : tableDetail.sendLogError || '上游返回失败，未记录明确原因。'
+                }}
+              </span>
+            </div>
+          </div>
+          <div class="facts">
+            <div class="fact"><span class="k">收件人</span><span class="v mono">{{ tableDetail.sendLogTarget || '—' }}</span></div>
+            <div class="fact"><span class="k">抄送</span><span class="v mono">{{ tableDetail.sendLogCc || '—' }}</span></div>
+            <div class="fact"><span class="k">发信账号</span><span class="v">{{ tableDetail.sendLogAccountName || '—' }}</span></div>
+            <div class="fact"><span class="k">发送通道</span><span class="v">{{ providerLabel(tableDetail.sendLogProvider) }}</span></div>
+            <div class="fact"><span class="k">模板编码</span><span class="v mono">{{ tableDetail.sendLogTemplateCode || '—' }}</span></div>
+            <div class="fact"><span class="k">耗时</span><ReCostText :cost="tableDetail.sendLogCostMs" /></div>
+            <div class="fact"><span class="k">调用来源</span><span class="v">{{ sourceLabel(tableDetail.sendLogSource) }}</span></div>
+            <div class="fact"><span class="k">发送时间</span><span class="v">{{ formatTime(tableDetail.sendLogTime) }}</span></div>
+          </div>
+          <div v-if="tableDetail.sendLogSubject" class="content-block">
+            <h4 class="content-title">主题</h4>
+            <p class="content-subject">{{ tableDetail.sendLogSubject }}</p>
+          </div>
+          <div v-if="tableDetail.sendLogContent" class="content-block">
+            <h4 class="content-title">正文</h4>
+            <pre class="content-pre">{{ tableDetail.sendLogContent }}</pre>
+          </div>
+        </div>
+      </template>
+    </ReDialog>
+
     <!-- 清理弹窗：按截止时间批量删除（后端必填 before 防误清全表） -->
     <ReDialog v-model="clearVisible" title="清理发送日志" width="460px" append-to-body destroy-on-close>
       <div class="clear-box">
@@ -296,10 +405,15 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
+import ReCostText from '@repo/ui/re-cost-text'
 import ReDialog from '@repo/ui/re-dialog'
+import ReEmpty from '@repo/ui/re-empty'
 import ReIcon from '@repo/ui/re-icon'
 import ReInput from '@repo/ui/re-input'
+import ReTable from '@repo/ui/re-table'
+import ReSegmented from '@repo/ui/re-segmented'
 import ReTag from '@repo/ui/re-tag'
+import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re-table'
 import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
 
 import { clearSendLogs, listSendLogs, type SysAccountSendLog } from '../api/sendlog'
@@ -310,6 +424,69 @@ import RailScrollList from '../components/RailScrollList.vue'
 const RAIL_WIDTH_KEY = 'sendlog.rail.width.v1'
 /** 左栏宽度：可拖拽，双击复位，偏好存本地 */
 const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, 300))
+
+/** 视图模式：列表（左列表+右详情）/ 表格（ReTable 全字段） */
+const viewMode = ref<'list' | 'table'>('list')
+const viewModeOptions = [
+  { label: '列表', value: 'list' },
+  { label: '表格', value: 'table' },
+]
+/** 表格视图分页与详情 */
+const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
+const tablePage = ref(1)
+const tablePageSize = ref(20)
+const tableDetailVisible = ref(false)
+const tableDetail = ref<SysAccountSendLog | null>(null)
+
+/** 表格视图参数：与列表共用全部筛选条件 */
+const tableParams = computed(() => ({
+  kind: kindFilter.value === 'all' ? undefined : kindFilter.value,
+  success: resultFilter.value === 'all' ? undefined : resultFilter.value === 'success',
+  keyword: keyword.value.trim() || undefined,
+  target: target.value.trim() || undefined,
+  ...timeRange(),
+}))
+
+/** 表格视图 loader：服务端分页，与列表视图同一端点 */
+async function loadTablePage({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
+  try {
+    const res = await listSendLogs({
+      kind: (params?.kind as string) || undefined,
+      success: params?.success as boolean | undefined,
+      keyword: (params?.keyword as string) || undefined,
+      target: (params?.target as string) || undefined,
+      startTime: (params?.startTime as string) || undefined,
+      endTime: (params?.endTime as string) || undefined,
+      page,
+      pageSize,
+    })
+    return { total: Number(res?.total ?? 0), records: (res?.records ?? []) as unknown as Record<string, unknown>[] }
+  } catch (err) {
+    message.error(errorText(err))
+    return { total: 0, records: [] }
+  }
+}
+
+/** 表格行「查看」：打开详情弹窗 */
+function openTableDetail(row: SysAccountSendLog): void {
+  tableDetail.value = row
+  tableDetailVisible.value = true
+}
+
+/** 表格全字段列 */
+const tableColumns: ReTableColumn[] = [
+  { prop: 'sendLogTime', label: '发送时间', width: 160, slot: 'sendLogTime' },
+  { prop: 'sendLogKind', label: '种类', width: 80, slot: 'sendLogKind', align: 'center' },
+  { prop: 'sendLogSuccess', label: '结果', width: 80, slot: 'sendLogSuccess', align: 'center' },
+  { prop: 'sendLogProvider', label: '发送通道', width: 130 },
+  { prop: 'sendLogTarget', label: '收件人', minWidth: 170 },
+  { prop: 'sendLogSubject', label: '主题', minWidth: 170 },
+  { prop: 'sendLogAccountName', label: '发信账号', minWidth: 150 },
+  { prop: 'sendLogCostMs', label: '耗时', width: 100, slot: 'sendLogCostMs' },
+  { prop: 'sendLogSource', label: '调用来源', width: 130 },
+  { prop: 'sendLogMessageId', label: '消息标识', minWidth: 180 },
+  { prop: 'ops', label: '操作', width: 80, slot: 'ops', align: 'center', fixed: 'right' },
+]
 
 /** 每页条数（服务端分页，滚动追加） */
 const PAGE_SIZE = 30
@@ -459,12 +636,6 @@ function entryTitle(item: SysAccountSendLog): string {
   return item.sendLogTarget || '（无主题）'
 }
 
-/** 耗时文案 */
-function costText(cost?: number | null): string {
-  if (cost === null || cost === undefined) return '—'
-  return cost >= 1000 ? `${(cost / 1000).toFixed(2)} s` : `${cost} ms`
-}
-
 /** 请求序号：筛选切换与滚动追加并发时，丢弃过期响应 */
 let requestSeq = 0
 
@@ -575,6 +746,18 @@ onMounted(() => void load(true))
   height: 100%;
   min-height: 0;
   color: var(--text-primary, var(--el-text-color-primary));
+}
+
+/* ==================== 表格视图 ==================== */
+.table-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.table-view > :deep(.re-table) {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* ==================== 顶部操作条 ==================== */
