@@ -949,9 +949,11 @@ function go(path: string): void {
                 <span class="ov-exec__meta">{{ node.role ?? "EXECUTOR" }} · {{ node.handlerCount }} 个处理器</span>
               </li>
             </ul>
-            <p v-else-if="resources.nodes.data.value !== null" class="collect-hint collect-hint--muted">
-              暂无在线远程执行器。执行器以 EXECUTOR 角色启动并连上本调度中心后出现在这里。
-            </p>
+            <ReEmpty
+              v-else-if="resources.nodes.data.value !== null"
+              description="暂无在线远程执行器；执行器以 EXECUTOR 角色启动并连上本调度中心后出现在这里"
+              :image-size="48"
+            />
             <button type="button" class="ov-dashed" @click="go('/collect/remote-node')">
               <ReIcon name="Plus" :size="13"/>接入远程执行器
             </button>
@@ -981,7 +983,11 @@ function go(path: string): void {
                 等 {{ executors.length }} 个
               </span>
             </div>
-            <p v-else-if="resources.executors.data.value !== null" class="collect-hint collect-hint--muted">本节点没有已注册处理器。</p>
+            <ReEmpty
+              v-else-if="resources.executors.data.value !== null"
+              description="本节点没有已注册处理器"
+              :image-size="48"
+            />
           </div>
         </section>
       </div>
@@ -1012,7 +1018,11 @@ function go(path: string): void {
               <span class="ov-top__count">{{ item.failures }} 次</span>
             </li>
           </ol>
-          <p v-else-if="resources.failureTop.data.value !== null" class="collect-hint collect-hint--muted">{{ windowLabelFor('failureTop') }}没有失败派发。</p>
+          <ReEmpty
+            v-else-if="resources.failureTop.data.value !== null"
+            :description="`${windowLabelFor('failureTop')}没有失败派发`"
+            :image-size="48"
+          />
           <p v-if="resources.failureTop.data.value !== null" class="ov-panel__note">{{ windowRangeText('failureTop') }}</p>
         </div>
       </section>
@@ -1043,7 +1053,11 @@ function go(path: string): void {
               </span>
             </div>
           </div>
-          <p v-else-if="durationStats" class="collect-hint collect-hint--muted">窗口内没有记录耗时的日志。</p>
+          <ReEmpty
+            v-else-if="durationStats"
+            description="窗口内没有记录耗时的日志"
+            :image-size="48"
+          />
           <p v-if="durationStats" class="ov-panel__note">{{ windowRangeText('duration') }}</p>
         </div>
       </section>

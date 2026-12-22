@@ -9,7 +9,7 @@
  *
  * 页面采用“主导航 + 当前工作区 + 单一操作区”的控制台结构，避免卡片嵌套。
  */
-import { computed, defineAsyncComponent, nextTick, onMounted, provide, ref, type Component } from "vue";
+import { computed, defineAsyncComponent, onMounted, provide, ref, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 
@@ -27,15 +27,9 @@ import {
   listPolicyCenterModules,
 } from "../api/policyApi";
 import type { PolicyConfig } from "../api/policyTypes";
-import type {
-  RePageResult,
-  ReTableColumn,
-  ReTableLoadParams,
-} from "@repo/ui/re-table";
 import type { PolicyCenterModule } from "../api/policyApi";
-import ReTab from "@repo/ui/re-tab";
+import ReButton from "@repo/ui/re-button";
 import PolicyHitDialog from "./policy/components/PolicyHitDialog.vue";
-import PolicyHitCell from "./policy/components/PolicyHitCell.vue";
 import PolicyGrayTab from "./policy/tabs/PolicyGrayTab.vue";
 import PolicyHeaderTab from "./policy/tabs/PolicyHeaderTab.vue";
 import PolicyRouteTab from "./policy/tabs/PolicyRouteTab.vue";
@@ -48,7 +42,6 @@ import PolicyConvergeNotice from "./policy/tabs/PolicyConvergeNotice.vue";
 import PolicyLogTab from "./policy/logs/PolicyLogTab.vue";
 import { usePolicyHit } from "./policy/composables/usePolicyHit";
 import { POLICY_HIT_KEY } from "./policy/composables/policyHitContext";
-import { TABLE_TOOLBAR, rowKeyOf } from "./policy/shared/policyTable";
 import { getPolicySections } from "../sections";
 
 /**
@@ -97,8 +90,6 @@ type MainTabName =
 
 interface TableReloadRef {
   reload: () => Promise<void> | void;
-  /** 策略中心页签额外暴露的深链入口（其它页签不实现，可选） */
-  selectModule?: (name: string) => void;
 }
 
 /**
@@ -145,6 +136,8 @@ const loadedMainTabs = ref<Record<MainTabName, boolean>>({
 });
 
 const policyModules = ref<PolicyCenterModule[]>([]);
+const policyModulesLoading = ref(false);
+const policyModulesError = ref("");
 
 function policyModuleTabName(module: string): string {
   return `policy-module:${module}`;
@@ -160,13 +153,22 @@ function policyModuleName(name: string): string {
 
 const activePolicyModule = computed(() => policyModuleName(activeMainTab.value));
 
-async function loadPolicyModules(): Promise<void> {
+async function loadPolicyNavigation(): Promise<void> {
+  policyModulesLoading.value = true;
+  policyModulesError.value = "";
   try {
     const res = await listPolicyCenterModules();
     policyModules.value = res.data ?? [];
-  } catch {
+  } catch (error) {
+    policyModulesError.value = error instanceof Error ? error.message : t("policy.nav.moduleLoadFailed");
     policyModules.value = [];
+  } finally {
+    policyModulesLoading.value = false;
   }
+}
+
+async function refreshPolicyNavigation(): Promise<void> {
+  await loadPolicyNavigation();
 }
 
 /**
@@ -320,7 +322,7 @@ function gotoCenterModule(module: string): void {
 }
 
 async function handleMainTabChange(name: string): Promise<void> {
-  const tab = name as MainTabName;
+  const tab = name;
   activeMainTab.value = tab;
   if (tab === "overview") {
     await loadOverview();
@@ -356,7 +358,7 @@ onMounted(() => {
   // 只预加载总览。热更新页签已拆成独立组件，它自己在 setup 里 load()，
   // 这里再调一次会多打一遍接口（页签没打开时那份数据根本用不上）。
   void loadOverview();
-  void loadPolicyModules();
+  void loadPolicyNavigation();
 });
 </script>
 
@@ -381,7 +383,7 @@ onMounted(() => {
     </section>
 
     <div class="policy-metrics">
-      <button
+         <button
         v-for="metric in overviewMetrics"
         :key="metric.key"
         type="button"
@@ -406,13 +408,20 @@ onMounted(() => {
           :class="{ 'is-active': activeMainTab === item.name }"
           @click="handleMainTabChange(item.name)"
         >
-           <span class="policy-nav__index">{{ String(index + 1).padStart(2, "0") }}</span>
+          <span class="policy-nav__index">{{ String(index + 1).padStart(2, "0") }}</span>
           <span class="policy-nav__body">
             <b>{{ item.label }}</b>
             <small>{{ item.caption }}</small>
           </span>
           <ReIcon :name="item.icon" size="18" class="policy-nav__icon" />
         </button>
+        <div v-if="policyModulesLoading" class="policy-nav__status" role="status">
+          {{ t("policy.nav.moduleLoading") }}
+        </div>
+        <div v-else-if="policyModulesError" class="policy-nav__status is-error" role="alert">
+          <span>{{ t("policy.nav.moduleLoadFailed") }}</span>
+          <ReButton layout="square" icon="Refresh" :tip="t('policy.hero.refresh')" :aria-label="t('policy.hero.refresh')" @click="refreshPolicyNavigation" />
+        </div>
         <div class="policy-nav__foot">
           <span>{{ t("policy.common.current") }}</span>
           <b>{{ activeMainMeta.label }}</b>
@@ -452,11 +461,12 @@ onMounted(() => {
         <PolicyConvergeNotice v-else-if="activeMainTab === 'route'" module="cors" @goto-center="gotoCenterModule" />
 
          <!-- 策略模块直接作为主导航左侧菜单项，不再存在「模块配置」中间页签 -->
-         <PolicyCenterTab
+          <PolicyCenterTab
            v-else-if="isPolicyModuleTab(activeMainTab)"
            ref="centerTabRef"
            :module="activePolicyModule"
-         />
+           :modules="policyModules"
+          />
 
         <!-- 日志管理：各实现经 policyEvents 推事件，这里只订阅展示 -->
         <PolicyLogTab v-else-if="activeMainTab === 'logs'" />
@@ -733,6 +743,21 @@ onMounted(() => {
   color: color-mix(in srgb, var(--policy-nav-on-fg) 82%, transparent);
 }
 
+.policy-nav__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.policy-nav__status.is-error {
+  color: var(--sev-p2-text, var(--text-secondary));
+}
+
 .policy-nav__icon { color: inherit; opacity: 0.85; }
 
 /* 底部「当前工作区」在密集版里也隐藏：当前项已经实心高亮，重复一次是噪声。 */
@@ -760,7 +785,7 @@ onMounted(() => {
   .policy-hero__actions { width: 100%; justify-content: space-between; }
   .policy-metrics { grid-template-columns: 1fr; }
   .policy-shell { grid-template-columns: 1fr; overflow: visible; }
-  /* 窄屏回到横向滚动条：竖排七项会把首屏内容全推到折叠线以下。 */
+  /* 窄屏回到横向滚动条：竖排主菜单会把首屏内容全推到折叠线以下。 */
   .policy-nav {
     flex-direction: row;
     overflow-x: auto;

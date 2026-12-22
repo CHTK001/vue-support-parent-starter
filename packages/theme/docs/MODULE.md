@@ -92,8 +92,11 @@
 
 - ~~Koi Logo / 登录页 / LayoutMobile 兜底 Logo 指向官方 guada Logo~~（2026-12-22，证据：`layouts/components/Logo/index.vue`、`views/login/useLoginBrand.ts`、`views/login/styles/default.vue`、`views/login/components/ReLoginForm.vue`、`layouts/LayoutMobile/index.vue` 改引 `@repo/assets/images/logo/guada-logo.png`；monitor dist-argus19 侧栏与登录页命中 `/images/guada_logo.png` 800×800，`shell-verify2.mjs` 7/7）
 
+- ~~Logo 改为无边框无背景的独立图标（壳层/登录页全口径去容器装饰）~~（2026-12-22，证据：`layouts/components/Logo/index.vue` 改 `fit="contain"` 并去掉容器 `rounded-full` 裁切；`views/login/styles/default.vue` `.brand-logo-wrap` 去背景/阴影/内边距/圆角；`views/login/components/ReLoginForm.vue` `.login-logo-wrap--mobile` 去白底/边框/阴影；`LoginIdentity.vue` 与 `LayoutMobile/index.vue` 去圆角；`temp/argus-accept/top-cols-verify.mjs` 登录页断言 `login-logo-no-frame`（bg `rgba(0,0,0,0)`、shadow none、border 0、padding 0）与 `login-logo-image-loaded`（自然尺寸 800×800）PASS，截图 `V19-登录页官方logo.png` 归档 `D:\ch\验收报告\02-监控\主机画像Argus复刻\`）
+
 ## 5. 任务：进行中
 
+- 顶部 UI 异常整改（2026-12-22 开始）：公共 Header 工具条用正常 flex 排布预留空间并垂直居中；面包屑末尾分隔符隐藏规则移到正确的父级，容器溢出裁切；保留当前官方 guada 图片兜底与宿主配置。证据：`node temp/argus-static-check.mjs` 中 Header/ReBreadCrumb 的 script/template/Sass 全通过（EXIT=0），编码 `BOM=0/NOT_UTF8=0/REPLACEMENT_CHAR=0`。下一步：真实浏览器复核长面包屑、工具栏展开/收起和明暗两态；本轮不启动/探测前后端，未声明页面验收通过。
 - 春节皮肤增强 P0+P1（2026-12-16 开始）：装饰层定位改挂 `.route-viewport`（Main scoped 已 `position:relative`）+ `.season-deco{absolute;inset:0}`，删历史 `fixed + left:220px`（曾挂 `.main-wrapper`，实测会盖住页签栏：`deco.y=56` vs 内容区 `y=99`）、顶栏变量去重、`THEME_SKINS` 升为真单一来源（`ThemeSkinValue`/`THEME_SKIN_VALUES`/面板 `themeSkinTabs` 均由注册表派生）、装饰密度扩三档（full/standard/minimal，`standard` 仅收飘雪）、业务面换装（EP 表头暖纸+下沿金线+当前行左竖条+分页红底金环+弹窗/抽屉标题金线+`::selection`+`--el-link-*`；**并补 vxe**：`html.skin-spring-festival[data-vxe-ui-theme="light|dark"]` 覆盖 `--vxe-ui-table-*`，否则 vxe 默认 `#f8f8f9` 压住，业务页全是 vxe 表）。已过：sass 编译 EXIT=0；CSS 契约探针 `temp/skin-accept/p0p1-css-probe.mjs` **14/14**（含 vxe 变量与「历史 fixed 写法已移除」）；静态顶栏/标签探针 `headertag-probe.mjs` **11/11**（两者均已改用 Obscura 运行：`CDP_URL=http://127.0.0.1:9222`，`headertag` 需 `PROBE_DIST=temp/dist-skin-monitor`；Obscura 读不到 `box-shadow`/`transition*`/`::selection` 计算值且无 View Transition，已按「规则文本兜底 + 该项只在 Chromium 断言」处理，连外部实例后必须 `process.exit()`）；运行时 `p0p1-probe.mjs` 首轮 **13/15**（密度三档/absolute/未压侧栏/还原全过），两个 FAIL 已定性为真缺陷并修复（装饰层挂载点、vxe 变量），修复后的运行时复验（装饰层父级/矩形、vxe 表格实色）仍待 8848 稳定窗口；定向 vue-tsc 触碰 6 文件 **0 错误**；2026-12-17 复查：194 处于他方发版维护窗口（`MAINTENANCE_MODE` + 新进程 31160 启动中），本机到 8082 TCP 不可达，运行时两条断言（装饰层父级/矩形、vxe 表格实色）继续挂起，不重启、不 `schtasks /run`。
 
 - 春节皮肤三项未测补齐：面板真点（齿轮→外观→春节）、带 primary 样本页按钮、导入导出往返（2026-12-15 开始；进展：editor 整签覆盖、面板联动显隐（仅默认皮肤显示主题色/颜色状态两段）、文件夹页签背景还原中性色、探针展开工具栏真点与下载往返路径均已落码，新构建已产出（退出码 0）；阻塞/下一步：登录在 403/502 间抖、194 monitor 进程两次拉起后仅写启动头即退（boot.log 停在 09:58、8082 业务口 40 次探活仍 000），本机预览在焐热窗口多次被回收，待后端稳定后定向跑 panel/buttons/io 三段并留新截图，按钮段已有一轮实测样本（/assets 新增主机红底金环）待整轮复跑确认）；P0/P1 增强已落码（登录页真锁定、密度开关、注册表、令牌清字面色、窄屏降级、焦点环与过渡），整仓构建被他会话已修改的 pages/logger/StatsView.vue 与 pages/job/JobView.vue 挡住（模板解析失败，非本轮文件），本轮已用 sass 编译 koi 入口验证皮肤规则入包（HAS_EDITOR/HAS_SKIN=True），整轮构建待那两份修好后复验；另构建被他会话损坏的 pages/job/src/views/JobView.vue（单行文件）挡住，属非本轮文件，待其修复后整轮构建复验，本轮三点（顶栏 header / tag / 切换流畅度）已落码并完成同版构建静态计算值 11/11（`temp/skin-accept/headertag-probe.mjs`，顶栏暖纸/暖深、顶栏图标深红 `rgb(143,33,21)`、primary 红底、plain 暖纸、dark 红底、success 语义保留、0.25s 过渡、View Transition 入口），登录态 `headertag` 段已于 2026-12-16 以自建静态伺服 + 194 反代跑通 `11/11`（真实顶栏 4 个 `.koi-icon` 亮色 `rgb(143,33,21)`、暗色 `rgb(232,182,76)`；截图 `08-header-tag-light.png` / `09-header-tag-dark.png`，探针 `temp/skin-accept/live-probe.mjs`）；此前 2026-12-15 共享 8848 的 `8/9` 失败项正是工具栏未展开导致图标样本为空，已在自建伺服版改为「展开 + 轮询等挂载」后自然通过；此前三点已用 sass 编译 koi 入口验证皮肤规则入包
@@ -101,9 +104,11 @@
 - IDEA 页签增强补缺（2026-12-15 开始）：SplitPaneView 懒加载只调用一次、主题页签 dirty 契约、普通/IDEA 右键显式多选入口与 dirty 关闭保护；已落码并完成登录后真实浏览器复验（暗色未激活文字 `rgb(156,160,176)` 不再是近黑、dirty 确认取消后页签保留、右键「加入分屏选择」两次进入分屏且副栏渲染真实内容、双击手柄退出；溢出计数 2026-12-16 在 15789 源码实例复验通过）。
 ## 6. 任务：未完成
 
-- 暂无
+- 本轮公共 Header 的真实浏览器复验：长面包屑与工具栏不重叠、工具栏展开/收起后垂直居中、末项无多余分隔符、明暗两态；本轮只完成源码与静态编译检查。
 
 ## 7. 上下文说明（大任务后必更新）
+
+- **Header 布局（2026-12-22）**：工具栏由绝对定位回到 flex 正常流，`.header-left` 允许收缩，`.header-right` 保留实际布局空间，`.header-box` 统一垂直居中。末项分隔符的 `:deep(.el-breadcrumb__item:last-child .el-breadcrumb__separator)` 必须位于 breadcrumb 父级下，不能再嵌在 item 内形成重复后代选择器。官方 guada Logo 配置链不变，静态编译已过，真实页面仍待 §5/§6 复验。
 
 - 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 互斥皮肤同步）、`src/styles/skins/spring-festival/index.scss`（春节皮肤，一皮肤一目录，含大红骨架/对联/窗花/烟花画布）、`src/styles/skins/pixel/index.scss`（独立 MC 像素皮肤与 Fusion Pixel 字体）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（仅春节装饰层挂载 + 点击烟花粒子）
 - 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`/`pixel`）与明暗正交，三个选项同级互斥；`SeasonDeco` 仅在春节皮肤挂载，装饰密度仅春节显示；像素皮肤只消费 `--pixel-*` 令牌和本地 Fusion Pixel 资源。

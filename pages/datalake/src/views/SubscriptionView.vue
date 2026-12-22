@@ -274,7 +274,6 @@ onActivated(() => { void load(); });
         </label>
         <ReButton size="small" type="primary" icon="Search" tip="搜索订阅" show-text @click="applySearch">查询</ReButton>
         <ReButton v-if="searchActive" size="small" layout="square" icon="RefreshLeft" tip="清空筛选条件" aria-label="清空筛选条件" @click="resetSearch" />
-        <span class="dl-card__spacer" />
         <span class="dl-sub-hint" role="status">命中 {{ visibleRows.length }} / {{ rows.length }} 个订阅</span>
       </header>
 
@@ -405,10 +404,12 @@ onActivated(() => { void load(); });
   align-items: center;
   gap: var(--dl-space-2) var(--dl-space-3);
   flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
   padding: var(--dl-space-3) var(--dl-space-4);
   border-bottom: 1px solid var(--border-subtle);
 }
-.dl-sub-search { flex: 1 1 210px; max-width: 300px; height: 32px; }
+.dl-sub-search { flex: 1 1 240px; min-width: 180px; height: 32px; }
 .dl-sub-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* 骨架 */
@@ -480,7 +481,6 @@ onActivated(() => { void load(); });
 .dl-sub-field label { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 
 @media (max-width: 860px) {
-  .dl-sub-search { max-width: none; }
   .dl-sub-table th:nth-child(2),
   .dl-sub-table td:nth-child(2) { display: none; }
 }

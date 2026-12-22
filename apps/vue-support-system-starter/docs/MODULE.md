@@ -25,6 +25,7 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~补 `@pages/policy` 宿主接线，修掉整站构建失败（签到/打卡/考勤「打不开」的真因）~~（2026-12-17，证据：`pages/system/src/routes` 引用 `@pages/policy/src/views/PolicyTask.vue`，但宿主缺 `alias["@pages/policy"]`、缺 `package.json` 依赖、缺 `main.ts` 的 `import "@pages/policy"` → `vite build` `UNRESOLVED_IMPORT` 整站失败、dist 停在旧版本。四处已补齐（`vite.config.ts` alias、`package.json` workspace 依赖、根 `tsconfig.json` paths、`src/main.ts` 导入），`npx vite build` `built in 7m45s` 成功；复验四页真实挂载，报告证据 `04-系统/签到与打卡/ui-system-style/`）
+- ~~system 壳最终生产构建与签到/打卡联动验收~~（2026-12-22，证据：因 D 盘仅 0.64GB，唯一一次 `vite build --outDir C:\Users\Administrator\AppData\Local\Temp\opencode\system-dist-final` 成功；静态伺服真实登录后 `final-prod-accept.mjs` **21/21**，四页、真实网络、审计抽屉、规则校验、规则停用/启用 PUT 200 与状态还原全部通过；`final-results.json`、截图在 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`）
 - ~~工具栏补 `user` 条目修复头像不渲染~~（2026-12-14，证据：`app.yaml` 的 `other.toolbar.items` 补 `key: user / visible: true`（原仅 `codecBadge` 一条，按注册表口径未列条目不渲染，与 monitor 壳同口径）；`git diff --check` 通过后重建产物 21:44:46，`dist` 含 `framework-5gTfVkIE.js` 复制文案，本机复验头像复制 8/8，报告 `04-系统/在线用户/在线用户.md` avatar-copy 段）
 - ~~监控页 `ReButtonGroup` 统一改用正式 `ariaLabel` 属性~~（2026-12-21，证据：`pages/system/src/views/monitor/ServerMonitor.vue`、`CacheMonitor.vue` 的 5 个调用点已适配；system focus 复跑后不再出现 `aria-label`/`ariaLabel` 契约错误）
 

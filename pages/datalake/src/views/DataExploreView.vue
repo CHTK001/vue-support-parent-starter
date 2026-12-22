@@ -485,9 +485,10 @@ onUnmounted(stopFollow);
 
 /* 筛选台 */
 .dl-gdata-filter { overflow: hidden; }
-.dl-gdata-filter__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--dl-space-3); padding: var(--dl-space-3) var(--dl-space-4) var(--dl-space-2); }
+.dl-gdata-filter__body { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--dl-space-3); width: 100%; min-width: 0; padding: var(--dl-space-3) var(--dl-space-4) var(--dl-space-2); }
 .dl-gdata-field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); min-width: 0; }
 .dl-gdata-field.is-grow { flex: 1 1 260px; min-width: 220px; }
+.dl-gdata-field.is-grow :deep(.el-input) { width: 100%; }
 .dl-gdata-field.is-narrow :deep(.el-input-number) { width: 136px; }
 .dl-gdata-filter__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .dl-gdata-banner { margin: 0 16px 8px; padding: 8px 12px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); border-left: 3px solid var(--status-warning); background: var(--bg-fill); color: var(--text-secondary); font-size: 11.5px; line-height: 1.55; }

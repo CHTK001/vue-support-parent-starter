@@ -321,7 +321,6 @@ onActivated(() => { void load(); });
       </span>
       <ReButton size="small" type="primary" icon="Search" tip="筛选编排" show-text @click="applySearch">筛选</ReButton>
       <ReButton v-if="searchActive" size="small" layout="square" icon="RefreshLeft" tip="清空筛选条件" aria-label="清空筛选条件" @click="resetSearch" />
-      <span class="dl-card__spacer" />
       <span class="dl-pipe-hint" role="status">命中 {{ visibleRows.length }} / {{ pipelines.length }} 条编排</span>
       <label class="dl-pipe-sort">排序
         <span class="dl-select-wrap">
@@ -465,8 +464,8 @@ onActivated(() => { void load(); });
  .dl-pipe { height: 100%; min-height: 0; overflow: hidden; }
 
 /* 工具条 */
-.dl-pipe-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex: 0 0 auto; flex-wrap: wrap; padding: var(--dl-space-2) 0; }
-.dl-pipe-search { flex: 1 1 220px; max-width: 330px; height: 34px; }
+.dl-pipe-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex: 0 0 auto; flex-wrap: wrap; width: 100%; min-width: 0; padding: var(--dl-space-2) 0; }
+.dl-pipe-search { flex: 1 1 240px; min-width: 180px; height: 34px; }
 .dl-pipe-select select { min-width: 150px; height: 34px; }
 .dl-pipe-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dl-pipe-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }

@@ -6,14 +6,14 @@
   >
     <!-- Logo 图片 -->
     <div
-      class="koi-logo__avatar rounded-full flex-shrink-0"
+      class="koi-logo__avatar flex-shrink-0"
       :class="logoContainerClass"
       :style="logoContainerStyle"
     >
       <el-image
         :src="displayLogoUrl"
-        fit="cover"
-        class="w-100% h-100% rounded-full"
+        fit="contain"
+        class="w-100% h-100%"
         @error="handleLogoError"
       >
         <template #error>
@@ -131,16 +131,13 @@ const logoContainerStyle = computed(() => {
   };
 });
 
-// Logo 容器类名计算属性
+// Logo 容器类名计算属性（独立图标不做圆形容器裁切/底色）
 const logoContainerClass = computed(() => {
-  const baseClass = "rounded-full";
   switch (props.layout) {
     case 'classic':
-      return `${baseClass} m-l--4px`;
-    case 'horizontal':
-      return `${baseClass}`;
+      return 'm-l--4px';
     default:
-      return baseClass;
+      return '';
   }
 });
 

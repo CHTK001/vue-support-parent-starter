@@ -501,6 +501,8 @@ export const defaultAppConfig: AppConfig = {
       enable: false,
       url: "/bigscreen",
       windowFeatures: "width=1920,height=1080",
+      popupType: "page",
+      standaloneUrl: "/bigscreen-standalone",
     },
     accessibility: {
       enable: true,

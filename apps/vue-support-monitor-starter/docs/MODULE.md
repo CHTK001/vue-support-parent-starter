@@ -32,8 +32,11 @@
 
 - ~~壳层官方 Logo 与去边框顶栏（group/vertical 顶栏与页签条同页面底色、侧栏/页签去壳层边框）~~（2026-12-22，证据：`app.yaml` 品牌/登录 logo 指向 `/images/guada_logo*.png` + `src/styles/pages.css` 壳层令牌/边框覆盖；dist-argus19 构建 rc=0；`temp/argus-accept/shell-verify2.mjs` 7/7 PASS（group 布局 header/main/tabs 均 rgb(242,243,245)、aside borderRight 0px、tabs borderTop 0px、侧栏与登录页命中 `/images/guada_logo.png` 800×800）；截图 `V18-壳层官方logo与顶栏底色.png`/`V19-登录页官方logo.png` 归档 `D:\ch\验收报告\02-监控\主机画像Argus复刻\`）
 
+- ~~顶栏/登录 Logo 去壳独立图标 + 主机画像顶部 KPI 与表格列可见性收口~~（2026-12-22，证据：`app.yaml` `appConfig.logoUrl` 统一 `/images/guada_logo.png`；dist-argus28 构建 rc=0；`temp/argus-accept/top-cols-verify.mjs` **10/10 PASS**——登录页 Logo 容器 `bg=rgba(0,0,0,0)/shadow=none/border=0/padding=0`、natural 800×800；主机详情 5 张 KPI 值 `sw=cw=139` 无截断（内存 `7.6 / 7.7 GB`、磁盘 `195.7 MB/s`，磁盘/网络子项整项折行）；进程表 8 列 `名称,PID,CPU,内存,磁盘读取,磁盘写入,I/O,线程` 列宽合计 806 = 容器 806，无右侧裁切与横向溢出，磁盘读取/写入/I/O 有真实速率（36 个非空单元格）；磁盘视图 5 列 806=806；截图 `V18-壳层官方logo与顶栏底色.png`/`V19-登录页官方logo.png`/`V21-磁盘视图-列全可见.png`、`top-cols-results.json` 归档 `D:\ch\验收报告\02-监控\主机画像Argus复刻\`）
+
 ## 5. 任务：进行中
 
+- TDUCK iframe 完整业务验收（开始 2026-12-22）：真实宿主登录后 TDUCK iframe 已到项目工作台并创建专用验收表单；待完成发布、提交、数据回读和清理。若 monitor 8082 短暂 000 先等待恢复。
 - 宿主定向类型检查收口（开始 2026-12-21）：本轮触碰的 ProcessHost、Meta2D、OAuth、离线 Worker 文件定向检查 EXIT=0；monitor 全量宿主检查在约 4GB Node 堆上限触发 OOM，不能作为源码诊断；system 仍被既有 monitor cards 依赖图阻塞。
 - 数据历史页生产级浏览器验收（2026-12-13 开始，阻塞：8082 引导 502、Obscura 对 dev 页挂载超时；下一步：8082 就绪后复用既有通道登录进历史页真点三口径并落图）
 - 增强验收跟进（2026-12-14 开始，下一步：后端整包部署到新数据源后在共享 8848 真点复验分页/导出/区间回放；socket 宿主装配另行评估）

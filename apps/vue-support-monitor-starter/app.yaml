@@ -6,7 +6,7 @@
 appConfig:
   title: 监控管理平台
   # 品牌 Logo / favicon 统一用官方 logo（/images 由共享图片目录提供）
-  logoUrl: /images/guada_logo_small.png
+  logoUrl: /images/guada_logo.png
   logoLargeUrl: /images/guada_logo.png
   favicon: /images/guada_logo.png
   # 验收完成后必须调回 true（本文件必须保持 true）
@@ -119,6 +119,8 @@ otherConfig:
   wallpaper:
     enable: true
   toolbar:
+    # 主题设置是顶栏条目的部署总开关；items 只控制顺序与声明集合。
+    themeSetting: true
     # items 配了就「只渲染声明的」：必须把本应用要的内置条目逐项列全
     # （顺序与未配 items 时的固有顺序等价），未列出的条目不渲染。
     # codecBadge 为扩展条目（HEADER_EXTRA_ITEMS)，必须显式声明才出现。
@@ -159,10 +161,11 @@ otherConfig:
     # 平台公告接口属 system 服务，监控后端未实现（同 collect 应用）
     announcement: false
   # 大屏：/bigscreen 路由已由 src/router/index.ts 的 createBigScreenRoutes 注册。
-  # 顶栏入口只在用户具备「监控管理」权限（SUPER_ADMIN / ADMIN）时显示，
-  # 点击在弹出层内展示 @pages/bigscreen 展厅（不新开窗口、不跳页）。
+  # 顶栏入口只在用户具备「监控管理」权限（SUPER_ADMIN / ADMIN）时显示。
+  # popupType：page（默认，新标签页打开 /bigscreen 展厅）/ dialog（当前页弹出层内展示展厅）。
   bigscreen:
     enable: true
+    popupType: page
   # 文件资产（pages/filesystem / FileStorageManage）指向的文件服务器。
   #
   # 它是**后端进程内的一个 HTTP 服务**（FileStorageServerFilter），监听在后端所在机器。
@@ -265,6 +268,54 @@ socketConfig:
 menuConfig:
   collapseSingleChild:
     enable: true
+  # 底部入口（演示「三档弹出类型」dialog / menu / page 用；验收后可删）
+  footer:
+    enable: true
+    label: "示例入口"
+    icon: "Grid"
+    entries:
+      - key: "demo-dialog"
+        label: "示例弹框"
+        icon: "Document"
+        mode: dialog
+        description: "dialog 档示例：点开展示说明文案与子项列表，子项各自再按自己的 mode 执行。"
+        children:
+          - key: "demo-dialog-home"
+            label: "回到首页"
+            icon: "HomeFilled"
+            mode: route
+            path: "/home"
+          - key: "demo-dialog-screen"
+            label: "大屏独立页（新标签）"
+            icon: "Monitor"
+            mode: page
+            path: "/bigscreen-standalone"
+      - key: "demo-menu"
+        label: "示例菜单"
+        icon: "Menu"
+        mode: menu
+        children:
+          - key: "demo-menu-home"
+            label: "打开首页"
+            icon: "HomeFilled"
+            mode: route
+            path: "/home"
+          - key: "demo-menu-screen"
+            label: "大屏独立页"
+            icon: "Monitor"
+            mode: page
+            path: "/bigscreen-standalone"
+          - key: "demo-menu-sub"
+            label: "再开一个弹框"
+            icon: "Document"
+            mode: dialog
+            description: "menu 里嵌套 dialog 子项，点开是弹框。"
+            children:
+              - key: "demo-menu-sub-home"
+                label: "首页"
+                icon: "HomeFilled"
+                mode: route
+                path: "/home"
 
 # 布局配置（首页仪表板持久化：local=本地 localStorage / remote=远程同步）
 layoutConfig:

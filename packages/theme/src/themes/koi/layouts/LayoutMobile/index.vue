@@ -3,7 +3,7 @@
     <el-header class="layout-header flex flex-items-center flex-justify-between">
       <div class="layout-mobile-header-brand flex flex-items-center">
         <div v-show="showLogo" class="flex flex-items-center" @click="handleOpenMobileMenu">
-          <el-image :src="logoUrl" fit="cover" class="layout-mobile-header-logo-img">
+          <el-image :src="logoUrl" fit="contain" class="layout-mobile-header-logo-img">
             <template #error>
               <el-icon class="layout-mobile-header-logo-img text-[--el-color-primary]" :size="32">
                 <CircleCloseFilled />
@@ -182,7 +182,6 @@ const activeMenu = computed(() => (route.meta.activeMenu ? route.meta.activeMenu
 .layout-mobile-header-logo-img {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
   display: block;
 }
 

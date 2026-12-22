@@ -61,8 +61,25 @@
   color: var(--text-primary);
 }
 
+/* data-workspace 通用控制台默认把 gap 归零、整页加白底描边；数据湖页面已有自己的卡片体系，这里统一恢复段间距。 */
+.dl-page.data-workspace.data-console,
+.dl-config.data-workspace.data-console {
+  gap: var(--dl-section-gap);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .dl-page > * {
   flex: 0 0 auto;
+}
+
+.dl-page > .dl-pipe-body,
+.dl-page > .dl-sub-card,
+.dl-page > .dl-card.dl-hist-stream,
+.dl-page > .dl-card.dl-gdata-table {
+  flex: 1 1 auto;
 }
 
 .dl-page ::-webkit-scrollbar {

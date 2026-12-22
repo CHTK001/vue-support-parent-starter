@@ -13,6 +13,16 @@ import { http, unwrapResult } from "@repo/utils";
 /** 相册后端根前缀（monitor 宿主 vite 需单独代理，见 vite.config.ts） */
 const B = "/album";
 
+/** 图片扩展名到 MIME 的固定映射；上传链路复用，不在每张图上传时重新创建。 */
+const IMAGE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  webp: "image/webp",
+});
+
 const unwrap = <T>(res: unknown): T => unwrapResult<T>(res);
 
 /** 请求体转可序列化对象（接口类型无索引签名，直接传会被 http().data 拒绝） */
@@ -198,8 +208,16 @@ export function aiTagPhoto(userId: number | string, photoId: number | string) {
  * @returns { url, key }：url 直接交给 img，key 与 url 一并登记进相册元数据
  */
 export async function uploadPhoto(file: File): Promise<{ url: string; key: string }> {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const imageType =
+    file.type.startsWith("image/")
+      ? file.type
+      : IMAGE_MIME_BY_EXTENSION[extension] ?? "";
+  const uploadFile = imageType && file.type !== imageType
+    ? new File([file], file.name, { type: imageType, lastModified: file.lastModified })
+    : file;
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", uploadFile);
   form.append("fileBucket", "default");
   const res = await http().post("/v2/file/upload").data(form);
   const data = unwrap<{ url?: string; key?: string } | null>(res);

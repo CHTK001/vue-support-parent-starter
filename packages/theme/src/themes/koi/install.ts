@@ -74,6 +74,7 @@ import { install as installReDrawer } from "@repo/ui/re-drawer";
 import { install as installReDialog } from "@repo/ui/re-dialog";
 import { install as installReSegmented } from "@repo/ui/re-segmented";
 import { installForcedLogin } from "./forcedLogin";
+import { setupAutoHideScrollbars } from "./setupScrollbars";
 
 export interface InstallKoiOptions {
   /** 应用路由实例（由调用方创建，注入以配合业务路由） */
@@ -115,6 +116,9 @@ export async function installKoi(app: App, options: InstallKoiOptions = {}): Pro
   installForcedLogin(app);
 
   setupCommonDirectives(app);
+
+  // 全局「鼠标经过/滚动才显示、静止自动隐藏」滚动条（样式见 tokens.css，门控 ui-scroll-enhance）
+  setupAutoHideScrollbars();
 
   if (router) {
     // 注意：router 已由 @repo/app createContextApp 内部 vueApp.use(router) 注册，

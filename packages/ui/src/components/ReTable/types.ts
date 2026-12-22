@@ -197,11 +197,14 @@ export interface ReTableFullState extends ReTableColumnState {
   sortOrder?: "ascending" | "descending" | null;
 }
 
+/** 表格边框形态：true=full 全边框，false=default 仅内部分隔线，字符串透传 vxe 的 border 取值（none=无任何线） */
+export type ReTableBorder = boolean | "full" | "default" | "outer" | "inner" | "none";
+
 /** 表格外观设置 */
 export interface ReTableSettings {  /** 斑马纹 */
   stripe?: boolean;
-  /** 边框（默认 true） */
-  border?: boolean;
+  /** 边框（默认 true；none=无任何表格/单元格边框） */
+  border?: ReTableBorder;
   /** 紧凑模式：size='small' */
   compact?: boolean;
   /** 表格尺寸（透传 Element Plus `size`），缺省为 default；与 `compact` 二选一即可 */

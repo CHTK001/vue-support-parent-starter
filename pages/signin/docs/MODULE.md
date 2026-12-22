@@ -52,11 +52,11 @@
   - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
 - ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 10/10，`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、盖章瞬间采到 Web Animation（`waapi:1`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
-- ~~按「系统管理通用样式」重做签到页 UI，并修掉签到/打卡整站不可加载~~（2026-12-17，证据：`SignInMine.vue`/`SignInManage.vue` 改为 `system-page` 根类 + 页头两行标题 + `system-page__card` + `page-empty` 空态，导出 CSV 上移到页头动作区；同时修掉整站不可加载的真因——`pages/system` 引用 `@pages/policy` 但两个宿主都没加 alias/依赖，`vite build` `UNRESOLVED_IMPORT` 导致 dist 停在旧版本。复验：`npx vite build`（system 壳）成功，8096 真实登录后签到两页挂载、`/signin/*` 全 200、0 pageerror；探针 `temp/attendance-ui/verify-style.mjs` 17/17 + `controls.mjs` 22/22（切「近 30 日」发 `rank?period=30`、日历「上个月」、配置审计抽屉 8 条并关闭，零写入），截图与 `results.json` 在 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`；改版后未重跑真实签到写库）
+- ~~按「系统管理通用样式」重做签到页 UI，并修掉签到/打卡整站不可加载~~（2026-12-17/22，证据：`SignInMine.vue`/`SignInManage.vue` 改为 `system-page` 根类 + 页头两行标题 + `system-page__card` + `page-empty` 空态，导出 CSV 上移到页头动作区；补齐 `@pages/policy` 宿主接线后完成唯一一次生产构建，产物输出到 C 盘临时 `system-dist-final`。最终真实浏览器探针 `temp/attendance-ui/final-prod-accept.mjs` **21/21**：签到/打卡四页挂载、真实请求、控件、审计抽屉，0 pageerror；证据在 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`；验证码闸门关闭后登录拿到 token）
 
 ## 5. 任务：进行中
 
-- 无（2026-12-17 生产级浏览器逐控件验收 24/24 + 20/20 + 10/10 已完成且 UI 已按系统管理通用样式重做，见 §4）
+- 无（2026-12-22 最终生产级浏览器探针 21/21，签到页面与控件回归完成；真实签到写入沿用此前 89/89 结论）
 
 ## 6. 任务：未完成
 

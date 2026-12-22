@@ -4,7 +4,7 @@
  * <p>把「加载目录 / 导航与历史 / 过滤排序 / 选中」从视图里拆出来：
  * index.vue 只负责 props→composable→子组件 的接线与确认事件。</p>
  */
-import { computed, onBeforeUnmount, ref, type ComputedRef, type Ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from "vue";
 import type {
   FilePickerData,
   FilePickerItem,
@@ -63,6 +63,12 @@ export interface UseFilePickerReturn {
   treeDirs: ComputedRef<FilePickerItem[]>;
   parentEntry: ComputedRef<FilePickerItem | null>;
   rows: ComputedRef<FilePickerItem[]>;
+  /** 列表实际渲染的行（滚动分页切片：仅前 visibleLimit 条） */
+  pagedRows: ComputedRef<FilePickerItem[]>;
+  /** 是否还有未渲染的行 */
+  hasMoreRows: ComputedRef<boolean>;
+  /** 再加载一页（滚到底部时调用） */
+  loadMoreRows: () => void;
   selectedCount: ComputedRef<number>;
   searching: ComputedRef<boolean>;
   canConfirm: ComputedRef<boolean>;
@@ -343,6 +349,24 @@ export function useFilePicker(options: UseFilePickerOptions): UseFilePickerRetur
     prepareItems(items.value.filter((item) => !isParentEntry(item))),
   );
 
+  /* ---------- 滚动分页（渐进渲染，防止单页条目过多撑爆 DOM） ---------- */
+  const DEFAULT_PAGE_SIZE = 100;
+  /** 当前已渲染的条目上限：目录切换 / 刷新 / 搜索 / 排序变化时回到首页额度 */
+  const visibleLimit = ref(DEFAULT_PAGE_SIZE);
+  /** 列表实际渲染的行（rows 的前 visibleLimit 条） */
+  const pagedRows = computed<FilePickerItem[]>(() => rows.value.slice(0, visibleLimit.value));
+  /** 是否还有未渲染的行（滚动到底部时继续加载） */
+  const hasMoreRows = computed<boolean>(() => rows.value.length > visibleLimit.value);
+  /** 再加载一页 */
+  const loadMoreRows = (): void => {
+    if (!hasMoreRows.value) return;
+    visibleLimit.value += DEFAULT_PAGE_SIZE;
+  };
+  // 目录/数据/搜索/排序变化：总览重置到第一页额度，避免旧目录的「已加载很多」带到新目录
+  watch([currentPath, items, searchText, sortKey, sortAsc], () => {
+    visibleLimit.value = DEFAULT_PAGE_SIZE;
+  });
+
   const searching = computed(() => searchText.value.trim().length > 0);
   const selectedCount = computed(() => selectedItems.value.length);
   const canConfirm = computed(() =>
@@ -570,6 +594,9 @@ export function useFilePicker(options: UseFilePickerOptions): UseFilePickerRetur
     treeDirs,
     parentEntry,
     rows,
+    pagedRows,
+    hasMoreRows,
+    loadMoreRows,
     selectedCount,
     searching,
     canConfirm,

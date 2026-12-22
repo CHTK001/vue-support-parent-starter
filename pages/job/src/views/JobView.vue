@@ -108,6 +108,7 @@ import {
 import {
   canPreviewFireTimes,
   engineOfGlueType,
+  executionKindIcon,
   flowIdOf,
   glueEngineLabel,
   glueKindLabel,
@@ -242,7 +243,7 @@ async function exportJobs(): Promise<void> {
       分组: groupLabelOf(row),
       调度: scheduleText(row),
       执行类型: glueKindLabel(row),
-      引擎: glueEngineLabel(engineOfGlueType(row.glueType)),
+      引擎: engineOfGlueType(row.glueType) ? glueEngineLabel(engineOfGlueType(row.glueType)) : "",
       状态: row.enabled ? "启用" : "停用",
       分发: row.dispatchMode === "REMOTE" ? "远程" : "本地",
       下次触发: row.nextFireTime ? new Date(Number(row.nextFireTime)).toLocaleString("zh-CN") : "",
@@ -350,12 +351,9 @@ watch(glueEngines, engines => {
 });
 
 const columns = computed<ReTableColumn[]>(() => [
-  { prop: "jobName", label: "任务名", minWidth: 80, slot: "name", showOverflowTooltip: true },
+  { prop: "jobName", label: "任务名", minWidth: 120, slot: "name", showOverflowTooltip: true },
   { prop: "scheduleType", label: "调度表达式", width: 186, slot: "schedule" },
   { prop: "taskType", label: "任务类型", width: 92, slot: "taskType", align: "center" },
-  /* 执行类型：任务（Bean）/ 脚本（GLUE_<引擎>）/ 片段，让「这行到底靠什么执行」在列表里可见，
-     不必点开详情。Bean 行不要走 glueKindLabel（它只描述脚本/片段，会把 Bean 也写成「脚本」）。 */
-  { prop: "execKind", label: "执行类型", width: 132, slot: "execKind" },
   { prop: "jobKey", label: "执行器", minWidth: 60, slot: "executor", showOverflowTooltip: true },
   { prop: "enabled", label: "状态开关", width: 132, slot: "status", align: "center" },
   /* 进度：最近一次执行完成度（成功 100% / 失败中断 / 跳过 50% / 未执行「—」）。
@@ -1559,26 +1557,19 @@ function onFormClosed(): void {
         </template>
 
         <template #name="{ row }">
-        <div class="flex justify">
-          <span>{{ row.jobName || row.jobKey }}</span>
+        <div class="job-name">
+          <el-tooltip :content="`执行类型：${glueKindLabel(row as unknown as JobRuntime)}`" placement="top">
+            <span
+              class="job-kind"
+              :aria-label="`执行类型：${glueKindLabel(row as unknown as JobRuntime)}`"
+              role="img"
+            >
+              <ReIcon :name="executionKindIcon(row as unknown as JobRuntime)" :size="14" />
+            </span>
+          </el-tooltip>
+          <span class="job-name__text">{{ row.jobName || row.jobKey }}</span>
           <ReTag v-if="isFlowRow(row as unknown as JobRuntime)" class="collect-tag-inline"  type="primary" effect="plain">
             采集流程
-          </ReTag>
-          <ReTag
-            v-else-if="kindOfGlueType((row as unknown as JobRuntime).glueType) === 'fragment'"
-            class="collect-tag-inline"
-            type="warning"
-            effect="plain"
-          >
-            {{ glueKindLabel(row as unknown as JobRuntime) }}
-          </ReTag>
-          <ReTag
-            v-else-if="isScriptJob(row as unknown as JobRuntime)"
-            class="collect-tag-inline"
-            type="success"
-            effect="plain"
-          >
-            {{ glueKindLabel(row as unknown as JobRuntime) }}
           </ReTag>
           <ReTag
             v-else-if="row.group"
@@ -1592,21 +1583,6 @@ function onFormClosed(): void {
       </template>
       <template #taskType="{ row }">
         <ReTag :type="(row as unknown as JobRuntime).taskType === 'DISPATCH' ? 'warning' : 'info'" effect="plain" size="small">{{ (row as unknown as JobRuntime).taskType === 'DISPATCH' ? '派发任务' : '调度任务' }}</ReTag>
-      </template>
-      <template #execKind="{ row }">
-        <ReTag
-          v-if="kindOfGlueType((row as unknown as JobRuntime).glueType) === 'fragment'"
-          type="warning"
-          effect="plain"
-          size="small"
-        >{{ glueKindLabel(row as unknown as JobRuntime) }}</ReTag>
-        <ReTag
-          v-else-if="isScriptJob(row as unknown as JobRuntime)"
-          type="success"
-          effect="plain"
-          size="small"
-        >{{ glueKindLabel(row as unknown as JobRuntime) }}</ReTag>
-        <span v-else class="collect-hint collect-hint--muted">任务 · Bean</span>
       </template>
       <template #schedule="{ row }">
         <!-- CRON 行用 ReCron 文本模式：表达式 + 人话与校验引擎同源（表格里写死描述必然漂移）；
@@ -2158,6 +2134,31 @@ function onFormClosed(): void {
   /* 不再吃掉剩余高度：让表格按内容撑开，由 .job-page 滚动 */
   flex: 0 0 auto;
   min-height: 0;
+}
+
+.job-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.job-kind {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+  cursor: help;
+}
+
+.job-name__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*

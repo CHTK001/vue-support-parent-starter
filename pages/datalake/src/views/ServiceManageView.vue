@@ -1,20 +1,20 @@
 <script setup lang="ts">
 /**
- * 服务管理（`/datalake/services`）：每个服务一张脉搏卡（ReFlowGraph 实时动画）+ 启停 / 配置入口。
+ * 服务管理（`/datalake/services`）：一行一个服务（ReTable view 布局）。
  *
  * 实时数据来自全局单例通道（SSE + Socket 双路，断线 5 秒轮询兜底），与驾驶舱 / 服务配置
- * 共用同一条连接；服务卡展示紧凑脉搏（采集器 → 处理段 → Sink → 订阅，每列最多 3 个节点，
- * 计数增长才点亮活动的前 3 条连线）与 6 项运行读数。
+ * 共用同一条连接；列表逐行展示启停状态、采集器、运行读数与操作入口。
  */
 import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import { mergeLiveRuntime, useDatalakeRealtime } from "../composables/useDatalakeRealtime";
-import DlServicePulse from "../components/DlServicePulse.vue";
-import type { DatalakePipeline, DatalakeSink, DlService, DlSubscription } from "../types/datalake";
+import type { DlService } from "../types/datalake";
 
 defineOptions({ name: "DatalakeServiceManage" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
@@ -24,9 +24,6 @@ const route = useRoute();
 const realtime = useDatalakeRealtime(props.apiBase);
 
 const definitions = ref<DlService[]>([]);
-const pipelines = ref<DatalakePipeline[]>([]);
-const sinks = ref<DatalakeSink[]>([]);
-const subscriptions = ref<DlSubscription[]>([]);
 const bootstrapped = ref(false);
 const loading = ref(false);
 const loadError = ref("");
@@ -49,6 +46,12 @@ const STATE_OPTIONS = [
   { label: "已停止", value: "stopped" },
 ] as const;
 
+const serviceColumns: ReTableColumn[] = [
+  { prop: "name", label: "服务" },
+  { prop: "pipelineId", label: "管线" },
+  { prop: "runtime", label: "运行状态" },
+];
+
 function queryText(value: unknown): string {
   return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
 }
@@ -70,27 +73,6 @@ watch([keyword, runningFilter, sortKey], () => syncFiltersToUrl());
 
 /** 服务定义 + 全局实时 runtime */
 const displayServices = computed(() => mergeLiveRuntime(definitions.value, realtime.services.value));
-const dslOf = (pipelineId: string): string | undefined => pipelines.value.find((row) => row.id === pipelineId)?.dsl;
-
-/** 计数增长检测：每服务一个脉搏开关 */
-const prevTotals = new Map<string, number>();
-const pulse = ref<Record<string, boolean>>({});
-watch(displayServices, (next) => {
-  const liveIds = new Set(next.map((row) => row.id));
-  for (const id of [...prevTotals.keys()]) if (!liveIds.has(id)) prevTotals.delete(id);
-  const nextPulse: Record<string, boolean> = {};
-  for (const row of next) {
-    const total = Math.max(
-      row.runtime?.eventTotal ?? 0,
-      (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0),
-      (row.runtime?.failed ?? 0) + (row.runtime?.dropped ?? 0),
-    );
-    const prev = prevTotals.get(row.id);
-    nextPulse[row.id] = prev !== undefined && total > prev;
-    prevTotals.set(row.id, total);
-  }
-  pulse.value = nextPulse;
-});
 
 const filteredServices = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
@@ -106,6 +88,13 @@ const filteredServices = computed(() => {
   if (sortKey.value === "failed") return [...rows].sort((a, b) => (b.runtime?.failed ?? 0) - (a.runtime?.failed ?? 0) || byName(a, b));
   return [...rows].sort(byName);
 });
+/** ReTable 的 data 约定是 Record 行，服务对象在 #view 插槽内按 DlService 读回 */
+const serviceRows = computed<Array<Record<string, unknown>>>(() =>
+  filteredServices.value.map((row) => ({ ...row } as Record<string, unknown>)),
+);
+function svcOf(row: Record<string, unknown>): DlService {
+  return row as unknown as DlService;
+}
 const searchActive = computed(() => Boolean(keyword.value.trim() || runningFilter.value));
 
 const summary = computed(() => {
@@ -143,11 +132,6 @@ function healthOf(service: DlService): number {
   if (delivered + failed <= 0) return 100;
   return Math.round((delivered / (delivered + failed)) * 100);
 }
-function healthClass(service: DlService): string {
-  if (service.runtime?.degraded || (service.runtime?.failed ?? 0) > 0) return "is-warn";
-  if (!service.runtime?.running) return "";
-  return "is-ok";
-}
 function stateClass(service: DlService): string {
   if (service.runtime?.degraded) return "dl-pill--warn";
   if (service.runtime?.running) return "dl-pill--ok is-live";
@@ -163,19 +147,15 @@ async function load(): Promise<void> {
   if (loading.value) return;
   loading.value = true;
   try {
-    const results = await Promise.allSettled([api.listServices(), api.listPipelines(), api.listSinks(), api.listSubscriptions()]);
-    const [serviceResult, pipelineResult, sinkResult, subResult] = results;
-    if (serviceResult.status === "rejected") {
-      if (serviceResult.reason instanceof DatalakeError && serviceResult.reason.status === 404) notEnabled.value = true;
-      else loadError.value = errorText(serviceResult.reason);
-    } else {
-      definitions.value = Array.isArray(serviceResult.value) ? serviceResult.value : [];
+    try {
+      const list = await api.listServices();
+      definitions.value = Array.isArray(list) ? list : [];
       notEnabled.value = false;
       loadError.value = "";
+    } catch (error) {
+      if (error instanceof DatalakeError && error.status === 404) notEnabled.value = true;
+      else loadError.value = errorText(error);
     }
-    if (pipelineResult.status === "fulfilled") pipelines.value = Array.isArray(pipelineResult.value) ? pipelineResult.value : [];
-    if (sinkResult.status === "fulfilled") sinks.value = Array.isArray(sinkResult.value) ? sinkResult.value : [];
-    if (subResult.status === "fulfilled") subscriptions.value = Array.isArray(subResult.value) ? subResult.value : [];
   } finally {
     loading.value = false;
     bootstrapped.value = true;
@@ -242,10 +222,10 @@ onActivated(() => { void load(); });
       <div class="dl-hero__main">
         <span class="dl-eyebrow">
           <i class="dl-eyebrow__dot" :class="realtime.connected.value ? 'is-live' : (bootstrapped ? 'is-warn' : 'is-idle')" />
-          Service Fleet · 每个服务一条实时脉搏
+          Service Fleet · 每个服务一行运行读数
         </span>
         <h2 class="dl-hero__title">服务 <em>管理</em></h2>
-        <p class="dl-hero__sub">一个服务 = 采集器 + 一条编排 + 订阅客户端。卡片内置 ReFlowGraph 实时脉搏（采集器 → 处理段逐处理器 → Sink → 订阅），点击节点直达配置；实时数据与驾驶舱共用全局 SSE + Socket 通道。</p>
+        <p class="dl-hero__sub">一个服务 = 采集器 + 一条编排 + 订阅客户端。列表按行展示启停状态、采集器与运行读数；实时数据与驾驶舱共用全局 SSE + Socket 通道。</p>
         <div class="dl-hero__meta">
           <span class="dl-pill" :class="realtime.connected.value ? 'dl-pill--ok is-live' : 'dl-pill--muted'">
             <i />{{ realtime.connected.value ? `实时 · ${realtime.updatedAt.value}` : "等待实时帧" }}
@@ -321,7 +301,7 @@ onActivated(() => { void load(); });
       </div>
     </section>
 
-    <!-- 工具条：分段状态 + 搜索 + 排序 -->
+    <!-- 过滤栏：分段状态 + 搜索（吃满剩余宽度） + 排序 -->
     <section class="dl-sm-bar dl-enter" aria-label="服务筛选">
       <div class="dl-seg" role="group" aria-label="运行态筛选">
         <button v-for="option in STATE_OPTIONS" :key="`state-${option.value}`" type="button" class="dl-seg__item" :class="{ on: runningFilter === option.value }" :aria-pressed="runningFilter === option.value" @click="toggleStateFilter(option.value)">
@@ -339,7 +319,6 @@ onActivated(() => { void load(); });
           </select>
         </span>
       </label>
-      <span class="dl-card__spacer" />
       <span class="dl-sm-hint" role="status">命中 {{ filteredServices.length }} / {{ definitions.length }} 个服务</span>
     </section>
 
@@ -357,92 +336,86 @@ onActivated(() => { void load(); });
     </section>
     <div v-else-if="!bootstrapped" class="dl-sm-skeleton" role="status" aria-busy="true" aria-label="服务加载中">
       <div class="dl-skel dl-sm-skel dl-sm-skel--head"></div>
-      <div class="dl-sm-skel-grid"><div class="dl-skel dl-sm-skel"></div><div class="dl-skel dl-sm-skel"></div></div>
+      <div class="dl-skel dl-sm-skel"></div>
+      <div class="dl-skel dl-sm-skel"></div>
     </div>
     <section v-else-if="!filteredServices.length && !loading" class="dl-empty dl-enter">
       <span class="dl-empty__icon" aria-hidden="true">∅</span>
       <h3 class="dl-empty__title">{{ searchActive ? "没有匹配的服务" : "还没有服务，先创建一个" }}</h3>
-      <p class="dl-empty__desc">{{ searchActive ? "当前关键字或运行态筛选下没有匹配项。" : "创建「采集器 + 管线 + Sink」的服务后即可在此启停、查看每个服务的实时脉搏。" }}</p>
+      <p class="dl-empty__desc">{{ searchActive ? "当前关键字或运行态筛选下没有匹配项。" : "创建「采集器 + 管线 + Sink」的服务后即可在此启停、查看每个服务的实时读数。" }}</p>
       <div class="dl-empty__actions">
         <ReButton v-if="!searchActive" size="small" type="primary" icon="Plus" show-text @click="create">新建服务</ReButton>
         <ReButton v-else size="small" icon="RefreshLeft" show-text @click="clearSearch">清空筛选条件</ReButton>
       </div>
     </section>
 
-    <div v-else class="dl-sm-grid">
-      <article v-for="service in filteredServices" :key="service.id" class="dl-card dl-sm-card dl-enter" :class="{ 'is-running': service.runtime?.running && !service.runtime?.degraded, 'is-warn': service.runtime?.degraded }">
-        <header class="dl-sm-card__head">
-          <span class="dl-sm-card__badge" aria-hidden="true">{{ (service.name || service.id).slice(0, 1).toUpperCase() }}</span>
-          <div class="dl-sm-card__name">
-            <button type="button" class="dl-sm-card__title" :title="`打开 ${service.name || service.id} 的配置`" @click="openConfig(service.id)">{{ service.name || service.id }}</button>
-            <span class="dl-mono">{{ service.id }} · 管线 {{ service.pipelineId }}</span>
+    <!-- ReTable view：一行一个服务 -->
+    <ReTable
+      v-else
+      class="dl-sm-table dl-enter"
+      layout="view"
+      :data="serviceRows"
+      :columns="serviceColumns"
+      :pagination="false"
+      :toolbar="false"
+      :search="false"
+      :layout-switch="false"
+      row-key="id"
+      table-id="datalake-services"
+      :layout-table="{ fill: false, minHeight: 0 }"
+      :layout-view="{ minHeight: 64, gap: 8, radius: 12, showIndex: true }"
+      :config="{ selection: { enable: false } }"
+    >
+      <template #view="{ row }">
+        <div class="dl-sm-row" :class="{ 'is-running': svcOf(row).runtime?.running && !svcOf(row).runtime?.degraded, 'is-warn': svcOf(row).runtime?.degraded }">
+          <div class="dl-sm-row__identity">
+            <span class="dl-sm-row__badge" aria-hidden="true">{{ (svcOf(row).name || svcOf(row).id).slice(0, 1).toUpperCase() }}</span>
+            <div class="dl-sm-row__namewrap">
+              <button type="button" class="dl-sm-row__name" :title="`打开 ${svcOf(row).name || svcOf(row).id} 的配置`" @click="openConfig(svcOf(row).id)">{{ svcOf(row).name || svcOf(row).id }}</button>
+              <span class="dl-mono dl-sm-row__id">{{ svcOf(row).id }} · 管线 {{ svcOf(row).pipelineId }}</span>
+            </div>
           </div>
-          <span class="dl-pill" :class="stateClass(service)"><i />{{ stateLabel(service) }}</span>
-        </header>
 
-        <div class="dl-sm-card__pulse">
-          <div class="dl-sm-card__pulse-bar">
-            <span class="dl-sm-card__pulse-label"><i :class="{ live: pulse[service.id] }" />实时脉搏</span>
-            <div class="dl-bar" :class="healthClass(service)"><i :style="{ width: `${healthOf(service)}%` }" /></div>
-            <span class="dl-num">健康度 {{ healthOf(service) }}%</span>
-            <span v-if="service.runtime?.lastTraceId" class="dl-sm-trace dl-mono" :title="`最近 trace：${service.runtime.lastTraceId}`">trace {{ service.runtime.lastTraceId }}</span>
-          </div>
-          <DlServicePulse
-            :service="service"
-            :dsl="dslOf(service.pipelineId)"
-            :subscribers="subscriptions"
-            :sinks="sinks"
-            :active="Boolean(pulse[service.id])"
-            height="172px"
-            compact
-            fit
-            @node-click="openConfig(service.id)"
-          />
-        </div>
-
-        <div class="dl-sm-metrics">
-          <div class="dl-sm-metric"><span>收</span><b class="dl-num">{{ service.runtime?.received ?? 0 }}</b></div>
-          <div class="dl-sm-metric"><span>投递</span><b class="dl-num">{{ service.runtime?.delivered ?? 0 }}</b></div>
-          <div class="dl-sm-metric"><span>事件总数</span><b class="dl-num">{{ service.runtime?.eventTotal ?? 0 }}</b></div>
-          <div class="dl-sm-metric" :class="{ 'is-err': (service.runtime?.failed ?? 0) > 0 }"><span>失败</span><b class="dl-num">{{ service.runtime?.failed ?? 0 }}</b></div>
-          <div class="dl-sm-metric"><span>丢弃</span><b class="dl-num">{{ service.runtime?.dropped ?? 0 }}</b></div>
-          <div class="dl-sm-metric" :class="{ 'is-warn': (service.runtime?.queueDepth ?? 0) > 0 }"><span>队列深度</span><b class="dl-num">{{ service.runtime?.queueDepth ?? 0 }}</b></div>
-        </div>
-
-        <div class="dl-sm-card__section">
-          <div class="dl-sm-card__section-head">
-            <span>采集器</span>
-            <small>{{ collectorPills(service).length }} 个</small>
-          </div>
-          <div class="dl-sm-cols">
-            <span v-for="(pill, index) in collectorPills(service)" :key="`${service.id}-col-${index}`" class="dl-sm-col">
+          <div class="dl-sm-row__collectors">
+            <span v-for="(pill, index) in collectorPills(svcOf(row))" :key="`${svcOf(row).id}-col-${index}`" class="dl-sm-col">
               <i :class="{ off: !pill.running }" />{{ pill.kind }} · {{ pill.label }}
             </span>
-            <span v-if="!collectorPills(service).length" class="dl-dim">未配置采集器</span>
+            <span v-if="!collectorPills(svcOf(row)).length" class="dl-dim">未配置采集器</span>
           </div>
-        </div>
 
-        <footer class="dl-sm-card__foot">
-          <span v-if="service.runtime?.lastEventAt" class="dl-sm-trace">最近事件 {{ new Date(service.runtime.lastEventAt).toLocaleTimeString("zh-CN", { hour12: false }) }}</span>
-          <span v-else class="dl-sm-trace">{{ service.gmtModified ? `更新于 ${new Date(service.gmtModified).toLocaleString("zh-CN", { hour12: false })}` : "尚无运行记录" }}</span>
-          <span class="dl-card__spacer" />
-          <div class="dl-sm-card__actions">
-            <ReButton layout="square" icon="Clock" tip="查看该服务的历史数据" aria-label="查看该服务的历史数据" @click="openHistory(service.id)" />
-            <ReButton layout="square" icon="Setting" tip="打开服务配置" aria-label="打开服务配置" @click="openConfig(service.id)" />
+          <div class="dl-sm-row__metrics">
+            <span class="dl-sm-metric"><span>收</span><b class="dl-num">{{ svcOf(row).runtime?.received ?? 0 }}</b></span>
+            <span class="dl-sm-metric"><span>投递</span><b class="dl-num">{{ svcOf(row).runtime?.delivered ?? 0 }}</b></span>
+            <span class="dl-sm-metric"><span>事件总数</span><b class="dl-num">{{ svcOf(row).runtime?.eventTotal ?? 0 }}</b></span>
+            <span class="dl-sm-metric" :class="{ 'is-err': (svcOf(row).runtime?.failed ?? 0) > 0 }"><span>失败</span><b class="dl-num">{{ svcOf(row).runtime?.failed ?? 0 }}</b></span>
+            <span class="dl-sm-metric"><span>丢弃</span><b class="dl-num">{{ svcOf(row).runtime?.dropped ?? 0 }}</b></span>
+            <span class="dl-sm-metric" :class="{ 'is-warn': (svcOf(row).runtime?.queueDepth ?? 0) > 0 }"><span>队列深度</span><b class="dl-num">{{ svcOf(row).runtime?.queueDepth ?? 0 }}</b></span>
+          </div>
+
+          <div class="dl-sm-row__state">
+            <span class="dl-pill" :class="stateClass(svcOf(row))"><i />{{ stateLabel(svcOf(row)) }}</span>
+            <span class="dl-sm-row__health dl-num">健康度 {{ healthOf(svcOf(row)) }}%</span>
+            <span v-if="svcOf(row).runtime?.lastTraceId" class="dl-sm-trace dl-mono" :title="`最近 trace：${svcOf(row).runtime?.lastTraceId}`">trace {{ svcOf(row).runtime?.lastTraceId }}</span>
+          </div>
+
+          <div class="dl-sm-row__ops">
+            <ReButton layout="square" size="small" icon="Clock" tip="查看该服务的历史数据" aria-label="查看该服务的历史数据" @click="openHistory(svcOf(row).id)" />
+            <ReButton layout="square" size="small" icon="Setting" tip="打开服务配置" aria-label="打开服务配置" @click="openConfig(svcOf(row).id)" />
             <ReButton
               layout="square"
-              :type="service.runtime?.running ? 'default' : 'primary'"
-              :icon="service.runtime?.running ? 'VideoPause' : 'VideoPlay'"
-              :tip="service.runtime?.running ? '停止服务' : '启动服务'"
-              :aria-label="service.runtime?.running ? '停止服务' : '启动服务'"
-              :loading="mutating === service.id"
-              @click="toggle(service)"
+              size="small"
+              :type="svcOf(row).runtime?.running ? 'default' : 'primary'"
+              :icon="svcOf(row).runtime?.running ? 'VideoPause' : 'VideoPlay'"
+              :tip="svcOf(row).runtime?.running ? '停止服务' : '启动服务'"
+              :aria-label="svcOf(row).runtime?.running ? '停止服务' : '启动服务'"
+              :loading="mutating === svcOf(row).id"
+              @click="toggle(svcOf(row))"
             />
-            <ReButton layout="square" type="danger" icon="Delete" tip="删除服务" aria-label="删除服务" :loading="mutating === service.id" @click="remove(service)" />
+            <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除服务" aria-label="删除服务" :loading="mutating === svcOf(row).id" @click="remove(svcOf(row))" />
           </div>
-        </footer>
-      </article>
-    </div>
+        </div>
+      </template>
+    </ReTable>
   </div>
 </template>
 
@@ -452,76 +425,63 @@ onActivated(() => { void load(); });
 .dl-sm-warn { color: var(--status-warning) !important; font-weight: 650; }
 .dl-sm-tilemeter { height: 5px; margin: 1px 0 2px; }
 
-/* 工具条 */
-.dl-sm-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex-wrap: wrap; }
-.dl-sm-search2 { flex: 1 1 210px; max-width: 320px; height: 34px; }
+/* 过滤栏：搜索框吃满剩余宽度 */
+.dl-sm-bar { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex-wrap: wrap; width: 100%; min-width: 0; }
+.dl-sm-search2 { flex: 1 1 240px; min-width: 180px; height: 34px; }
 .dl-sm-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
 .dl-sm-sort select { height: 34px; }
 .dl-sm-hint { color: var(--text-tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* 服务卡片 */
-.dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: var(--dl-space-3); }
-.dl-sm-card { display: flex; flex-direction: column; overflow: hidden; transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
-.dl-sm-card:hover { border-color: var(--brand-300); box-shadow: var(--shadow-md); }
-.dl-sm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border-default); z-index: 1; }
-.dl-sm-card.is-running::before { background: var(--status-success); }
-.dl-sm-card.is-warn::before { background: var(--status-warning); }
-.dl-sm-card__head { display: flex; align-items: center; gap: var(--dl-space-2); padding: var(--dl-space-3) var(--dl-space-4); }
-.dl-sm-card__badge {
-  width: 40px; height: 40px; flex: 0 0 auto; border-radius: 12px; display: grid; place-items: center;
-  font-size: 16px; font-weight: 760; color: var(--brand-600); background: var(--brand-50); border: 1px solid var(--brand-300);
+/* ReTable view 一行一个服务 */
+.dl-sm-table { background: transparent; padding: 0; overflow: visible; }
+.dl-sm-table :deep(.re-table__main) { padding: 0; }
+.dl-sm-table :deep(.re-table__view-list) { gap: 8px; padding-right: 0; }
+.dl-sm-table :deep(.re-table__view-item) { padding: 10px 14px; }
+.dl-sm-row { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; width: 100%; min-width: 0; }
+.dl-sm-row__identity { display: flex; align-items: center; gap: var(--dl-space-2); min-width: 180px; flex: 0 1 220px; }
+.dl-sm-row__badge {
+  width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; display: grid; place-items: center;
+  font-size: 14px; font-weight: 760; color: var(--brand-600); background: var(--brand-50); border: 1px solid var(--brand-300);
 }
-.dl-sm-card__name { display: flex; flex-direction: column; gap: var(--dl-space-xxs); min-width: 0; flex: 1 1 auto; }
-.dl-sm-card__title { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-sm-card__title:hover { color: var(--brand-600); text-decoration: underline dotted; text-underline-offset: 3px; }
-.dl-sm-card__name span { color: var(--text-tertiary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sm-row.is-running .dl-sm-row__badge { border-color: var(--status-success); }
+.dl-sm-row.is-warn .dl-sm-row__badge { border-color: var(--status-warning); }
+.dl-sm-row__namewrap { display: flex; flex-direction: column; gap: var(--dl-space-xxs); min-width: 0; }
+.dl-sm-row__name { border: none; background: none; padding: 0; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text-primary); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-sm-row__name:hover { color: var(--brand-600); text-decoration: underline dotted; text-underline-offset: 3px; }
+.dl-sm-row__id { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 脉搏区 */
-.dl-sm-card__pulse { border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); background: var(--bg-container); }
-.dl-sm-card__pulse-bar { display: flex; align-items: center; gap: var(--dl-space-2); padding: var(--dl-space-2) var(--dl-space-4) var(--dl-space-1); font-size: 11px; color: var(--text-tertiary); }
-.dl-sm-card__pulse-label { display: inline-flex; align-items: center; gap: var(--dl-space-sm); font-weight: 650; color: var(--text-secondary); white-space: nowrap; }
-.dl-sm-card__pulse-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--pulse-offline); }
-.dl-sm-card__pulse-label i.live { background: var(--pulse-online); animation: dl-sm-pulse 1.4s ease-out infinite; }
-.dl-sm-card__pulse-bar .dl-bar { flex: 1 1 auto; max-width: 180px; }
-.dl-sm-card__pulse-bar > span { white-space: nowrap; }
-.dl-sm-trace { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-sm-card__pulse-bar .dl-sm-trace { margin-left: auto; max-width: 44%; }
-
-/* 读数 */
-.dl-sm-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border-subtle); }
-.dl-sm-metric { display: flex; flex-direction: column; gap: var(--dl-space-xxs); padding: var(--dl-space-2) var(--dl-space-3); border-right: 1px solid var(--border-subtle); min-width: 0; }
-.dl-sm-metric:nth-child(3n) { border-right: none; }
-.dl-sm-metric:nth-child(-n + 3) { border-bottom: 1px solid var(--border-subtle); }
-.dl-sm-metric span { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 600; white-space: nowrap; }
-.dl-sm-metric b { font-size: 18px; font-weight: 750; letter-spacing: -0.01em; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dl-sm-metric.is-err b { color: var(--status-error); }
-.dl-sm-metric.is-warn b { color: var(--status-warning); }
-
-.dl-sm-card__section { padding: var(--dl-space-2) var(--dl-space-4) var(--dl-space-1); }
-.dl-sm-card__section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--dl-space-2); margin-bottom: var(--dl-space-2); }
-.dl-sm-card__section-head span { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 650; }
-.dl-sm-card__section-head small { font-size: 11px; color: var(--text-tertiary); }
-.dl-sm-cols { display: flex; flex-wrap: wrap; gap: var(--dl-space-sm); }
-.dl-sm-col { display: inline-flex; align-items: center; gap: var(--dl-space-sm); height: 24px; padding: 0 var(--dl-space-2); border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-container); font-size: 11px; color: var(--text-secondary); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dl-sm-row__collectors { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dl-space-sm); flex: 1 1 160px; min-width: 0; }
+.dl-sm-col { display: inline-flex; align-items: center; gap: var(--dl-space-sm); height: 22px; padding: 0 var(--dl-space-2); border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-container); font-size: 11px; color: var(--text-secondary); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .dl-sm-col i { width: 6px; height: 6px; border-radius: 50%; background: var(--pulse-online); flex: 0 0 auto; }
 .dl-sm-col i.off { background: var(--pulse-offline); }
 
-.dl-sm-card__foot { display: flex; align-items: center; gap: var(--dl-space-2); padding: var(--dl-space-3) var(--dl-space-4); margin-top: auto; border-top: 1px dashed var(--border-subtle); }
-.dl-sm-card__foot > .dl-sm-trace { max-width: 46%; }
-.dl-sm-card__actions { display: flex; align-items: center; gap: var(--dl-space-sm); flex: 0 0 auto; }
+.dl-sm-row__metrics { display: flex; align-items: center; gap: var(--dl-space-2) var(--dl-space-3); flex-wrap: wrap; flex: 0 1 auto; }
+.dl-sm-metric { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.dl-sm-metric span { font-size: 10px; letter-spacing: 0.06em; color: var(--text-tertiary); font-weight: 600; }
+.dl-sm-metric b { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.dl-sm-metric.is-err b { color: var(--status-error); }
+.dl-sm-metric.is-warn b { color: var(--status-warning); }
+
+.dl-sm-row__state { display: flex; align-items: center; gap: var(--dl-space-2); flex-wrap: wrap; flex: 0 0 auto; }
+.dl-sm-row__health { font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
+.dl-sm-trace { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+
+.dl-sm-row__ops { display: flex; align-items: center; gap: var(--dl-space-sm); flex: 0 0 auto; margin-left: auto; }
 
 /* 骨架 */
-.dl-sm-skeleton { display: flex; flex-direction: column; gap: var(--dl-space-3); }
-.dl-sm-skel { height: 320px; border-radius: var(--radius-xl); }
-.dl-sm-skel--head { height: 84px; opacity: 0.8; }
-.dl-sm-skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: var(--dl-space-4); }
+.dl-sm-skeleton { display: flex; flex-direction: column; gap: var(--dl-space-2); }
+.dl-sm-skel { height: 66px; border-radius: var(--radius-xl); }
+.dl-sm-skel--head { height: 34px; opacity: 0.75; }
 
-@keyframes dl-sm-pulse { 0% { box-shadow: 0 0 0 0 var(--brand-300); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (max-width: 1100px) {
+  .dl-sm-row__identity { flex: 1 1 200px; }
+  .dl-sm-row__metrics { flex: 1 1 260px; }
+}
 @media (max-width: 720px) {
-  .dl-sm-grid, .dl-sm-skel-grid { grid-template-columns: 1fr; }
-  .dl-sm-search2 { max-width: none; }
+  .dl-sm-search2 { flex-basis: 100%; }
+  .dl-sm-row__ops { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dl-sm-card, .dl-sm-card__pulse-label i.live { transition: none; animation: none; }
+  .dl-sm-table :deep(.re-table__view-item) { transition: none; }
 }
 </style>

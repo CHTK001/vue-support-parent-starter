@@ -1266,7 +1266,7 @@ onBeforeUnmount(() => {
             :columns="reColumns"
             row-key="id"
             table-id="argus-firewall"
-            :border="false"
+            border="none"
             :pagination="false"
             :toolbar="false"
             :row-height="28"
@@ -1883,8 +1883,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
 }
-/* 列宽拖拽手柄（vxe 原生）：平时不可见，悬停时给出淡色提示条 */
+/* 列宽拖拽手柄（vxe 原生）：拖拽热区保留，压线（分隔竖线）透明 */
 .fw-tablewrap :deep(.vxe-cell--col-resizable) { border-color: transparent; background: transparent; }
+.fw-tablewrap :deep(.re-table .vxe-table .vxe-cell--col-resizable::before),
+.fw-tablewrap :deep(.re-table .vxe-table .vxe-cell--col-resizable::after) { background-color: transparent; }
 .fw-tablewrap :deep(.vxe-cell--col-resizable:hover),
 .fw-tablewrap :deep(.vxe-cell--col-resizable.active) { background: color-mix(in srgb, var(--brand-500) 26%, transparent); }
 

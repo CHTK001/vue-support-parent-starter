@@ -209,7 +209,10 @@
                   :lib-count="libCountMap[infoProjectOf(tab.name)!.id] || 0"
                   :apm-label="apmLabelOf(infoProjectOf(tab.name)!)"
                   :can-log="!!infoProjectOf(tab.name)!.logPath"
-                  :topology="topologyProjects"
+                   :topology="topologyProjects"
+                   :stream-park-status="streamParkStatus"
+                   :stream-park-applications="streamParkApplications"
+                   :stream-park-loading="streamParkLoading"
                   @action="(c: string) => onInfoAction(infoProjectOf(tab.name)!, c)"
                   @topology-open="openProjectInfo"
                 />
@@ -355,8 +358,9 @@
                   <ReOption label="分离式部署" value="separated" />
                   <ReOption label="模型" value="model" />
                   <ReOption label="静态页面" value="static" />
-                  <ReOption label="Nginx" value="nginx" />
-                  <ReOption label="Docker（Dockerfile 构建）" value="docker" />
+                   <ReOption label="Nginx" value="nginx" />
+                   <ReOption label="Docker（Dockerfile 构建）" value="docker" />
+                   <ReOption label="StreamPark 计算应用（只读关联）" value="streampark" />
                 </ReSelect>
               </ReFormItem>
               <ReFormItem v-if="needsEntry" :label="form.projectType === 'docker' ? '容器名' : '主入口名称'" :required="mainEntryRequired">
@@ -426,7 +430,7 @@
                   <ReInput v-model="form.mavenVersion" placeholder="默认 3.9.9" style="width:100%" />
                 </ReFormItem>
               </template>
-              <ReFormItem label="项目地址" required>
+               <ReFormItem v-if="form.projectType !== 'streampark'" label="项目地址" required>
                 <ReInput v-model="form.projectPath" placeholder="如：/opt/app/user-service" style="width:100%">
                   <template #suffix>
                     <button
@@ -440,7 +444,7 @@
                   </template>
                 </ReInput>
               </ReFormItem>
-              <ReFormItem label="日志地址" required>
+               <ReFormItem v-if="form.projectType !== 'streampark'" label="日志地址" required>
                 <ReInput v-model="form.logPath" placeholder="如：/opt/app/user-service/logs/app.log" style="width:100%">
                   <template #suffix>
                     <button
@@ -544,6 +548,11 @@
 
         <!-- 脚本配置 -->
         <template #scripts>
+          <div v-if="!supportsLocalOperations" class="sa-blocked">
+            <ReIcon name="InfoFilled" />
+            <span>StreamPark 应用由 StreamPark 控制台负责发布、启停和回滚；本项目页只保存关联信息并读取真实应用状态。</span>
+          </div>
+          <template v-else>
           <!-- 脚本模式：默认「自动」，用户不用写一行脚本也能直接运行 -->
           <div class="script-mode">
             <div class="sm-tabs" role="tablist">
@@ -658,6 +667,7 @@
             </div>
           </template>
         </template>
+        </template>
 
         <!-- 变量设置 -->
         <template #vars>
@@ -697,7 +707,7 @@
 
         <!-- 系统管理 -->
         <template #system>
-          <div class="sys-pane">
+          <div v-if="supportsLocalOperations" class="sys-pane">
             <div class="sys-card">
               <div class="sys-card-head">
                 <ReIcon name="Connection" class="sys-head-ic" />
@@ -741,6 +751,10 @@
                 <ReButton v-else icon="Delete" type="danger" @click="handleUninstallService">卸载系统服务</ReButton>
               </div>
             </div>
+          </div>
+          <div v-else class="sa-blocked">
+            <ReIcon name="InfoFilled" />
+            <span>StreamPark 应用不在本机系统服务管理范围内。</span>
           </div>
         </template>
 
@@ -1488,6 +1502,7 @@ import HostFilePicker from '../../components/HostFilePicker.vue';
 import ReleaseStatusLights from './ReleaseStatusLights.vue';
 import { upgradeFromHostFile, uploadReleaseHostFile, type ReleaseHostFileItem } from '../../api/releaseHostFile';
 import { getSkywalkingHealth, type SkywalkingHealth } from '../../api/releaseApm';
+import { fetchStreamParkFlinkApps, type StreamParkApplication, type StreamParkConnectionStatus } from '../../api/releaseStreamPark';
 import ProjectTypeIcon from '../../components/ProjectTypeIcon.vue';
 import ProjectInfoPanel from '../../components/ProjectInfoPanel.vue';
 import ProjectTopology from '../../components/ProjectTopology.vue';
@@ -1553,6 +1568,7 @@ interface Project {
   deployType?: string;
   /** 该类型是否有常驻进程（后端按类型 SPI 回填）：模型仓库等只发布文件的项目为 false */
   runtimeProcess?: boolean;
+  localOperations?: boolean;
   /** 该类型是否为 JVM 进程（后端回填） */
   javaProcess?: boolean;
   /** 是否开启一次性定时发布 */
@@ -1910,6 +1926,7 @@ const entryPlaceholder = computed(() => {
     case 'static':
     case 'nginx':
     case 'model':
+    case 'streampark':
       return '此类型无需主入口';
     default:
       return '请先选择项目类型';
@@ -1919,11 +1936,12 @@ const entryPlaceholder = computed(() => {
 const MAIN_ENTRY_REQUIRED_TYPES = ['springboot', 'separated', 'git', 'docker'];
 const mainEntryRequired = computed(() => MAIN_ENTRY_REQUIRED_TYPES.includes(form.value.projectType));
 // 静态页面 / Nginx / 模型无主入口；其余类型显示主入口
-const needsEntry = computed(() => !['static', 'nginx', 'model'].includes(form.value.projectType));
+const needsEntry = computed(() => !['static', 'nginx', 'model', 'streampark'].includes(form.value.projectType));
 // Git 源码构建参数：类型为 git 时展开；老项目（非 git 类型但配过 gitUrl）保留可编辑，避免升级入口失配
 const showGitSection = computed(() => form.value.projectType === 'git' || !!form.value.gitUrl);
 // JDK 安装路径：只有走 java 的项目才有意义（springboot / fatjar / git / separated）
 const showJavaSection = computed(() => ['springboot', 'fatjar', 'git', 'separated'].includes(form.value.projectType));
+const supportsLocalOperations = computed(() => form.value.projectType !== 'streampark');
 
 const scriptContext = computed(() => ({
   entry: form.value.mainEntry,
@@ -1959,6 +1977,7 @@ function typeLabel(t: string) {
     static: '静态页面',
     nginx: 'Nginx',
     docker: 'Docker',
+    streampark: 'StreamPark 计算应用',
   } as Record<string, string>)[t] || t || '未知';
 }
 
@@ -2005,6 +2024,8 @@ function defaultIconByType(t: string) {
       return 'BrandNginx';
     case 'docker':
       return 'BrandDocker';
+    case 'streampark':
+      return 'DataAnalysis';
     default:
       return 'Folder';
   }
@@ -2541,6 +2562,7 @@ function fillScriptsFromTemplate(silent = false): boolean {
     return false;
   }
   if (!form.value.projectPath) {
+    if (form.value.projectType === 'streampark') return true;
     if (!silent) {
       message.error('请先在「基础信息」填写项目地址');
       activeTab.value = 'basic';
@@ -2619,7 +2641,8 @@ async function autoGenerateScripts() {
 const scriptMode = ref<'auto' | 'custom'>('auto');
 
 /** 自动模式是否有足够信息生成脚本 */
-const scriptAutoReady = computed(() => !!form.value.projectType && !!form.value.projectPath.trim());
+const scriptAutoReady = computed(() => form.value.projectType === 'streampark'
+  || (!!form.value.projectType && !!form.value.projectPath.trim()));
 
 /** 用户在自动模式里手改过任一脚本：之后基础信息变化不再实时覆盖 */
 const scriptAutoDirty = ref(false);
@@ -2652,6 +2675,14 @@ function onAutoScriptEdit(key: ScriptField, e: Event) {
  * @returns 是否生成成功
  */
 function regenerateScripts(notify = false): boolean {
+  if (form.value.projectType === 'streampark') {
+    form.value.startScript = '';
+    form.value.stopScript = '';
+    form.value.restartScript = '';
+    form.value.statusScript = '';
+    scriptAutoDirty.value = false;
+    return true;
+  }
   if (!form.value.projectType || !form.value.projectPath.trim()) {
     return false;
   }
@@ -2866,11 +2897,11 @@ async function handleSave() {
     message.error('请选择「项目类型」');
     return;
   }
-  if (!form.value.projectPath.trim()) {
+  if (form.value.projectType !== 'streampark' && !form.value.projectPath.trim()) {
     message.error('请填写「项目地址」');
     return;
   }
-  if (!form.value.logPath.trim()) {
+  if (form.value.projectType !== 'streampark' && !form.value.logPath.trim()) {
     message.error('请填写「日志地址」');
     return;
   }
@@ -3188,13 +3219,15 @@ function ctxCommandsFor(item: Project): CtxCommandItem[] {
   // 发布与运维：改产物、回滚、拉代码、配置，都是「动这个项目」的动作
   const maintain: CtxCommandItem[] = [];
   if (enabled) {
-    maintain.push({ command: 'upgrade', label: '升级（选择主机文件）', icon: 'Top' });
-    if (item.projectType === 'separated') {
-      maintain.push({ command: 'update-lib', label: '更新依赖包', icon: 'Box' });
+    if (item.localOperations !== false && item.projectType !== 'streampark') {
+      maintain.push({ command: 'upgrade', label: '升级（选择主机文件）', icon: 'Top' });
+      if (item.projectType === 'separated') {
+        maintain.push({ command: 'update-lib', label: '更新依赖包', icon: 'Box' });
+      }
+      maintain.push({ command: 'backup', label: '备份', icon: 'FolderChecked' });
+      maintain.push({ command: 'rollback', label: '回滚', icon: 'RefreshLeft' });
+      if (item.gitUrl) maintain.push({ command: 'git-deploy', label: '从 Git 更新', icon: 'GitBranch' });
     }
-    maintain.push({ command: 'backup', label: '备份', icon: 'FolderChecked' });
-    maintain.push({ command: 'rollback', label: '回滚', icon: 'RefreshLeft' });
-    if (item.gitUrl) maintain.push({ command: 'git-deploy', label: '从 Git 更新', icon: 'GitBranch' });
   }
   maintain.push({ command: 'system-config', label: '系统配置', icon: 'Setting' });
   out.push({ command: 'maintain', label: '发布与运维', icon: 'Top', children: maintain });
@@ -3799,6 +3832,37 @@ function openObserveTab(item: Project, initial = 'metrics') {
 /** 观测页签重新挂载代次：切子页或刷新时换 key 重挂 */
 const obsReloadSeq = reactive<Record<number, number>>({});
 
+/** StreamPark 只读集成状态：按需读取，项目页首屏不访问外部控制台。 */
+const streamParkStatus = ref<StreamParkConnectionStatus | null>(null);
+const streamParkApplications = ref<StreamParkApplication[]>([]);
+const streamParkLoading = ref(false);
+let streamParkAbort: AbortController | null = null;
+
+async function loadStreamPark() {
+  streamParkAbort?.abort();
+  const controller = new AbortController();
+  streamParkAbort = controller;
+  streamParkLoading.value = true;
+  try {
+    const page = await fetchStreamParkFlinkApps({ pageNum: 1, pageSize: 20, signal: controller.signal });
+    if (controller.signal.aborted) return;
+    streamParkStatus.value = page.connection;
+    streamParkApplications.value = page.records;
+  } catch (e) {
+    if (controller.signal.aborted) return;
+    streamParkStatus.value = {
+      configured: true,
+      reachable: false,
+      ready: false,
+      code: 'REQUEST_FAILED',
+      message: errorText(e, 'StreamPark 应用查询失败，请稍后重试'),
+    };
+    streamParkApplications.value = [];
+  } finally {
+    if (!controller.signal.aborted) streamParkLoading.value = false;
+  }
+}
+
 /** 观测页签的子页标题：页签 hint 用它，右键进来直接落到对应页 */
 const OBS_TAB_HINT: Record<string, string> = {
   metrics: 'Actuator 指标',
@@ -3896,6 +3960,7 @@ function openInfoTab(item: Project) {
   selectedProject.value = item;
   if (!infoTabs.value.includes(item.id)) infoTabs.value.push(item.id);
   activeWorkspaceTab.value = `info:${item.id}`;
+  if (item.projectType === 'streampark') void loadStreamPark();
   // 只有 Java 服务且运行中才值得走 SSH 探测，其余类型不打扰主机
   if (item.enabled !== false && item.javaProcess) ensureEndpoint(item);
 }
@@ -3993,6 +4058,9 @@ function onInfoAction(item: Project, command: string) {
     case 'vars':
       openEditDialog(item);
       activeTab.value = 'vars';
+      break;
+    case 'streampark':
+      void loadStreamPark();
       break;
     default:
       onMoreCommand(item, command);
@@ -4825,6 +4893,7 @@ function closeAllWorkspaceTabs() {
   topoTabOpen.value = false;
   Object.keys(obsReloadSeq).forEach((key) => delete obsReloadSeq[Number(key)]);
   activeWorkspaceTab.value = '';
+  streamParkAbort?.abort();
 }
 
 /** 文件管理页签的重新挂载代次：刷新即换 key，按初始目录重新加载 */
@@ -5853,6 +5922,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   ++listLoadSeq;
+  streamParkAbort?.abort();
   cleanupAllLogSessions();
   unsubTaskRefresh?.();
   unsubProjectEndpoints?.();

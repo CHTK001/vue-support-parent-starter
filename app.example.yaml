@@ -320,13 +320,14 @@ menuConfig:
   #   多个条目     → 主按钮弹出菜单，点条目按各自模式执行
   #
   # 每个条目的模式（mode）：
-  #   route （默认）：点击跳 path；目标路由未注册时该条目自动隐藏（避免死链）
+  #   route （默认）：点击在当前应用跳 path；目标路由未注册时该条目自动隐藏（避免死链）
+  #   page          ：点击在新浏览器标签页打开 path（内部路由或 http(s) 外链；内部路由未注册且非外链则隐藏）
   #   dialog        ：点击打开弹框；弹框内容 = description 文案 + children 子项列表
   #
   # 字段：
   #   key / label / icon      必填项、文案、图标（ReIcon 名称）
-  #   mode                    route | dialog
-  #   path                    route 模式的目标路由
+  #   mode                    route | page | dialog
+  #   path                    route / page 模式的目标路由（page 亦可为 http(s) 外链）
   #   description             dialog 模式的说明文案
   #   children                dialog 模式下列出的子项（可再嵌套，结构同本条）
   #   admin                   仅管理员可见（默认 false；默认的「设置」为 true）

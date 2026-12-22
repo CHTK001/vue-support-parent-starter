@@ -1214,16 +1214,17 @@ onMounted(() => {
             aria-label="操作筛选"
             @update:model-value="pickFilter(String($event))"
           />
-          <span class="dl-card__spacer" />
           <div class="dl-tv-ledger__tools">
-            <ReInput
-              v-model="keyword"
-              class="dl-tv-search2"
-              placeholder="关键字 / 载荷 / 行像"
-              aria-label="关键字"
-              clearable
-              @keyup.enter="query(true)"
-            />
+            <div class="dl-tv-searchbox">
+              <ReInput
+                v-model="keyword"
+                class="dl-tv-search2"
+                placeholder="关键字 / 载荷 / 行像"
+                aria-label="关键字"
+                clearable
+                @keyup.enter="query(true)"
+              />
+            </div>
             <ReButton size="small" type="primary" icon="Search" tip="查询" show-text @click="query(true)">查询</ReButton>
             <ReButton size="small" layout="square" icon="RefreshLeft" tip="重置全部筛选" aria-label="重置全部筛选" @click="reset" />
             <span class="dl-tv-toolsep" aria-hidden="true"></span>

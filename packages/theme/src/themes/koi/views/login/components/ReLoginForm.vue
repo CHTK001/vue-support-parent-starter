@@ -1889,17 +1889,11 @@ const submitLogin = async (otpCode: string) => {
 
 .login-logo-wrap {
   flex-shrink: 0;
-  overflow: hidden;
   line-height: 0;
 
   &--mobile {
     width: 40px;
     height: 40px;
-    padding: 2px;
-    border-radius: 10px;
-    background: #fff;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    box-shadow: 0 2px 10px rgba(var(--el-color-primary-rgb), 0.14);
   }
 }
 
@@ -1907,7 +1901,7 @@ const submitLogin = async (otpCode: string) => {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  object-fit: contain;
 }
 
 /* 系统不可用（default 配置加载失败） */

@@ -9,7 +9,7 @@
 
     compact=true 时是纯图标（Columns/Double/Optimum 的图标栏按钮坞）。
   -->
-  <div v-if="visibleEntries.length" class="nav-setting-entry" :class="{ 'is-compact': compact }">
+  <div v-if="visibleEntries.length" ref="rootRef" class="nav-setting-entry" :class="{ 'is-compact': compact }">
     <!-- 单个条目：直接按钮 -->
     <template v-if="single">
       <el-tooltip v-if="iconOnly" :content="single.label" placement="right" :show-after="200">
@@ -105,6 +105,34 @@
         该入口没有可展示的内容
       </p>
     </el-dialog>
+
+    <!-- 菜单档：popover 列出子项，子项各自再按自己的 mode 递归执行 -->
+    <el-popover
+      virtual-triggering
+      :virtual-ref="rootRef"
+      :visible="menuVisible"
+      placement="right-end"
+      :width="208"
+      :show-arrow="false"
+      :offset="8"
+      popper-class="nav-setting-popover"
+    >
+      <div class="nav-setting-menu" role="menu">
+        <div v-if="menuEntry" class="nav-setting-menu__head">{{ menuEntry.label }}</div>
+        <button
+          v-for="child in menuChildren"
+          :key="child.key"
+          type="button"
+          role="menuitem"
+          class="nav-setting-menu__item"
+          @click="activate(child)"
+        >
+          <ReIcon class="nav-setting-menu__icon" :name="iconOf(child)" :size="16" />
+          <span class="nav-setting-menu__label">{{ child.label }}</span>
+        </button>
+        <p v-if="!menuChildren.length" class="nav-setting-dialog__empty">该菜单没有可用子项</p>
+      </div>
+    </el-popover>
   </div>
 </template>
 
@@ -128,7 +156,7 @@
  * <p>历史上 v-admin 挂在按钮上把入口整体限制给管理员；现在改为按条目
  * {@code admin: true} 过滤，这样非管理员也能配置自己的底部入口。</p>
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { resolveGroupNav, resolveMenuFooter } from "@repo/config";
@@ -138,6 +166,7 @@ import { getStaticMenu } from "@repo/pinia";
 import { getMenuLanguage } from "@repo/languages";
 import { isAdmin } from "@repo/core";
 import ReIcon from "@repo/ui/components/ReIcon/theme/default/ReIcon.vue";
+import { useMenuEntryActivate } from "./useMenuEntryActivate";
 import type { MenuFooterEntry } from "@repo/config";
 
 const props = withDefaults(
@@ -169,6 +198,8 @@ const footer = computed(() => resolveMenuFooter());
 
 /** 路由/权限信息在 setup 阶段读取即可（布局在登录后才挂载） */
 const mounted = ref(false);
+/** 菜单 popover 的虚拟锚点（整个入口容器） */
+const rootRef = ref<HTMLElement>();
 onMounted(() => {
   mounted.value = true;
 });
@@ -210,12 +241,25 @@ function hasPath(path: string | undefined): boolean {
  * <p>route 模式要求目标路由已注册——各应用按需装配路由树（如 eduai 只挂
  * eduaiRoutes，不含 pages/system 的 /system/config），未注册时点下去必然 404。</p>
  */
+/** 是否 http(s) 外链 */
+function isExternal(path: string | undefined): boolean {
+  return !!path && /^https?:\/\//i.test(path.trim());
+}
+
 function available(entry: MenuFooterEntry): boolean {
   if (!mounted.value) return false;
   if (entry.admin && !isAdmin()) return false;
   const mode = entry.mode ?? "route";
   if (mode === "route") {
     return hasPath(entry.path);
+  }
+  // page：外链始终可用；内部路由要求已注册（否则新标签落 404）
+  if (mode === "page") {
+    return isExternal(entry.path) || hasPath(entry.path);
+  }
+  // menu：有可用子项才显示
+  if (mode === "menu") {
+    return (entry.children ?? []).some(available);
   }
   // dialog 不依赖路由，但至少要有点内容可展示
   return true;
@@ -244,12 +288,16 @@ function toFooterEntry(node: Record<string, unknown>): MenuFooterEntry {
   });
   const children = visibleChildren.map(toFooterEntry);
   const path = String(node.path ?? meta.path ?? "").trim() || undefined;
+  // 弹出类型：菜单节点自带 meta.mode / meta.popupType 优先；否则「有子项=dialog / 无子项=route」
+  const declaredMode = String(meta.mode ?? meta.popupType ?? "").trim();
+  const validModes = ["route", "dialog", "page", "menu"];
+  const mode = (validModes.includes(declaredMode) ? declaredMode : undefined) as MenuFooterEntry["mode"];
   return {
     key: String(node.sysMenuId ?? node.menuId ?? path ?? node.name ?? ""),
     // 标题可能是 i18n key（menu.xxx），走统一翻译；其余原样返回
     label: getMenuLanguage(String(node.sysMenuTitle ?? node.menuName ?? meta.title ?? node.name ?? "菜单")),
     icon: (node.sysMenuIcon ?? node.icon ?? meta.icon) as string | undefined,
-    mode: children.length ? "dialog" : "route",
+    mode: mode ?? (children.length ? "dialog" : "route"),
     path,
     children: children.length ? children : undefined,
   };
@@ -319,38 +367,31 @@ function isActive(entry: MenuFooterEntry): boolean {
   return (entry.mode ?? "route") === "route" && !!entry.path && route.path === entry.path;
 }
 
-// ---------------- 弹框 ----------------
-const dialogVisible = ref(false);
-const dialogEntry = ref<MenuFooterEntry | null>(null);
+// ---------------- 弹框 / 菜单（统一激活，见 useMenuEntryActivate） ----------------
+const { dialogVisible, dialogEntry, menuVisible, menuEntry, activate } =
+  useMenuEntryActivate({ hasPath });
 
 /** 弹框里列出的子项（再按可用性过滤一次） */
 const dialogChildren = computed<MenuFooterEntry[]>(() =>
   (dialogEntry.value?.children ?? []).filter(available),
 );
 
-function openDialog(entry: MenuFooterEntry): void {
-  dialogEntry.value = entry;
-  dialogVisible.value = true;
-}
+/** 菜单 popover 里列出的子项（点继续走各自 mode，递归） */
+const menuChildren = computed<MenuFooterEntry[]>(() =>
+  (menuEntry.value?.children ?? []).filter(available),
+);
 
-/**
- * 执行一个条目：route 跳路由，dialog 开弹框。
- *
- * @param entry 条目
- */
-function activate(entry: MenuFooterEntry): void {
-  const mode = entry.mode ?? "route";
-  if (mode === "dialog") {
-    openDialog(entry);
-    return;
-  }
-  if (!entry.path) return;
-  // 兜底：即便条目被外部条件渲染出来，目标路由不存在也绝不 push（push 会落 404）
-  if (!hasPath(entry.path)) return;
-  // 弹框里的子项点击后要先关掉弹框再跳转，否则弹框会浮在新页面上
-  if (dialogVisible.value) dialogVisible.value = false;
-  if (route.path !== entry.path) void router.push(entry.path);
+/** 点击入口容器与菜单浮层之外 → 关闭菜单 */
+function onDocClick(e: MouseEvent): void {
+  if (!menuVisible.value) return;
+  const t = e.target as HTMLElement | null;
+  if (!t) return;
+  if (rootRef.value?.contains(t)) return;
+  if (typeof t.closest === "function" && t.closest(".nav-setting-popover")) return;
+  menuVisible.value = false;
 }
+onMounted(() => document.addEventListener("click", onDocClick, true));
+onBeforeUnmount(() => document.removeEventListener("click", onDocClick, true));
 </script>
 
 <style lang="scss" scoped>
@@ -440,6 +481,13 @@ function activate(entry: MenuFooterEntry): void {
   border: none;
   border-radius: 6px;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-setting-menu__head {
+  padding: 4px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
 }
 
 .nav-setting-menu__item:hover {

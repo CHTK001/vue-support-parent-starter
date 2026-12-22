@@ -8,7 +8,8 @@
   三视图共用 utils/credential.ts 的状态推导（badgeOf / summarize），不各算一套。
 -->
 <template>
-  <div class="oc-wrap" :class="{ 'is-narrow': narrow }">
+  <div class="oc-wrap">
+   <div class="oc-canvas">
     <!-- 顶部数字带（唯一顶条，无页头） -->
     <div class="oc-band" role="status" aria-live="polite">
       <div class="oc-band__counts" role="group" aria-label="按状态筛选">
@@ -33,7 +34,14 @@
       </div>
     </div>
 
-    <div class="oc">
+    <ReRailColumns
+      class="oc"
+      :columns="ocColumns"
+      storage-key="oauth.columns.v1"
+      :width-keys="{ rail: 'oauth.rail.width.v1', insp: 'oauth.insp.width.v1' }"
+      :stack-at="1280"
+    >
+      <template #col-rail>
       <!-- 左：卡组 -->
       <section class="oc__rail" aria-label="凭据列表">
         <div class="oc__tabs" role="tablist">
@@ -125,7 +133,9 @@
 
         <button type="button" class="oc__create" @click="openCreate">签发凭据</button>
       </section>
+      </template>
 
+      <template #col-main>
       <!-- 中：三视图 -->
       <section class="oc__main" aria-label="凭据总览">
         <div class="oc__switch" role="tablist" aria-label="视图切换" @keydown="onSwitchKey">
@@ -141,6 +151,16 @@
             @click="currentView = v.value"
           >
             {{ v.label }}
+          </button>
+          <button
+            type="button"
+            class="oc__collapse"
+            :class="{ 'is-on': inspectorOpen }"
+            :aria-pressed="inspectorOpen ? 'true' : 'false'"
+            :title="inspectorOpen ? '折叠检视栏' : '展开检视栏'"
+            @click="toggleInspector"
+          >
+            {{ inspectorOpen ? '折叠检视' : '展开检视' }}
           </button>
         </div>
 
@@ -170,12 +190,14 @@
           </template>
 
           <!-- 时间轴 -->
-          <template v-else>
+           <template v-else>
             <TimelineView :rows="rows" :active-id="activeId" @pick="onPick" />
           </template>
         </div>
       </section>
+      </template>
 
+      <template #col-insp>
       <!-- 右：检视 -->
       <CredentialInspector
         :row="activeRow"
@@ -186,9 +208,11 @@
         @remove="askRemove"
         @reset-quota="askResetQuota"
       />
-    </div>
+      </template>
+    </ReRailColumns>
+   </div>
 
-    <CredentialFormDialog
+   <CredentialFormDialog
       v-model="formVisible"
       :source="editing"
       :submitting="submitting"
@@ -200,6 +224,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { confirmThen, message } from "@repo/core";
+import ReRailColumns from "@repo/ui/re-rail-columns";
+import type { ReRailColumn } from "@repo/ui/re-rail-columns";
 
 import CredentialRowItem from "./../components/CredentialRowItem.vue";
 import CredentialInspector from "./../components/CredentialInspector.vue";
@@ -373,11 +399,34 @@ function pickStatus(status: StatusFilter): void {
   clearRevealed();
 }
 
-/** 窄屏：< 1280px 三栏改单列（rail → main → insp 纵向堆叠） */
-const narrow = ref(false);
-function onResize(): void {
-  narrow.value = window.innerWidth < 1280;
+/**
+ * 三栏布局交给 ReRailColumns（列表 | 总览 | 检视）：拖拽调宽、双击复位、键盘微调、
+ * 宽度持久化、窄屏堆叠（stack-at）都在容器内完成，页面不再自拼 grid / 监听 resize。
+ * 右侧检视栏支持折叠：hidden 时整栏与其手柄一并收起，主区吃满剩余宽度。
+ */
+const INSP_OPEN_KEY = "oauth:inspector-open";
+const inspectorOpen = ref(localStorage.getItem(INSP_OPEN_KEY) !== "0");
+function toggleInspector(): void {
+  inspectorOpen.value = !inspectorOpen.value;
+  try {
+    localStorage.setItem(INSP_OPEN_KEY, inspectorOpen.value ? "1" : "0");
+  } catch {
+    /* 隐私模式等写入失败忽略 */
+  }
 }
+
+const ocColumns = computed<ReRailColumn[]>(() => [
+  { key: "rail", width: 320, min: 240, max: 560, label: "拖拽调整凭据列表宽度" },
+  { key: "main", flex: true, min: 420 },
+  {
+    key: "insp",
+    width: 360,
+    min: 280,
+    max: 560,
+    hidden: !inspectorOpen.value,
+    label: "拖拽调整检视栏宽度",
+  },
+]);
 
 /** 多选与批量 */
 const multiMode = ref(false);
@@ -531,13 +580,10 @@ watch(
 );
 
 onMounted(() => {
-  onResize();
-  window.addEventListener("resize", onResize);
   void reload();
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", onResize);
   if (realtimeTimer) {
     clearTimeout(realtimeTimer);
     realtimeTimer = null;
@@ -546,12 +592,28 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 外壳与邮箱管理（MailxWorkbench）一致：
+   .oc-wrap = .mx-page（渐变画布；最外层不自加 padding，遵守 AGENTS 2026-12-21）；
+   .oc-canvas = .mx-canvas（padding:10 + gap:10 顶出画布留白，让内容浮起为圆角岛）。
+   颜色全部走 koi 令牌（color-mix + var），不写 hex 字面量。 */
 .oc-wrap {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   height: 100%;
   min-height: 0;
+  background:
+    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 26%, transparent), transparent 68%),
+    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 18%, transparent), transparent 62%),
+    color-mix(in srgb, var(--brand-500) 16%, var(--bg-page));
+}
+
+.oc-canvas {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px;
 }
 
 .oc-band {
@@ -561,8 +623,10 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 10px 16px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
 .oc-band__counts {
@@ -572,6 +636,41 @@ onBeforeUnmount(() => {
   gap: 14px;
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.oc-band__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease-out),
+    background 0.15s var(--ease-out),
+    color 0.15s var(--ease-out);
+}
+
+.oc-band__item:hover {
+  border-color: var(--brand-400);
+  color: var(--text-primary);
+}
+
+.oc-band__item.is-on {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.oc-band__item:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
 }
 
 .oc-band__item--total strong {
@@ -658,23 +757,26 @@ onBeforeUnmount(() => {
   color: var(--brand-600);
 }
 
+/* 三栏交给 ReRailColumns（拖拽调宽 / 双击复位 / 键盘微调 / 宽度记忆 / 窄屏堆叠），
+   这里不再自定义 grid；只保证容器在 .oc-canvas 列里吃满剩余高度。 */
 .oc {
-  display: grid;
-  grid-template-columns: 320px 1fr 360px;
-  gap: 12px;
   flex: 1;
   min-height: 0;
 }
 
+/* 栏内卡片必须显式 flex 撑满 ReRailColumns 列高，否则按内容排、下半截留白。 */
 .oc__rail {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
   padding: 12px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
 .oc__tabs {
@@ -897,21 +999,25 @@ onBeforeUnmount(() => {
 
 .oc__main {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
   padding: 12px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .oc__switch {
   display: flex;
   gap: 3px;
   flex: 0 0 auto;
-  align-self: flex-start;
-  padding: 3px;
+  align-self: stretch;
+  align-items: center;
+  padding: 3px 5px;
   border-radius: var(--radius-md);
   background: var(--bg-fill);
 }
@@ -930,6 +1036,39 @@ onBeforeUnmount(() => {
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-weight: 600;
+}
+
+/* 检视栏折叠开关：贴在视图切换条右端 */
+.oc__collapse {
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease-out),
+    background 0.15s var(--ease-out),
+    color 0.15s var(--ease-out);
+}
+
+.oc__collapse:hover {
+  border-color: var(--brand-400);
+  color: var(--text-primary);
+}
+
+.oc__collapse.is-on {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.oc__collapse:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
 }
 
 .oc__view {
@@ -1001,34 +1140,34 @@ onBeforeUnmount(() => {
   color: var(--sev-p1-text);
 }
 
-/* 窄屏（< 1280px）：三栏改单列，纵向堆叠由外层滚动 */
-.oc-wrap.is-narrow {
-  overflow-y: auto;
+/* 窄屏（≤1280px，与 ReRailColumns 的 stack-at 同断点）：容器纵向堆叠，
+   外层负责滚动，各栏按自然高度排，不再吃满列高。 */
+@media (max-width: 1280px) {
+  .oc-wrap {
+    overflow-y: auto;
+  }
+
+  .oc-canvas {
+    flex: 0 0 auto;
+    min-height: 100%;
+  }
+
+  .oc__rail {
+    max-height: 56vh;
+  }
+
+  .oc__main {
+    min-height: 360px;
+  }
+
+  .oc__rail,
+  .oc__main {
+    flex: 0 0 auto;
+  }
+
+  .oc__bento {
+    grid-template-columns: 1fr;
+  }
 }
 
-.oc-wrap.is-narrow .oc {
-  grid-template-columns: 1fr;
-  flex: 0 0 auto;
-  overflow: visible;
-}
-
-.oc-wrap.is-narrow .oc__rail {
-  max-height: 56vh;
-}
-
-.oc-wrap.is-narrow .oc__main {
-  min-height: 360px;
-}
-
-.oc-wrap.is-narrow .insp {
-  height: auto;
-  max-height: none;
-  border-left: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-
-.oc-wrap.is-narrow .oc__bento {
-  grid-template-columns: 1fr;
-}
 </style>

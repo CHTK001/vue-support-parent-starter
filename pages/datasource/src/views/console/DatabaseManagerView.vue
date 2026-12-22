@@ -3383,15 +3383,21 @@ function focusTreeSearch(): void {
   showSidebar.value = true;
   void nextTick(() => treeSearchRef.value?.focus());
 }
-/** 归一化后的搜索词（空串表示不过滤） */
+/** 归一化后的搜索词（空串表示不过滤）。用 computed 收口：一次搜索每帧只 trim+lowercase 一遍，
+ *  而不是在每个库 / 表 / 视图 / 字段的 treeHit 调用里重复计算（旧实现 treeKeyword() 被高频调
+ *  用，每次都对原始 query 重新 trim().toLowerCase()）。 */
+const treeKeywordNorm = computed<string>(() => treeQuery.value.trim().toLowerCase());
 function treeKeyword(): string {
-  return treeQuery.value.trim().toLowerCase();
+  return treeKeywordNorm.value;
 }
-/** 任一段文本命中搜索词（无搜索词恒命中） */
-function treeHit(...texts: Array<string | undefined | null>): boolean {
-  const q = treeKeyword();
+/** 任一段文本命中搜索词（无搜索词恒命中）。改为两个具名参数：旧 `...texts` 每次调用都分配
+ *  一个数组再 `.some()` 建闭包，树里上千节点逐个判定时是可观的临时对象压力。 */
+function treeHit(a?: string | undefined | null, b?: string | undefined | null): boolean {
+  const q = treeKeywordNorm.value;
   if (!q) return true;
-  return texts.some(t => String(t ?? "").toLowerCase().includes(q));
+  if (a && a.toLowerCase().includes(q)) return true;
+  if (b && b.toLowerCase().includes(q)) return true;
+  return false;
 }
 /**
  * 搜索中强制展开：只影响渲染，不写回 expandedNodes / expandedTables，

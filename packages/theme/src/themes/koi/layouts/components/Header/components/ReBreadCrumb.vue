@@ -129,7 +129,6 @@ const handleDropdownCommand = ({ item }: any) => {
 .breadcrumb-box {
   display: flex;
   align-items: center;
-  padding-top: 2px;
   margin-left: 10px;
   overflow: hidden;
   user-select: none;
@@ -139,18 +138,20 @@ const handleDropdownCommand = ({ item }: any) => {
     font-weight: 500;
   }
   .el-breadcrumb {
-    line-height: 15px;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    line-height: 20px;
     white-space: nowrap;
     .el-breadcrumb__item {
       position: relative;
-      display: inline-block;
-      // float: none;
-      .item-no-icon {
-        transform: translateY(-3px);
-      }
+      display: inline-flex;
+      align-items: center;
+      float: none;
       .el-breadcrumb__inner {
         display: inline-flex;
-        line-height: 10px;
+        align-items: center;
+        line-height: 20px;
         &.is-link {
           color: var(--el-header-text-color);
           &:hover {
@@ -166,9 +167,9 @@ const handleDropdownCommand = ({ item }: any) => {
       &:last-child .el-breadcrumb__inner:hover {
         color: var(--el-header-text-regular-color);
       }
-      :deep(.el-breadcrumb__separator) {
-        transform: translateY(1px);
-      }
+    }
+    :deep(.el-breadcrumb__item:last-child .el-breadcrumb__separator) {
+      display: none;
     }
   }
 }
@@ -182,6 +183,7 @@ const handleDropdownCommand = ({ item }: any) => {
   display: flex;
   width: 100%;
   min-width: 0; /* 重要：允许宽度压缩 */
+  overflow: hidden;
 }
 
 /* 遮罩效果 - 右侧渐变 */

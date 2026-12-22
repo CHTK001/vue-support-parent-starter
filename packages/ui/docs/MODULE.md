@@ -145,7 +145,17 @@
 - ~~ReEmpty 删除「现代化（modern）」布局~~（2026-12-21，证据：删除 `layouts/Modern.vue` 与异步加载分支，`layout` 类型/可选项收敛为 `el`（默认）/ `plot`（`ReEmpty.vue` 新增 `resolvedLayout` 兜底非 plot 值回落 el；`resolve.ts` 的 `EmptyLayout`/`EMPTY_LAYOUTS`/`normalizeEmptyLayout`/`resolveEmptyLayout` 同步去掉 modern）；全仓 ReEmpty 标签扫描 `MODERN_HITS=0`（页面 20 处 + test 1 处用法改为默认 el）；`rg -n modern packages/ui/src/components/ReEmpty` 0 命中；BOM=0/U+FFFD=0）
 - ~~Re 组件 layout 统一以 el 兜底（不存在/非法 layout 不再白屏）~~（2026-12-21，证据：`ReSelect` resolvedLayout 仅 modern/table/square 生效、未知回落 el（选项区不再空）；`ReTable` normalizeTableLayout 未知回落 table（主体分支不再全不匹配）；`RePagination` 仅合法 el-pagination 布局串透传、非法变体回落 paginationLayout；`ReSwitch` normalizeSwitchLayout 未知回落 default；`ReTrend` 未知回落 el；`ReSegmented` 非 icon 回落 el；`ReKit` ReRadioGroup 未知回落 el；`ReTab` 未知回落 element；其余 `ReButton/ReDialog/ReForm/ReProgressDialog/ReInput/ReInputNumber/ReTextarea/RePassword/ReSearch/ReEmpty/ReTabs/ReTags/ReTree/ReCard/ReButtonGroup/ReStatCard/ReImageGroup/ReCountdown` 审计确认已有 v-else/补集条件/自身默认兜底；SFC 编译检查 7 个 Vue 文件 BAD=0、TS 语法检查 2 个文件 BAD=0、编码 BOM=0/U+FFFD=0）
 
+- ~~ReTable `border` 支持 vxe 取值（含 `none` 无边框）~~（2026-12-22，证据：`ReTable/types.ts` 新增 `ReTableBorder = boolean | "full" | "default" | "outer" | "inner" | "none"` 并用于 `ReTableSettings.border` 与 `ReTable.vue` prop；`border="none"` 让 vxe 输出 `border--none`（无 outer border-line 与单元格网格线）；pages/server Argus 进程/防火墙表实测 15/15 PASS）
+- ~~ReFilePicker 地址栏自动滚动 + 内嵌边框收敛~~（2026-12-22，证据：8848 备份中心真实复验 `atEnd=true / lastCrumVisible=true / rfpBorder=0px / hasPlainClass=true`，三条断言全 PASS，截图 `temp/refilesystem-ui/ReFilePicker-real-8848-fixed.png`）
+- ~~ReFilePicker 资源管理器化升级~~（2026-12-22，证据：8848 真实页面 11/11 PASS——四列表头排序、背景随主题变 rgb(255,255,255)→rgb(26,29,39)、内置 Fluent 图标、折叠/拖拽手柄、地址栏左移+点空白显示完整路径；截图 `temp/refilesystem-ui/ReFilePicker-upgraded-real.png`）
+- ~~ReFilePicker 收口三连（定宽搜索框 / 单一底栏 / ReDialog bare 嵌入）~~（2026-12-22，证据：8848 真实复验 5/5 PASS——搜索框 200→200 不漂移、`koi-dialog--bare` 隐藏空 header/footer、`rfp` 撑满正文 `bodyH=rfpH`/`border=0px`/`padding=0px`；截图 `temp/refilesystem-ui/ReFilePicker-bare-final.png`）
+- ~~ReFilePicker 滚动分页 + 5 布局截图 + 右键/预览核查~~（2026-12-22，证据：`useFilePicker` 新增 `pagedRows/hasMoreRows/loadMoreRows`（默认页 100）+ `FilePickerList` 滚动触底 `load-more`；8848 真实页面 C:\Windows 136 项实测「首屏 100 条 → 显示『向下滚动加载更多…』→ 滚到底 100→136」；5 布局真点切换并截图 `temp/refilesystem-ui/layout-{details,largeIcons,mediumIcons,smallIcons,columns}.png`；右键菜单实测弹出「刷新/属性」`context-menu.png`；预览能力组件已支持（`previewUrl` / `#preview` 插槽）但 8848 现有宿主未传，真实页面不出现预览项）
+
 ## 5. 任务：进行中
+
+- ReUpload 原始拖拽入口 + Lucian #075 文件进度面板（2026-12-22 开始）：保留 Element Plus 上传链路、点击/拖拽/粘贴与既有事件契约，恢复原始大号虚线入口，并在真实文件列表下方增加进度环/文件行/折叠面板；待完成定向类型检查与真实组件验收。
+
+- 修复 `ReFlowGraph` 默认 Baklava 内核与宿主 `data` 深度 watcher 的递归更新（2026-12-22 开始）：已将 `props.data` watcher 改为监听现有 `sigOf()` 结构签名，避免深度遍历 Baklava 镜像节点的初始化变更；待 194 后端恢复后复验默认 Baklava 设计器 `pageerror=0`。
 
 - ReLayoutTree 文件节点路径契约补齐（开始 2026-12-21）：模板宿主按文件路径复制/新建文件时需要可选 `path` 字段；补齐类型后复跑 `@repo/ui` 与 template 宿主的定向检查。
 - ReIcon 集成 Kubai Icons（2026-12-19 开始）：新增 `kubai:<kebab-case-name>` 命名空间、ReIconSelect「图表」页签，并修复 default/koi 选择器页签溢出、网格焦点态与弹层尺寸样式；依赖锁文件与定向 `vue-tsc` 已完成，组件挂载验证待在可用前端实例上执行。

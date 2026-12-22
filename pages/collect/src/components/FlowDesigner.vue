@@ -233,6 +233,7 @@ const engine = shallowRef<FlowGraphEngine | null>(null);
  * <p>切换只换渲染实例，节点与连线的业务数据由 ReFlowGraph 内部交接；
  * 选区、撤销历史与临时菜单随实例重建清空。</p>
  */
+// 设计器缺省沿用 ReFlowGraph 的 Baklava 内核；SVG / X6 / 2.5D 仍可通过工具栏切换。
 const engineKind = ref<FlowGraphEngineKind>("baklava");
 function changeEngine(value: string | number | boolean) {
   engineKind.value = value === "25d" ? "25d" : value === "x6" ? "x6" : value === "svg" ? "svg" : "baklava";

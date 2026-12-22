@@ -4,7 +4,7 @@
  *
  * 透传 el-dialog 全部能力，v-model 控制显隐。
  * 增强：
- *   - layout："el"（默认 el-dialog）/ "modern"（现代化扁平弹窗，异步加载）
+ *   - layout："el"（默认 el-dialog）/ "modern"（现代化扁平弹窗，异步加载）/ "settings" / "bare"（只留边框，内容填满）
  *   - draggable：可拖拽头部移动弹窗（默认 true，未传即可拖）
  *   - fullscreenable：右上角显示全屏切换（默认开启，不需要的业务显式传 :fullscreenable="false"）
  *   - #header-actions 插槽：自带标题栏右上角（全屏按钮左侧）追加自定义内容；
@@ -39,8 +39,8 @@ const visible = defineModel<boolean>({ default: false });
 
 const props = withDefaults(
   defineProps<{
-    /** 布局变体："el"（默认 el-dialog）/ "modern"（现代化扁平弹窗） */
-    layout?: "el" | "modern" | "settings";
+    /** 布局变体："el"（默认 el-dialog）/ "modern"（现代化扁平弹窗）/ "settings" / "bare"（仅边框容器，无 header/footer，供完整嵌入） */
+    layout?: "el" | "modern" | "settings" | "bare";
     /** settings 布局的数据：分区 / 当前分区 / 搜索 / 高度 */
     settings?: {
       sections?: import("./settings/types").ReSettingsSection[];
@@ -379,9 +379,38 @@ const showCloseFab = computed(() => props.headless);
 </script>
 
 <template>
+  <!-- bare 布局：只保留弹窗边框，不渲染 header / footer / 关闭按钮。
+       业务内容（含自己的标题、底部条）填满整个弹窗，视觉上是一个完整组件。
+       显隐仍由 v-model 控制；关闭由业务自己调用（如 ReFilePicker 的 X / 取消按钮）。 -->
+  <ElDialog
+    v-if="layout === 'bare'"
+    ref="dialogInstance"
+    v-model="visible"
+    v-bind="$attrs"
+    :width="typeof resolved.width === 'number' ? resolved.width : String(resolved.width)"
+    :top="typeof resolved.top === 'number' ? String(resolved.top) : resolved.top"
+    :append-to-body="appendToBody"
+    :close-on-click-modal="closeOnClickModal"
+    :close-on-press-escape="closeOnPressEscape"
+    :show-close="false"
+    :before-close="beforeClose"
+    :destroy-on-close="destroyOnClose"
+    :modal="modal"
+    :modal-class="['re-dialog-modal', modalClass]"
+    :draggable="false"
+    :style="fullscreenStyle"
+    class="re-dialog re-dialog--bare"
+    @update:model-value="(v: boolean) => emit('update:modelValue', v)"
+    @open="emit('open')"
+    @close="emit('close')"
+    @closed="emit('closed')"
+  >
+    <slot />
+  </ElDialog>
+
   <!-- Modern 布局（异步加载） -->
   <ModernLayout
-    v-if="layout === 'modern'"
+    v-else-if="layout === 'modern'"
     v-model="visible"
     :title="title"
     :width="resolved.width"
@@ -567,6 +596,18 @@ const showCloseFab = computed(() => props.headless);
   max-height: 94vh;
 }
 .el-dialog.re-dialog.is-fullscreen { max-height: 100vh; }
+
+/* bare 布局：仅边框。隐藏空 header/footer，正文零内边距并吃满，内容自成一体 */
+.el-dialog.re-dialog.re-dialog--bare > .el-dialog__header,
+.el-dialog.re-dialog.re-dialog--bare > .el-dialog__footer { display: none !important; }
+.el-dialog.re-dialog.re-dialog--bare > .el-dialog__body {
+  padding: 0 !important;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .re-dialog > .el-dialog__header,
 .re-dialog > .el-dialog__footer { flex: none; }
 

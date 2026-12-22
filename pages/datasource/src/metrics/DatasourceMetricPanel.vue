@@ -300,15 +300,6 @@ function formatClock(time: string, withSeconds = false): string {
   return withSeconds ? `${hm}:${String(d.getSeconds()).padStart(2, "0")}` : hm;
 }
 
-/** 窗口内出现同一分钟的多个采样点时，刻度精确到秒，避免重复标签 */
-function metricLabels(pts: DatasourceMetricPoint[]): string[] {
-  const minuteLabels = pts.map((p) => formatClock(p.time));
-  if (new Set(minuteLabels).size === minuteLabels.length) {
-    return minuteLabels;
-  }
-  return pts.map((p) => formatClock(p.time, true));
-}
-
 /** 数值只认真实数字；null / NaN 一律当缺测，交给图表断线或显示「—」 */
 function metricValue(v: number | null | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -323,23 +314,50 @@ function metricValue(v: number | null | undefined): number | null {
  *
  * <p>对比期：趋势接口只给「近 N 小时」，没有上一窗口的数据，因此不给
  * `previous` —— 组件据此隐藏对比开关，不拿本期的前半段冒充对比期。</p>
+ *
+ * <p>性能：单次遍历同时产出四条值数组、失败事件与分钟刻度。旧写法每条序列各 `map`
+ * 一遍、刻度再 `map` 并用 `new Set` 判重，一次 SSE 刷新要扫近六遍并建多个临时数组与一张
+ * 哈希表。点序列由后端按 `createTime` 升序返回，同一分钟只可能出现在相邻点，故用相邻比较
+ * 判重即可省掉整张 Set；仅当确有重复时才补一遍带秒的刻度。</p>
  */
 const multiples = computed<ReChartMultiplesData | null>(() => {
   const pts = points.value;
-  if (!pts.length) {
+  const n = pts.length;
+  if (!n) {
     return null;
   }
+  const connectValues = new Array<number | null>(n);
+  const sessionValues = new Array<number | null>(n);
+  const connectionValues = new Array<number | null>(n);
+  const healthValues = new Array<number | null>(n);
+  const labels = new Array<string>(n);
   const events: MultiplesEvent[] = [];
-  pts.forEach((p, index) => {
+  let dupMinute = false;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    connectValues[i] = metricValue(p.connectLatencyMs);
+    sessionValues[i] = metricValue(p.sessionLatencyMs);
+    connectionValues[i] = metricValue(p.connectionCount);
+    healthValues[i] = p.success === null ? null : p.success ? 1 : 0;
     if (p.success === false) {
-      events.push({ index, label: "失败", color: "var(--status-error)" });
+      events.push({ index: i, label: "失败", color: "var(--status-error)" });
     }
-  });
+    const minute = formatClock(p.time);
+    if (i > 0 && minute === labels[i - 1]) {
+      dupMinute = true;
+    }
+    labels[i] = minute;
+  }
+  if (dupMinute) {
+    for (let i = 0; i < n; i++) {
+      labels[i] = formatClock(pts[i].time, true);
+    }
+  }
   const series: MultiplesSeries[] = [
     {
       key: "connect",
       label: "建连延迟",
-      values: pts.map((p) => metricValue(p.connectLatencyMs)),
+      values: connectValues,
       kind: "area",
       format: "ms",
       goodWhen: "down",
@@ -349,7 +367,7 @@ const multiples = computed<ReChartMultiplesData | null>(() => {
     {
       key: "session",
       label: "会话延迟",
-      values: pts.map((p) => metricValue(p.sessionLatencyMs)),
+      values: sessionValues,
       kind: "line",
       format: "ms",
       goodWhen: "down",
@@ -359,7 +377,7 @@ const multiples = computed<ReChartMultiplesData | null>(() => {
     {
       key: "connections",
       label: "连接数",
-      values: pts.map((p) => metricValue(p.connectionCount)),
+      values: connectionValues,
       kind: "line",
       format: "integer",
       goodWhen: "up",
@@ -369,7 +387,7 @@ const multiples = computed<ReChartMultiplesData | null>(() => {
     {
       key: "health",
       label: "连通性",
-      values: pts.map((p) => (p.success === null ? null : p.success ? 1 : 0)),
+      values: healthValues,
       kind: "bar",
       format: "percent",
       goodWhen: "up",
@@ -378,8 +396,8 @@ const multiples = computed<ReChartMultiplesData | null>(() => {
   ];
   return {
     title: "指标趋势",
-    subtitle: `共 ${pts.length} 个采样点${intervalSec.value ? ` · 约 ${Math.round(intervalSec.value)}s 一次` : ""}`,
-    labels: metricLabels(pts),
+    subtitle: `共 ${n} 个采样点${intervalSec.value ? ` · 约 ${Math.round(intervalSec.value)}s 一次` : ""}`,
+    labels,
     series,
     events,
   };

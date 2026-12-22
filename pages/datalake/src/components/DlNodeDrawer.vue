@@ -17,6 +17,7 @@ import ReSelect, { type ReOption } from "@repo/ui/re-select";
 import { createDatalakeApi } from "../api/datalakeApi";
 import type { DatalakeSink, DatalakeStage, DlSpiItem, DlSubscription } from "../types/datalake";
 import type { NodeDrawerForm, NodeInitial, StageItem } from "../utils/flowStage";
+import { spiDisplayName } from "../utils/flowStage";
 
 const visible = defineModel<boolean>({ default: false });
 
@@ -115,7 +116,7 @@ function errorText(error: unknown): string {
 function withCurrent(options: ReOption[], current: string): ReOption[] {
   const value = (current ?? "").trim();
   if (!value || options.some((option) => String(option.value) === value)) return options;
-  return [{ label: value, value }, ...options];
+  return [{ label: spiDisplayName(value), value }, ...options];
 }
 
 /** 处理段实现：GET /v2/datalake/stages（按当前阶段过滤，available=false 置灰并标注） */
@@ -139,7 +140,7 @@ async function stageLoader(params?: Record<string, unknown>): Promise<ReOption[]
       .map((row) => {
         const unavailable = row.available === false;
         return {
-          label: unavailable ? `${row.type}（不可用）` : row.type,
+          label: unavailable ? `${spiDisplayName(row.type)}（不可用）` : spiDisplayName(row.type),
           value: row.type,
           disabled: unavailable,
           description: unavailable ? "宿主未装配运行依赖，引用后会被跳过" : (row.impl ? String(row.impl).split(".").pop() : ""),
@@ -169,7 +170,7 @@ async function fetchSinkOptions(): Promise<ReOption[]> {
           const canonical = byLower.get(lower) ?? byLower.get(base) ?? base;
           if (canonical && !names.has(canonical)) names.set(canonical, canonical);
         }
-        return [...names.keys()].sort((a, b) => a.localeCompare(b)).map((value) => ({ label: value, value }));
+        return [...names.keys()].sort((a, b) => a.localeCompare(b)).map((value) => ({ label: spiDisplayName(value), value }));
       })
       .catch((error) => {
         sinksPromise = null;
@@ -211,7 +212,7 @@ async function collectorOptionsFor(kind: "passive" | "active"): Promise<ReOption
       : item.source === "builtin" || item.note === "passive";
     if (!hit || seen.has(name)) continue;
     seen.add(name);
-    options.push({ label: name, value: name });
+    options.push({ label: spiDisplayName(name), value: name });
   }
   return options;
 }
@@ -299,7 +300,7 @@ function fill(): void {
   form.impl = init.impl || (props.item && props.item.kind === "stage" && !props.item.placeholder ? props.item.label : "");
   form.sinkType = props.item?.label ?? "";
   form.collectorKind = init.collectorKind === "active" ? "active" : "passive";
-  form.collectorType = props.item && props.item.kind === "collector" ? (props.item.raw.label || "").replace(/^(被动|主动)\s*/, "") : (init.impl ?? "");
+  form.collectorType = props.item && props.item.kind === "collector" ? (props.item.label || "").replace(/^(被动|主动)\s*/, "") : (init.impl ?? "");
   form.sourcesText = (init.sources ?? []).join(", ");
   form.configText = pretty(init.config ?? {});
 }
@@ -414,7 +415,7 @@ function close(): void {
               :clearable="false"
               filterable
               allow-create
-              placeholder="选择或输入 SPI 实现（如 null / json / trim）"
+              placeholder="选择或输入 SPI 实现（显示中文名，写入英文 name）"
               aria-label="处理节点实现（远程 SPI）"
               @update:model-value="setImpl"
             />
@@ -431,7 +432,7 @@ function close(): void {
             :history="false"
             :clearable="false"
             filterable
-            placeholder="选择 SPI Sink（如 realtime / history / statistic）"
+            placeholder="选择 SPI Sink（显示中文名，写入英文 type）"
             aria-label="Sink 类型（远程 SPI）"
             @update:model-value="setSinkType"
           />
@@ -456,7 +457,7 @@ function close(): void {
               :history="false"
               :clearable="false"
               filterable
-              :placeholder="form.collectorKind === 'active' ? '选择主动采集器 SPI（如 SCRIPT / TCP）' : '选择被动采集器 SPI（如 HTTP / MQTT-V5）'"
+              :placeholder="form.collectorKind === 'active' ? '选择主动采集器 SPI（显示中文名）' : '选择被动采集器 SPI（显示中文名）'"
               aria-label="采集器类型（远程 SPI）"
               @update:model-value="setCollectorType"
             />

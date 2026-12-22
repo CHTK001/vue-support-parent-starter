@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
- * ReFlowGraph 布局 · 星轨 Orbit（设计探索方案 02 真实复刻）
+ * ReFlowGraph 舞台布局 · 星轨 Orbit（设计探索方案 02 真实复刻）
  *
  * 径向同心环：采集内环 → 处理中环 → Sink 外环 → 订阅卫星；中心是管线核心；扫掠弧光每 16s 一圈。
- * 数据来自 StageModel（真实服务 / DSL / Sink / 订阅），节点点击抛出 node-click，添加入口抛出 add。
+ * 消费 FlowStageModel（宿主整理的真实数据），节点点击抛 node-click，添加入口抛 add，
+ * 并支持实时进度着色（已经过=绿 / 进行中=橙 / 有异常=黄 / 失败=红）。
  */
 import { computed, ref } from "vue";
-import type { StageItem, StageModel, StageNodeState, StageNodeStates } from "../../utils/flowStage";
-import { useStageFrame } from "../../composables/useStageFrame";
+import type { FlowStageItem, FlowStageModel, FlowStageNodeState, FlowStageNodeStates } from "./types";
+import { useStageFrame } from "./useStageFrame";
 
-const props = withDefaults(defineProps<{ model: StageModel; states?: StageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
-const emit = defineEmits<{ (e: "node-click", item: StageItem): void; (e: "add", stage?: string): void }>();
+const props = withDefaults(defineProps<{ model: FlowStageModel; states?: FlowStageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
+const emit = defineEmits<{ (e: "node-click", item: FlowStageItem): void; (e: "add", stage?: string): void }>();
 
 const root = ref<HTMLElement | null>(null);
 const { w, h } = useStageFrame(root);
@@ -18,23 +19,8 @@ const { w, h } = useStageFrame(root);
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const polar = (cx: number, cy: number, r: number, deg: number) => ({ x: cx + r * Math.cos(rad(deg)), y: cy + r * Math.sin(rad(deg)) });
 
-interface OrbitNode {
-  item: StageItem;
-  x: number;
-  y: number;
-  cls: string;
-  deg: number;
-  state?: StageNodeState;
-}
-interface OrbitEdge {
-  id: string;
-  d: string;
-  hot: boolean;
-  pulse: boolean;
-  delay: string;
-  dur: number;
-  state?: StageNodeState;
-}
+interface OrbitNode { item: FlowStageItem; x: number; y: number; cls: string; deg: number; state?: FlowStageNodeState; }
+interface OrbitEdge { id: string; d: string; hot: boolean; pulse: boolean; delay: string; dur: number; state?: FlowStageNodeState; }
 
 const geo = computed(() => {
   const W = w.value || 1000;
@@ -46,9 +32,9 @@ const geo = computed(() => {
   const pos = new Map<string, { x: number; y: number }>();
   const items: OrbitNode[] = [];
   const m = props.model;
-  const stateOf = (id: string): StageNodeState | undefined => props.states?.[id];
+  const stateOf = (id: string): FlowStageNodeState | undefined => props.states?.[id];
   // 连线状态取两端节点：失败 > 进行中 > 有异常 > 已通过（终点已通过说明这条边刚走完）
-  const edgeState = (from: string, to: string): StageNodeState | undefined => {
+  const edgeState = (from: string, to: string): FlowStageNodeState | undefined => {
     const a = stateOf(from);
     const b = stateOf(to);
     if (a === "failed" || b === "failed") return "failed";
@@ -58,7 +44,7 @@ const geo = computed(() => {
     return undefined;
   };
 
-  const place = (item: StageItem, deg: number, r: number) => {
+  const place = (item: FlowStageItem, deg: number, r: number) => {
     const p = polar(cx, cy, r, deg);
     pos.set(item.id, p);
     const dx = Math.cos(rad(deg));
@@ -155,7 +141,6 @@ const geo = computed(() => {
 
   return { W, H, cx, cy, R, rings, items, edges, stars, ticks, add, sweepArcX, sweepArcY };
 });
-
 </script>
 
 <template>
@@ -171,10 +156,7 @@ const geo = computed(() => {
       <circle v-for="(s, i) in geo.stars" :key="`star${i}`" class="so-star" :cx="s.x.toFixed(0)" :cy="s.y.toFixed(0)" :r="s.r" :opacity="s.o" />
 
       <g class="so-sweep-g" :style="{ transformOrigin: `${geo.cx}px ${geo.cy}px` }">
-        <path
-          class="so-sweep"
-          :d="`M${geo.cx} ${geo.cy} L${geo.cx + geo.R + 60} ${geo.cy} A${geo.R + 60} ${geo.R + 60} 0 0 1 ${geo.sweepArcX.toFixed(1)} ${geo.sweepArcY.toFixed(1)} Z`"
-        />
+        <path class="so-sweep" :d="`M${geo.cx} ${geo.cy} L${geo.cx + geo.R + 60} ${geo.cy} A${geo.R + 60} ${geo.R + 60} 0 0 1 ${geo.sweepArcX.toFixed(1)} ${geo.sweepArcY.toFixed(1)} Z`" />
       </g>
 
       <circle v-for="(r, i) in [geo.rings.r1, geo.rings.r2, geo.rings.r3, geo.rings.r4]" :key="`ring${i}`" class="so-ring" :cx="geo.cx" :cy="geo.cy" :r="r.toFixed(1)" />

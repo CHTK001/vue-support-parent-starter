@@ -168,12 +168,12 @@
 
 .conn-state.is-on .conn-dot {
   background: var(--status-ok);
-  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-ok) 15%, transparent);
 }
 
 .conn-state.is-off .conn-dot {
   background: var(--status-bad);
-  box-shadow: 0 0 0 3px rgba(245, 108, 108, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-bad) 15%, transparent);
 }
 
 .conn-gap-hint {
@@ -213,7 +213,7 @@
 
 .log-row--error {
   border-left-color: var(--log-level-error);
-  background: rgba(245, 108, 108, 0.05);
+  background: color-mix(in srgb, var(--log-level-error) 5%, transparent);
 }
 
 .log-row--warn {
@@ -342,7 +342,7 @@
 .detail-block pre {
   margin: 4px 0 0;
   padding: 8px 10px;
-  background: #f4f5f9;
+  background: var(--bg-sunken);
   border-radius: 6px;
   white-space: pre-wrap;
   word-break: break-all;
@@ -384,27 +384,27 @@
 
 .log-level-tag--error {
   color: var(--log-level-error);
-  background: rgba(245, 108, 108, 0.12);
+  background: color-mix(in srgb, var(--log-level-error) 12%, transparent);
 }
 
 .log-level-tag--warn {
   color: var(--log-level-warn);
-  background: rgba(230, 162, 60, 0.14);
+  background: color-mix(in srgb, var(--log-level-warn) 14%, transparent);
 }
 
 .log-level-tag--info {
   color: var(--log-level-info);
-  background: rgba(64, 158, 255, 0.12);
+  background: color-mix(in srgb, var(--log-level-info) 12%, transparent);
 }
 
 .log-level-tag--debug {
   color: var(--log-level-debug);
-  background: rgba(144, 147, 153, 0.14);
+  background: color-mix(in srgb, var(--log-level-debug) 14%, transparent);
 }
 
 .log-level-tag--trace {
   color: var(--log-level-trace);
-  background: rgba(184, 190, 201, 0.18);
+  background: color-mix(in srgb, var(--log-level-trace) 18%, transparent);
 }
 
 /* ========== 日志检索 ========== */

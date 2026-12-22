@@ -15,9 +15,11 @@
  */
 import { computed } from 'vue';
 import ReIcon from '@repo/ui/re-icon';
+import ReSkeleton from '@repo/ui/re-skeleton';
 import ProjectTypeIcon from './ProjectTypeIcon.vue';
 import ProjectTopology from './ProjectTopology.vue';
 import { formatSize } from '../utils/hostFileUi';
+import type { StreamParkApplication, StreamParkConnectionStatus } from '../api/releaseStreamPark';
 
 defineOptions({ name: 'ProjectInfoPanel' });
 
@@ -44,6 +46,7 @@ interface InfoProject {
   deployType?: string;
   uploadTargetDir?: string;
   runtimeProcess?: boolean;
+  localOperations?: boolean;
   javaProcess?: boolean;
   /** 用户自定义图标（优先于类型默认图标） */
   icon?: string;
@@ -97,6 +100,12 @@ const props = withDefaults(
     canLog?: boolean;
     /** 同一发布下的全部项目（底部部署拓扑卡） */
     topology?: TopoNode[];
+    /** StreamPark 连接状态；只读展示，不由面板发请求 */
+    streamParkStatus?: StreamParkConnectionStatus | null;
+    /** StreamPark Flink 应用只读列表 */
+    streamParkApplications?: StreamParkApplication[];
+    /** StreamPark 列表加载中 */
+    streamParkLoading?: boolean;
   }>(),
   {
     hostLabel: '',
@@ -106,6 +115,9 @@ const props = withDefaults(
     apmLabel: '',
     canLog: false,
     topology: () => [],
+    streamParkStatus: null,
+    streamParkApplications: () => [],
+    streamParkLoading: false,
   },
 );
 
@@ -162,6 +174,7 @@ const TYPE_LABELS: Record<string, string> = {
   static: '静态页面',
   nginx: 'Nginx',
   docker: 'Docker 容器',
+  streampark: 'StreamPark 计算应用',
 };
 
 /** 项目类型默认图标，需与 ProjectsView 的 defaultIconByType 保持一致；品牌标识由 ProjectTypeIcon 绘制。 */
@@ -174,6 +187,7 @@ const TYPE_ICONS: Record<string, string> = {
   static: 'Picture',
   nginx: 'BrandNginx',
   docker: 'BrandDocker',
+  streampark: 'DataAnalysis',
 };
 
 const typeLabel = computed(() => TYPE_LABELS[props.project.projectType] || props.project.projectType || '未知');
@@ -419,15 +433,26 @@ const runActions = computed<ActionItem[]>(() => {
 });
 
 const toolActions = computed<ActionItem[]>(() => [
-  { command: 'log', label: '系统日志', icon: 'Tickets', disabled: !props.canLog },
-  { command: 'files', label: '文件', icon: 'FolderOpened' },
-  { command: 'upgrade', label: '升级', icon: 'Top', disabled: props.project.enabled === false },
+  ...(props.project.localOperations === false || props.project.projectType === 'streampark' ? [] : [
+    { command: 'log', label: '系统日志', icon: 'Tickets', disabled: !props.canLog },
+    { command: 'files', label: '文件', icon: 'FolderOpened' },
+    { command: 'upgrade', label: '升级', icon: 'Top', disabled: props.project.enabled === false },
+  ]),
   { command: 'edit', label: '编辑', icon: 'EditPen' },
 ]);
 
 const allActions = computed<ActionItem[]>(() => [...runActions.value, ...toolActions.value]);
 
 const bodyClass = computed(() => ['pip-body', `type-${props.project.projectType || 'unknown'}`]);
+const streamParkStateText = computed(() => {
+  const state = props.streamParkStatus;
+  if (!state) return '尚未读取';
+  if (state.ready) return '已连接';
+  if (state.code === 'NOT_CONFIGURED' || state.code === 'TOKEN_NOT_CONFIGURED' || state.code === 'TEAM_NOT_CONFIGURED') return '未配置';
+  if (state.code === 'AUTH_REJECTED') return '无权限';
+  return '不可用';
+});
+const streamParkStateTone = computed(() => props.streamParkStatus?.ready ? 'is-on' : 'is-off');
 </script>
 
 <template>
@@ -456,6 +481,9 @@ const bodyClass = computed(() => ['pip-body', `type-${props.project.projectType 
           >
             <ReIcon :name="a.icon" :size="13" />{{ a.label }}
           </button>
+          <button v-if="project.projectType === 'streampark'" type="button" class="pip-btn" @click="emit('action', 'streampark')">
+            <ReIcon name="DataAnalysis" :size="13" />StreamPark
+          </button>
         </div>
       </header>
 
@@ -466,6 +494,25 @@ const bodyClass = computed(() => ['pip-body', `type-${props.project.projectType 
           <span class="pip-kpi-value" :class="s.tone ? `is-${s.tone}` : ''" :title="s.title || s.value">{{ s.value }}</span>
         </div>
       </div>
+
+      <section v-if="project.projectType === 'streampark'" class="pip-card pip-streampark">
+        <div class="pip-card-head"><ReIcon name="Connection" :size="13" />StreamPark · Flink 应用</div>
+        <div class="pip-streampark__bar">
+          <span class="pip-status" :class="streamParkStateTone"><i></i>{{ streamParkStateText }}</span>
+          <span class="pip-streampark__scope">配置团队应用</span>
+          <button type="button" class="pip-link" @click="emit('action', 'streampark')">读取最新状态</button>
+        </div>
+        <p v-if="streamParkStatus?.message" class="pip-msg">{{ streamParkStatus.message }}</p>
+        <ReSkeleton v-if="streamParkLoading" :loading="true" :rows="2" animated class="pip-streampark__skeleton" />
+        <div v-else-if="streamParkStatus?.ready && streamParkApplications?.length" class="pip-streampark__apps">
+          <div v-for="app in streamParkApplications" :key="app.id || app.jobName" class="pip-streampark__app">
+            <span class="pip-streampark__app-name" :title="app.jobName">{{ app.jobName || '未命名应用' }}</span>
+            <span v-if="app.projectName" class="pip-streampark__app-project">{{ app.projectName }}</span>
+            <span v-if="app.flinkVersion" class="pip-streampark__app-version">Flink {{ app.flinkVersion }}</span>
+          </div>
+        </div>
+        <div v-else-if="streamParkStatus?.ready" class="pip-streampark__empty">StreamPark 当前团队没有 Flink 应用</div>
+      </section>
 
       <div class="pip-cols">
         <!-- 项目本体 -->
@@ -917,6 +964,61 @@ const bodyClass = computed(() => ['pip-body', `type-${props.project.projectType 
   font-weight: 600;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.pip-streampark {
+  flex: none;
+}
+.pip-streampark__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pip-streampark__scope {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+.pip-streampark__apps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.pip-streampark__app {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-fill);
+  font-size: 12px;
+}
+.pip-streampark__app-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pip-streampark__app-project,
+.pip-streampark__app-version {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.pip-streampark__empty {
+  margin-top: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pip-streampark__skeleton {
+  margin-top: 8px;
 }
 
 /* ---------------- 文字链接 ---------------- */

@@ -236,6 +236,7 @@ async function confirmDeleteAlbum(): Promise<void> {
 /** ==================== 上传 ==================== */
 const fileInput = ref<HTMLInputElement | null>(null);
 const uploading = ref(false);
+const IMAGE_FILE_NAME_RE = /\.(jpe?g|png|gif|bmp|webp)$/i;
 
 function openUpload(): void {
   fileInput.value?.click();
@@ -244,7 +245,7 @@ function openUpload(): void {
 async function onFilesPicked(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement;
   const files = Array.from(input.files ?? []).filter(
-    (f) => f.type.startsWith("image/") || /\.(jpe?g|png|gif|bmp|webp)$/i.test(f.name),
+    (f) => f.type.startsWith("image/") || IMAGE_FILE_NAME_RE.test(f.name),
   );
   input.value = "";
   if (!files.length || !albumId.value) return;
@@ -436,14 +437,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="album-console">
+  <div class="album-console data-workspace data-console">
     <!-- 页头：标题 + 右侧操作（按钮右对齐） -->
     <div class="album-hero">
       <div class="album-hero__title">
         <ReIcon name="Camera" class="album-hero__logo" :size="26" />
         <div>
           <div class="album-hero__name">我的相册</div>
-          <div class="album-hero__sub">按日期管理图片，AI 自动标注标签，一键按标签检索</div>
         </div>
       </div>
       <div class="album-hero__actions">
@@ -499,12 +499,6 @@ onMounted(() => {
           class="album-toolbar__search"
         />
       </div>
-    </div>
-
-    <!-- 信息条 -->
-    <div class="album-strip">
-      <ReIcon name="MagicStick" :size="16" />
-      <span>按「AI 智能标注」对未标注照片生成标签；悬停照片可查看 / 编辑标签</span>
     </div>
 
     <input
@@ -681,28 +675,46 @@ onMounted(() => {
 <style scoped>
 /* 页面最外层容器与 hero 不再自加外边距：koi .main-content 自带 8px */
 .album-console {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  height: 100%;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
   color: var(--text-primary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+}
+
+/* 背景卡内的分区留白，外层继续沿用宿主间距。 */
+.album-console > :is(.album-hero, .album-toolbar, .album-body) {
+  margin: var(--space-1);
 }
 
 /* ============ 页头 ============ */
 .album-hero {
+  flex: 0 0 auto;
   padding: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .album-hero__title {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
 }
 
 .album-hero__logo {
@@ -717,26 +729,31 @@ onMounted(() => {
   color: var(--text-primary);
 }
 
-.album-hero__sub {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-tertiary);
-}
-
 .album-hero__actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+  margin-left: auto;
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
 }
 
 /* ============ 过滤工具栏 ============ */
 .album-toolbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  min-height: 58px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .album-toolbar__chips {
@@ -763,45 +780,42 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
-/* ============ 信息条 ============ */
-.album-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--brand-500) 5%, var(--bg-container));
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.album-strip .re-icon {
-  color: var(--brand-500);
-  flex: 0 0 auto;
-}
-
 /* ============ 内容区 ============ */
 .album-body {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
   min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .album-loading {
+  flex: 1 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 320px;
+  min-height: 0;
 }
 
 .album-empty {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  padding: 32px 0;
+  min-height: 0;
+  padding: 48px 24px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-fill);
 }
 
 .album-empty__actions {
@@ -842,7 +856,7 @@ onMounted(() => {
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--bg-container);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
   transition: box-shadow 0.2s var(--ease-out, ease-out);
 }
 

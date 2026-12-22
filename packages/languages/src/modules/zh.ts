@@ -1869,7 +1869,9 @@ export default {
       gray: { label: "灰度配置", caption: "流量切分" },
       header: { label: "消息头拦截", caption: "UA 与爬虫" },
       route: { label: "接口管控", caption: "停用与转发" },
-      center: { label: "模块配置", caption: "CORS 与加密热更新" },
+      module: { caption: "策略模块" },
+      moduleLoading: "正在读取策略模块",
+      moduleLoadFailed: "策略模块读取失败",
       logs: { label: "日志管理", caption: "实时事件与命中" },
       rate: {
         interface: "接口维度",
@@ -1882,13 +1884,13 @@ export default {
       },
     },
     converge: {
-      text: "可写入口已统一收在「模块配置」页签（模块：{module}），本页签只读查看、不再双写。",
-      goto: "去模块配置",
+      text: "可写入口已统一收在左侧策略模块「{module}」，本页签只读查看、不再双写。",
+      goto: "去左侧策略模块",
     },
     log: {
       desc: "各实现推送的实时事件与命中汇总：只订阅真实结果，不伪造数据。",
       filter: { all: "全部来源" },
-      source: { access: "访问名单", header: "消息头", center: "模块配置", hit: "命中", system: "系统" },
+      source: { access: "访问名单", header: "消息头", center: "策略模块", hit: "命中", system: "系统" },
       event: { hitSnapshot: "命中累计", saved: "保存", created: "新增", deleted: "删除", toggled: "启停", reloaded: "重载", imported: "导入", rollback: "回滚", snapshot: "留档", applied: "应用", exported: "导出" },
       reload: "刷新命中",
       pause: "暂停",
@@ -1901,7 +1903,7 @@ export default {
     pcenter: {
       pickModule: "选策略模块",
       secretPlaceholder: "留空表示不变（已配置不回显）",
-      loadFailed: "模块配置加载失败",
+      loadFailed: "策略模块加载失败",
       saveFailed: "策略保存失败",
       deleteFailed: "策略删除失败",
       savedApplied: "已保存并生效",

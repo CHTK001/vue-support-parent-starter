@@ -42,5 +42,18 @@ export function createBigScreenRoutes(options: BigScreenRoutesOptions = {}): Rou
         ...(activeMenu ? { activeMenu } : {}),
       },
     },
+    {
+      // 独立展厅页：meta.standalone 注册为顶层路由（不套侧栏/顶栏/页签），
+      // 供顶栏/入口「独立页面」档在新浏览器标签打开——共享同源登录态即被守卫放行、不跳登录。
+      path: "/bigscreen-standalone",
+      name: "BigScreenGalleryStandalone",
+      component: () => import("../components/BigScreenGallery.vue"),
+      meta: {
+        title: "可视化大屏",
+        showLink: false,
+        standalone: true,
+        rank,
+      },
+    },
   ];
 }

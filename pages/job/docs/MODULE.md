@@ -1,4 +1,4 @@
-模块：@pages/job｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/job｜构建：package.json｜最后更新：2026-12-21
+模块：@pages/job｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/job｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -30,6 +30,8 @@
 | 本模块无 SPI 提供与消费 | - | - | @pages/job | 不支持 | 前端页面包无 `META-INF/extensions` 索引与 `@Spi` 实现；脚本引擎经后端治理接口 `/glue/engines` 运行时枚举，不在前端注册 SPI |
 
 ## 4. 任务：已完成
+
+- 调度台账执行类型收纳（2026-12-22）：源码改动与编码检查已完成；定向 vue-tsc 仍被既有 `ReTable.vue` 与 `RedisManageView.vue` 类型错误阻断，真实浏览器复验待共享环境可用。
 
 - ~~补实模块文档（功能矩阵/SPI 矩阵按源码扫描填充）~~（2026-12-14，证据：路由树 `src/routes/index.ts` 四页 + ovx 隐藏路由、`src/api/jobApi.ts` 全部出口、`src/index.ts` 本地视图映射逐项核对；编码无 BOM）
 - ~~调度总览卡片间距核对（源码）~~（2026-12-15，证据：HEAD 已含 `.ov-body` 纵向间距；任务类型常量已入库，弹层接线未落，见 §5）

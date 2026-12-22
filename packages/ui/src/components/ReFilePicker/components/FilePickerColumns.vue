@@ -307,7 +307,7 @@ defineExpose({ handleKey });
 }
 
 .rfp-columns__state.is-error {
-  color: var(--el-color-danger);
+  color: var(--pulse-alarm);
   word-break: break-all;
 }
 
@@ -328,8 +328,8 @@ defineExpose({ handleKey });
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background var(--el-transition-duration, 0.12s), border-color var(--el-transition-duration, 0.12s),
-    box-shadow var(--el-transition-duration, 0.12s);
+  transition: background var(--ease-out, 0.15s), border-color var(--ease-out, 0.15s),
+    box-shadow var(--ease-out, 0.15s);
 }
 
 .rfp-columns__row:hover,

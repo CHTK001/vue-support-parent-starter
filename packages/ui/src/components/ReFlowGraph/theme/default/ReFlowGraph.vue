@@ -759,14 +759,14 @@ onBeforeUnmount(() => {
 let applied = sigOf({ nodes: [], edges: [] });
 
 watch(
-  () => props.data,
-  () => {
+  () => sigOf(props.data ?? { nodes: [], edges: [] }),
+  (next) => {
     if (!engine.value) return;
+    // 只监听不可变的业务结构签名，不深度遍历 Baklava 的第三方节点对象。
+    // Baklava 自己挂载 Vue 子应用并镜像节点视觉字段；深度 watch 会把这些内部
+    // 初始化变更重新带回宿主响应式链，形成「change → props.data → deep watch」递归。
     // 计数先刷：签名相同只说明「图没换」，不代表「上一轮灌图的统计已经落过」。
-    // 灌图可能发生在 onReady 内部（引擎直写、绕开 prop），那一次统计是在
-    // 构造函数里跑的、engine.value 尚未赋值，属于空转，这里必须补一次。
     syncStat();
-    const next = sigOf(props.data ?? { nodes: [], edges: [] });
     if (next === applied) return;
     applied = next;
     engine.value.setData(props.data ?? { nodes: [], edges: [] });

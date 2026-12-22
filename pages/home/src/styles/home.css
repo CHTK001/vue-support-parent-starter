@@ -528,3 +528,38 @@
   font-size: 12px;
   color: var(--text-tertiary);
 }
+
+/* Mosaic：真实图片优先的马赛克画廊，信息作为每块下方的注释。 */
+.hm-layout--mosaic .hm-feed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  align-content: start;
+  padding: 16px;
+  gap: 14px;
+}
+
+.hm-layout--mosaic .hm-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.hm-layout--mosaic .hm-strip {
+  flex: 0 0 auto;
+  height: 220px;
+  padding: 8px;
+}
+
+.hm-layout--mosaic .hm-info {
+  flex: 1 1 auto;
+  width: auto;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 12px 12px;
+}
+
+.hm-layout--mosaic .hm-meta {
+  grid-template-columns: 1fr 1fr;
+}

@@ -36,29 +36,29 @@ withDefaults(
 
 <style lang="scss" scoped>
 .header-box {
-  position: relative; /* 为绝对定位的子元素提供参考 */
+  position: relative;
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  min-width: 0;
   height: $aside-header-height;
 
   .header-left {
     display: flex;
-    flex: 1; /* 允许左侧区域伸缩 */
+    flex: 1 1 auto; /* 允许左侧区域伸缩，同时给右侧工具栏留出真实空间 */
     align-items: center;
     min-width: 0; /* 重要：允许内容溢出 */
-    overflow: hidden; /* 保留hidden防止内容溢出 */
+    overflow: hidden;
     white-space: nowrap;
     z-index: 1; /* 确保在 Toolbar 下方 */
   }
 
-  /* 让 Toolbar 覆盖在 header-left 上方（毛玻璃样式由 Toolbar 组件自身提供） */
+  /* 工具栏参与正常 flex 排布，避免覆盖面包屑和页面标题 */
   :deep(.header-right) {
-    position: absolute;
-    top: 50%;
-    right: 0px;
-    z-index: 10;
+    position: static;
+    flex: 0 0 auto;
     height: 40px;
-    transform: translateY(-50%);
+    transform: none;
   }
 }
 </style>

@@ -1,9 +1,10 @@
 <!--
   顶栏大屏入口图标
   - 显隐：app.yaml other.bigscreen.enable 且用户具备「监控管理」权限（见 headerItems.ts）
-  - 点击在当前页弹出层内展示大屏展厅（页面由应用入口经 bigscreenRegistry 注册，
-    monitor 注册的是 @pages/bigscreen 的 BigScreenGallery）
-  - 不新开窗口、不跳页；未注册时只显示明确空态
+  - 弹出类型 other.bigscreen.popupType（默认 page）：
+      · page   ：点击在新浏览器标签页打开大屏展厅路由（other.bigscreen.url，默认 /bigscreen）
+      · dialog ：点击在当前页弹出层内展示大屏展厅（页面由应用入口经 bigscreenRegistry 注册，
+                 monitor 注册的是 @pages/bigscreen 的 BigScreenGallery；未注册时只显示明确空态）
   - 无边框线图标，悬停浅色底（与顶栏搜索/铃铛/齿轮一致）
   - tooltip 只能用默认插槽（本版本 Element Plus 无 #trigger 插槽，具名插槽不会渲染）：
     trigger 克隆会吞掉声明式 aria，故挂载后手动把开合态同步到真实 button 上。
@@ -14,7 +15,7 @@
       ref="triggerRef"
       type="button"
       class="bigscreen-trigger"
-      aria-haspopup="dialog"
+      :aria-haspopup="popupType === 'dialog' ? 'dialog' : undefined"
       :aria-expanded="visible"
       :aria-label="$t('header.bigscreen')"
       @click="open"
@@ -82,14 +83,21 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect, type Component } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect, type Component } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
+import { getConfig } from "@repo/config";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
 import { monitorMenuAccess } from "./headerPermissions";
 
 const { t } = useI18n();
+const router = useRouter();
+
+/** 顶栏大屏入口配置：popupType=page（默认，新标签打开）/ dialog（当前页弹框） */
+const bigscreenCfg = computed(() => getConfig().other.bigscreen);
+const popupType = computed(() => bigscreenCfg.value?.popupType ?? "page");
 
 const visible = ref(false);
 const loading = ref(false);
@@ -131,7 +139,12 @@ function syncTriggerExpanded(): void {
   if (!el) return;
   const want = visible.value ? "true" : "false";
   if (el.getAttribute("aria-expanded") !== want) el.setAttribute("aria-expanded", want);
-  if (el.getAttribute("aria-haspopup") !== "dialog") el.setAttribute("aria-haspopup", "dialog");
+  // 仅弹框模式声明 aria-haspopup=dialog；新标签页模式是开新窗口，不声明 haspopup。
+  if (popupType.value === "dialog") {
+    if (el.getAttribute("aria-haspopup") !== "dialog") el.setAttribute("aria-haspopup", "dialog");
+  } else if (el.hasAttribute("aria-haspopup")) {
+    el.removeAttribute("aria-haspopup");
+  }
 }
 
 watch(visible, () => {
@@ -159,12 +172,39 @@ watch(monitorMenuAccess, (allowed) => {
 });
 
 /**
- * 打开大屏弹层。
- * - 已解析过页面则直接复用（弹层关闭后仍缓存组件定义）；
- * - 首次打开按注册表懒加载，失败把真实原因显示在弹层里。
+ * 在新浏览器标签页打开大屏展厅路由（popupType=page）。
+ * 用 router.resolve 生成含 base / hash 模式的正确 href，再转绝对地址后 window.open。
+ */
+function openInNewTab(): void {
+  // 独立页面档：优先无壳 standalone 路由（不被守卫套壳/跳登录），回退展厅路由
+  const url = bigscreenCfg.value?.standaloneUrl || bigscreenCfg.value?.url || "/bigscreen";
+  const features = bigscreenCfg.value?.windowFeatures || "";
+  let href = url;
+  try {
+    href = router.resolve({ path: url }).href || url;
+  } catch {
+    href = url;
+  }
+  let abs = href;
+  try {
+    abs = new URL(href, window.location.href).href;
+  } catch {
+    abs = href;
+  }
+  window.open(abs, "_blank", features);
+}
+
+/**
+ * 打开大屏入口。
+ * - popupType=page（默认）：新标签页打开展厅路由，不弹当前页弹框；
+ * - popupType=dialog：当前页弹框展示，已解析过页面则复用，失败把真实原因显示在弹层里。
  */
 function open(): void {
   if (!monitorMenuAccess.value) return;
+  if (popupType.value === "page") {
+    openInNewTab();
+    return;
+  }
   visible.value = true;
   if (loading.value) return;
   const load = readHeaderBigscreenLoader();

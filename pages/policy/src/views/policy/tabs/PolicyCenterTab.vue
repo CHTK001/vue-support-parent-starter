@@ -24,7 +24,6 @@ import {
   getPolicyCenterHealth,
   importPolicyCenter,
   listPolicyCenterAudit,
-  listPolicyCenterModules,
   listPolicyCenterRows,
   listPolicyCenterSnapshots,
   rollbackPolicyCenter,
@@ -50,7 +49,10 @@ import ReTag from "@repo/ui/re-tag";
 import PolicyReplayGraph from "./PolicyReplayGraph.vue";
 
 const { t } = useI18n();
-const props = withDefaults(defineProps<{ module?: string }>(), { module: "" });
+const props = withDefaults(defineProps<{ module?: string; modules: PolicyCenterModule[] }>(), {
+  module: "",
+  modules: () => [],
+});
 /** 首次加载返回前不展示空态 */
 const { ready, markReady } = useFirstLoadGuard();
 
@@ -88,7 +90,6 @@ function handleReplaySelect(at: string): void {
 const loading = ref(false);
 const activeModule = ref("");
 /** 深链请求的模块（列表尚未加载时暂存，load 完成后补选） */
-const pendingModule = ref("");
 /** 当前模块表单值（键 → 编辑态值，布尔以 boolean 承载） */
 const form = reactive<Record<string, unknown>>({});
 /** 正在保存的模块键；null 表示没有保存进行中 */
@@ -156,14 +157,6 @@ function moduleNameOf(name: string): string {
   return modules.value.find((m) => m.name === name)?.displayName || name;
 }
 
-/** 单个模块健康角标：需重启 / 未生效 */
-function moduleRestart(name: string): boolean {
-  return health.value.some((h) => h.module === name && h.requiresRestart);
-}
-function moduleFailed(name: string): boolean {
-  return health.value.some((h) => h.module === name && !h.applied && !h.requiresRestart);
-}
-
 const moduleKeys = computed(() => currentModule.value?.keys ?? []);
 
 /** 台账行列（registered 为前端派生列：模块是否已注册，孤儿行据此标未生效） */
@@ -218,8 +211,7 @@ function fillForm(config: Record<string, unknown>): void {
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [mods, rowList] = await Promise.all([listPolicyCenterModules(), listPolicyCenterRows()]);
-    modules.value = mods.data ?? [];
+    const rowList = await listPolicyCenterRows();
     const registeredNames = new Set(modules.value.map((m) => m.name));
     rows.value = (rowList.data ?? []).map((row) => ({
       ...row,
@@ -228,11 +220,6 @@ async function load(): Promise<void> {
     }));
     if (!activeModule.value && modules.value.length > 0) {
       activeModule.value = modules.value[0].name;
-    }
-    // 深链竞态：模块列表未到达前 selectModule 会落到 pending，这里补上
-    if (pendingModule.value && modules.value.some((m) => m.name === pendingModule.value)) {
-      activeModule.value = pendingModule.value;
-      pendingModule.value = "";
     }
     syncFormFromModule();
     try {
@@ -260,13 +247,6 @@ async function load(): Promise<void> {
 function syncFormFromModule(): void {
   const mod = currentModule.value;
   fillForm(mod ? mod.config : {});
-}
-
-function handleModuleChange(name: string): void {
-  activeModule.value = name;
-  pendingModule.value = "";
-  syncFormFromModule();
-  lastResult.value = null;
 }
 
 /**
@@ -534,26 +514,32 @@ onBeforeUnmount(() => {
 });
 
 watch(
-  () => props.module,
-  (module) => {
-    if (module) selectModule(module);
+  () => props.modules,
+  (moduleRows) => {
+    modules.value = moduleRows;
+    const registeredNames = new Set(moduleRows.map((row) => row.name));
+    rows.value = rows.value.map((row) => ({ ...row, registered: registeredNames.has(row.module) }));
+    if (moduleRows.length > 0) {
+      activeModule.value = props.module && registeredNames.has(props.module) ? props.module : moduleRows[0].name;
+    }
+    syncFormFromModule();
   },
   { immediate: true },
 );
 
-/** 供父级深链：选中模块并灌表单（模块列表未加载时记 pending，load 完成后补选） */
-function selectModule(name: string): void {
-  if (modules.value.some((m) => m.name === name)) {
-    activeModule.value = name;
-    syncFormFromModule();
-    lastResult.value = null;
-    pendingModule.value = "";
-    return;
-  }
-  pendingModule.value = name;
-}
+watch(
+  () => props.module,
+  (module) => {
+    if (module && modules.value.some((item) => item.name === module)) {
+      activeModule.value = module;
+      syncFormFromModule();
+      lastResult.value = null;
+    }
+  },
+  { immediate: true },
+);
 
-defineExpose({ reload: load, selectModule });
+defineExpose({ reload: load });
 
 void load();
 </script>
@@ -809,61 +795,6 @@ void load();
   flex-direction: column;
 }
 
-.pcenter__layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  min-height: 0;
-}
-
-/* 左侧模块菜单：组件化菜单项，替代原来的模块下拉 */
-.pcenter__rail {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-container);
-}
-
-.pcenter__rail-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.pcenter__rail-item:hover:not(.is-active) {
-  background: var(--bg-fill);
-  color: var(--text-primary);
-}
-
-.pcenter__rail-item.is-active {
-  border-color: var(--brand-500);
-  background: var(--brand-50);
-  color: var(--brand-600);
-}
-
-.pcenter__rail-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pcenter__main {
   display: flex;
   flex-direction: column;
@@ -900,12 +831,6 @@ void load();
   font-family: var(--font-family-mono, monospace);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media screen and (max-width: 768px) {
-  .pcenter__layout { grid-template-columns: 1fr; }
-  .pcenter__rail { flex-direction: row; overflow-x: auto; align-items: stretch; }
-  .pcenter__rail-item { flex: none; }
 }
 
 .pcenter__spacer {

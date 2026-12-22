@@ -430,6 +430,7 @@ function setViewMode(mode: "gallery" | "grid"): void {
   }
 }
 
+
 /* ==================== 生命周期 ==================== */
 
 onMounted(() => {
@@ -448,9 +449,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="hm-page">
-    <!-- 顶部工具栏 -->
-    <header class="hm-toolbar">
+  <div class="hm-page hm-layout--mosaic" :class="{ 'is-grid': viewMode === 'grid' }" data-layout="mosaic">
+    <!-- 页面内容工具区：不使用页面 header，布局壳负责全局导航。 -->
+    <div class="hm-toolbar">
       <el-input
         v-model="keyword"
         class="hm-toolbar__search"
@@ -509,7 +510,7 @@ onBeforeUnmount(() => {
         notifyOnReselect
         @change="setViewMode($event as 'gallery' | 'grid')"
       />
-    </header>
+    </div>
 
     <!-- 任务画廊 -->
     <main class="hm-feed" :class="{ 'hm-feed--grid': viewMode === 'grid' }" @scroll="onFeedScroll">

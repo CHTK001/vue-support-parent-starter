@@ -7,17 +7,8 @@
  * activate/open，键盘高亮行由 activeIndex 驱动并自动滚入可视区。</p>
  */
 import { nextTick, ref, watch } from "vue";
-import {
-  Document,
-  Files,
-  Folder,
-  FolderOpened,
-  Headset,
-  Loading,
-  Picture,
-  VideoPlay,
-  WarningFilled,
-} from "@element-plus/icons-vue";
+import { Loading, WarningFilled } from "@element-plus/icons-vue";
+import { resolveFileIcon } from "@repo/assets/file-icons";
 import type { FilePickerColumn, FilePickerItem, FilePickerSortKey, FilePickerViewMode } from "../types";
 import { fileKindOf, fileTypeText, formatSize, formatTime } from "../utils";
 
@@ -36,10 +27,13 @@ const props = defineProps<{
   canSelect: (item: FilePickerItem) => boolean;
   /** 视图模式：详细信息 / 大图标 / 中图标 / 小图标 */
   viewMode: FilePickerViewMode;
+  /** 是否还有未渲染的行（滚动分页：接近底部时触发 load-more） */
+  hasMore?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "sort", key: FilePickerSortKey): void;
+  (e: "load-more"): void;
   (e: "activate", item: FilePickerItem, index: number, event?: MouseEvent): void;
   (e: "open", item: FilePickerItem): void;
   (e: "navigate", path: string): void;
@@ -49,8 +43,23 @@ const emit = defineEmits<{
 
 const detailsRef = ref<HTMLElement | null>(null);
 
+/** 滚动到接近底部（距底 ≤ 80px）且还有未渲染行时，通知父级再加载一页 */
+const LOAD_MORE_THRESHOLD = 80;
+const onScroll = (event: Event): void => {
+  if (!props.hasMore) return;
+  const el = event.target as HTMLElement | null;
+  if (!el) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - LOAD_MORE_THRESHOLD) {
+    emit("load-more");
+  }
+};
+
 const sortArrow = (key: FilePickerSortKey): string =>
   props.sortKey === key ? (props.sortAsc ? "↑" : "↓") : "";
+
+/** 用项目内置 Fluent 文件图标（Windows 资源管理器风格）替换 Element Plus 图标 */
+const iconOf = (item: FilePickerItem): string =>
+  resolveFileIcon({ name: item.name, directory: item.isDir, kind: fileKindOf(item) });
 
 /** 键盘高亮行变化时滚入可视区（焦点同步由 moveActive 负责） */
 watch(
@@ -193,7 +202,7 @@ defineExpose({ moveActive });
           </button>
         </div>
 
-        <div ref="detailsRef" class="rfp-details">
+        <div ref="detailsRef" class="rfp-details" @scroll.passive="onScroll">
           <button
             v-if="parentEntry"
             type="button"
@@ -202,7 +211,7 @@ defineExpose({ moveActive });
             @click="emit('navigate', parentEntry.key)"
           >
             <span class="rfp-details__name">
-              <el-icon :size="16" class="rfp-file-icon rfp-file-icon--dir"><FolderOpened /></el-icon>
+              <img :src="resolveFileIcon({ directory: true })" class="rfp-file-icon" alt="" aria-hidden="true" />
               <span>..</span>
             </span>
             <span class="rfp-details__time">-</span>
@@ -231,23 +240,20 @@ defineExpose({ moveActive });
           >
             <span class="rfp-details__name">
               <img v-if="!item.isDir && item.thumbnail" :src="item.thumbnail" class="rfp-details__thumb" alt="" />
-              <el-icon v-else-if="item.isDir" :size="16" class="rfp-file-icon rfp-file-icon--dir"><Folder /></el-icon>
-              <el-icon v-else-if="fileKindOf(item) === 'image'" :size="16" class="rfp-file-icon rfp-file-icon--image"><Picture /></el-icon>
-              <el-icon v-else-if="fileKindOf(item) === 'video'" :size="16" class="rfp-file-icon rfp-file-icon--video"><VideoPlay /></el-icon>
-              <el-icon v-else-if="fileKindOf(item) === 'audio'" :size="16" class="rfp-file-icon rfp-file-icon--audio"><Headset /></el-icon>
-              <el-icon v-else-if="fileKindOf(item) === 'pdf'" :size="16" class="rfp-file-icon rfp-file-icon--pdf"><Document /></el-icon>
-              <el-icon v-else :size="16" class="rfp-file-icon"><Files /></el-icon>
+              <img v-else :src="iconOf(item)" class="rfp-file-icon" alt="" aria-hidden="true" />
               <span class="rfp-details__name-text" :class="{ 'is-dir': item.isDir }">{{ item.name }}</span>
             </span>
             <span class="rfp-details__time">{{ formatTime(item.updatedAt) }}</span>
             <span class="rfp-details__type">{{ item.isDir ? "文件夹" : fileTypeText(item.name) }}</span>
             <span class="rfp-details__size">{{ item.isDir ? "-" : formatSize(item.size) }}</span>
           </button>
+
+          <div v-if="hasMore" class="rfp-more" role="status">向下滚动加载更多…</div>
         </div>
       </template>
 
       <!-- 大 / 中 / 小图标 -->
-      <div v-else ref="detailsRef" class="rfp-grid" :class="`rfp-grid--${viewMode}`">
+      <div v-else ref="detailsRef" class="rfp-grid" :class="`rfp-grid--${viewMode}`" @scroll.passive="onScroll">
         <button
           v-if="parentEntry"
           type="button"
@@ -256,7 +262,7 @@ defineExpose({ moveActive });
           @click="emit('navigate', parentEntry.key)"
         >
           <span class="rfp-grid__thumb">
-            <el-icon class="rfp-grid__icon rfp-file-icon rfp-file-icon--dir"><FolderOpened /></el-icon>
+            <img :src="resolveFileIcon({ directory: true })" class="rfp-grid__icon" alt="" aria-hidden="true" />
           </span>
           <span class="rfp-grid__name is-dir">..</span>
           <span v-if="viewMode !== 'smallIcons'" class="rfp-grid__meta">上级目录</span>
@@ -288,18 +294,14 @@ defineExpose({ moveActive });
               class="rfp-grid__thumb-img rfp-details__thumb"
               alt=""
             />
-            <el-icon v-else-if="item.isDir" class="rfp-grid__icon rfp-file-icon rfp-file-icon--dir"><Folder /></el-icon>
-            <el-icon v-else-if="fileKindOf(item) === 'image'" class="rfp-grid__icon rfp-file-icon rfp-file-icon--image"><Picture /></el-icon>
-            <el-icon v-else-if="fileKindOf(item) === 'video'" class="rfp-grid__icon rfp-file-icon rfp-file-icon--video"><VideoPlay /></el-icon>
-            <el-icon v-else-if="fileKindOf(item) === 'audio'" class="rfp-grid__icon rfp-file-icon rfp-file-icon--audio"><Headset /></el-icon>
-            <el-icon v-else-if="fileKindOf(item) === 'pdf'" class="rfp-grid__icon rfp-file-icon rfp-file-icon--pdf"><Document /></el-icon>
-            <el-icon v-else class="rfp-grid__icon rfp-file-icon"><Files /></el-icon>
+            <img v-else :src="iconOf(item)" class="rfp-grid__icon" alt="" aria-hidden="true" />
           </span>
           <span class="rfp-grid__name" :class="{ 'is-dir': item.isDir }">{{ item.name }}</span>
           <span v-if="viewMode !== 'smallIcons'" class="rfp-grid__meta">
             {{ item.isDir ? "" : formatSize(item.size) }}
           </span>
         </button>
+        <div v-if="hasMore" class="rfp-more rfp-more--grid" role="status">向下滚动加载更多…</div>
       </div>
 
       <div v-if="!rows.length && !searching" class="rfp-main__hint">当前目录为空</div>
@@ -307,7 +309,7 @@ defineExpose({ moveActive });
 
     <div v-else-if="!loading" class="rfp-main__state">
       <slot name="empty">
-        <el-icon :size="40" class="rfp-main__empty-icon"><FolderOpened /></el-icon>
+        <img :src="resolveFileIcon({ directory: true })" class="rfp-main__empty-icon" alt="" aria-hidden="true" />
         <span>{{ searching ? "未找到匹配项" : "当前目录为空" }}</span>
       </slot>
     </div>
@@ -379,7 +381,9 @@ defineExpose({ moveActive });
 }
 
 .rfp-main__empty-icon {
-  color: var(--el-text-color-placeholder);
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
 }
 
 .rfp-main__state .is-spin {
@@ -387,7 +391,7 @@ defineExpose({ moveActive });
 }
 
 .rfp-main__state--error {
-  color: var(--el-color-danger);
+  color: var(--pulse-alarm);
   text-align: center;
   padding: 24px;
 }
@@ -501,12 +505,23 @@ defineExpose({ moveActive });
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--el-transition-duration, 0.12s), border-color var(--el-transition-duration, 0.12s),
-    box-shadow var(--el-transition-duration, 0.12s);
+  transition: background var(--ease-out, 0.15s), border-color var(--ease-out, 0.15s),
+    box-shadow var(--ease-out, 0.15s);
 }
 
 .rfp-details__row:hover {
   background: var(--rfp-hover);
+}
+
+/* 滚动分页提示条：还有未渲染行时贴在列表底部 */
+.rfp-more {
+  padding: 10px 0 12px;
+  text-align: center;
+  color: var(--rfp-text-weak);
+  font-size: 12px;
+}
+.rfp-more--grid {
+  grid-column: 1 / -1;
 }
 
 /* 目录模式下的文件：仅用于确认「目标目录里有什么」，不可选 */
@@ -563,30 +578,12 @@ defineExpose({ moveActive });
   font-weight: 500;
 }
 
-/* 图标按类型着色：文件夹暖黄、图片绿、视频紫、音频橙、PDF 红 */
+/* 内置 Fluent 文件图标（Windows 资源管理器风格）：固定尺寸，保留原始配色 */
 .rfp-file-icon {
   flex-shrink: 0;
-  color: var(--el-text-color-secondary);
-}
-
-.rfp-file-icon--dir {
-  color: var(--rfp-folder);
-}
-
-.rfp-file-icon--image {
-  color: var(--el-color-success);
-}
-
-.rfp-file-icon--video {
-  color: #8b5cf6;
-}
-
-.rfp-file-icon--audio {
-  color: var(--el-color-warning);
-}
-
-.rfp-file-icon--pdf {
-  color: var(--el-color-danger);
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 
 .rfp-details__name-text {
@@ -607,7 +604,7 @@ defineExpose({ moveActive });
   flex-shrink: 0;
   object-fit: cover;
   border-radius: 3px;
-  background: var(--el-fill-color-light);
+  background: var(--bg-fill);
 }
 
 .rfp-details__type,
@@ -712,10 +709,12 @@ defineExpose({ moveActive });
 
 .rfp-grid__icon {
   flex-shrink: 0;
+  object-fit: contain;
 }
 
 .rfp-grid--largeIcons .rfp-grid__icon {
-  font-size: 68px;
+  width: 68px;
+  height: 68px;
 }
 
 .rfp-grid--mediumIcons .rfp-grid__thumb {
@@ -724,7 +723,8 @@ defineExpose({ moveActive });
 }
 
 .rfp-grid--mediumIcons .rfp-grid__icon {
-  font-size: 42px;
+  width: 42px;
+  height: 42px;
 }
 
 .rfp-grid__name {
@@ -767,7 +767,8 @@ defineExpose({ moveActive });
 }
 
 .rfp-grid--smallIcons .rfp-grid__icon {
-  font-size: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .rfp-grid--smallIcons .rfp-grid__name {

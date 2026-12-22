@@ -482,9 +482,12 @@ onBeforeUnmount(releaseLogos);
 }
 .sw-provider-filters__keyword { flex: 1 1 200px; min-width: 160px; }
 .sw-provider-filters > .el-segmented,
-.sw-provider-filters > .re-segmented { flex: 0 0 auto; }
+.sw-provider-filters > .re-segmented { flex: 0 0 auto; height: 36px; }
 .sw-provider-filters > .re-button__tip-wrap,
-.sw-provider-filters > button { flex: 0 0 auto; }
+.sw-provider-filters > button { flex: 0 0 auto; margin: 0; }
+.sw-provider-filters > .re-button__tip-wrap :deep(.rs-btn) { height: 36px; }
+.sw-provider-filters__keyword :deep(.rm-input-wrap),
+.sw-provider-filters__keyword :deep(.el-input__wrapper) { height: 36px; }
 .sw-provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

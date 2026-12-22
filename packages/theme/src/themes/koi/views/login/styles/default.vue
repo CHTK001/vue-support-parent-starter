@@ -272,13 +272,6 @@ html.dark .orb { opacity: 0.5; }
 .brand-logo-wrap {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--el-bg-color);
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.15),
-    0 0 0 2px rgba(255, 255, 255, 0.4);
-  padding: 3px;
   line-height: 0;
 }
 
@@ -286,7 +279,7 @@ html.dark .orb { opacity: 0.5; }
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 11px;
+  object-fit: contain;
 }
 
 .brand-text {

@@ -225,13 +225,17 @@ const copySample = (): void => void copy(sampleText.value, "接入示例");
 <style scoped>
 .insp {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 14px;
+  min-height: 0;
   height: 100%;
   padding: 16px;
   overflow-y: auto;
-  border-left: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
   background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
 }
 
 .insp__head-main {

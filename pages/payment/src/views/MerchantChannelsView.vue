@@ -270,18 +270,29 @@ async function submitMerchant(): Promise<void> {
   }
 }
 
-/** 商户激活/停用 */
+/**
+ * 商户开通/关闭支付。
+ *
+ * <p>开通 = 允许该商户收款，需要先确认；关闭会立即中断该商户全部收款，
+ * 确认框写明后果，避免误点导致线上支付中断。</p>
+ */
 async function onMerchantOperate(
   row: MerchantVO,
   action: "activate" | "deactivate",
 ): Promise<void> {
   if (merchantBusyId.value !== null) return;
-  const label = action === "activate" ? "激活" : "停用";
+  const label = action === "activate" ? "开通" : "关闭";
   try {
     await ElMessageBox.confirm(
-      `确认${label}商户「${row.merchantName}」？`,
-      `${label}商户`,
-      { type: "warning" },
+      action === "activate"
+        ? `确认开通商户「${row.merchantName}」？开通后该商户可对用户收款。`
+        : `确认关闭商户「${row.merchantName}」的支付？关闭后该商户立即停止收款，进行中的下单会失败。`,
+      `${label}支付`,
+      {
+        type: "warning",
+        confirmButtonText: label,
+        cancelButtonText: "取消",
+      },
     );
   } catch {
     return; // 用户取消
@@ -699,8 +710,8 @@ const BOOLEAN_OPTIONS = [
   { label: "开启", value: true },
 ];
 const STATUS_OPTIONS = [
-  { label: "禁用", value: 0 },
-  { label: "启用", value: 1 },
+  { label: "关闭", value: 0 },
+  { label: "开通", value: 1 },
 ];
 const PAYMENT_METHODS = [
   {
@@ -847,6 +858,19 @@ function methodLogoType(name: string): string {
   );
 }
 
+/** 渠道卡片头部的状态标签：与下方分段控件的取值同源（status === 1 为已启用）。 */
+const CHANNEL_STATUS_TAG: Record<MethodState, { label: string; type: TagType }> = {
+  active: { label: "已开通", type: "success" },
+  disabled: { label: "已关闭", type: "info" },
+  unconfigured: { label: "未配置", type: "info" },
+  loading: { label: "读取中", type: "info" },
+  error: { label: "读取失败", type: "danger" },
+};
+
+function channelStatusTag(state: MethodState): { label: string; type: TagType } {
+  return CHANNEL_STATUS_TAG[state];
+}
+
 const methodCards = computed(() =>
   PAYMENT_METHODS.map((method) => ({
     ...method,
@@ -982,6 +1006,29 @@ const channelAdvancedOpen = computed({
   },
 });
 const channelEnabled = computed(() => channelForm.status === 1);
+
+/**
+ * 编辑弹窗内的状态切换：只有「开通」需要二次确认（关闭由用户主动改回，保存即生效）。
+ * 取消时保持原值，分段控件会由 `:model-value` 回弹到当前值。
+ */
+async function onChannelFormStatusChange(
+  value: string | number | boolean,
+): Promise<void> {
+  const next = value === 1 ? 1 : 0;
+  if (next === channelForm.status) return;
+  if (next === 1) {
+    try {
+      await ElMessageBox.confirm(
+        `确认开通「${channelForm.channelName || editingMethod.value.label}」？保存后该商户即可通过此渠道收款。`,
+        "开通渠道",
+        { type: "warning", confirmButtonText: "开通", cancelButtonText: "取消" },
+      );
+    } catch {
+      return;
+    }
+  }
+  channelForm.status = next;
+}
 type RequiredChannelField =
   | "appId"
   | "merchantNo"
@@ -1656,19 +1703,27 @@ function canQueryBalance(channelType: string | null | undefined): boolean {
   return BALANCE_CHANNEL_TYPES.has((channelType ?? "").toUpperCase());
 }
 
-/** 渠道启停 */
+/**
+ * 渠道开通/关闭：写操作先二次确认，关闭会立即中断该渠道收款，确认框写明影响。
+ * 状态切换成功后才由后端回读更新，失败保留原态。
+ */
 async function onChannelOperate(
   row: MerchantChannelVO,
   action: "enable" | "disable",
 ): Promise<void> {
   if (channelOperating.value !== null) return;
-  const label = action === "enable" ? "启用" : "禁用";
+  const label = action === "enable" ? "开通" : "关闭";
+  const name = row.channelName ?? row.channelType;
   try {
     await ElMessageBox.confirm(
-      `确认${label}渠道「${row.channelName ?? row.channelType}」？`,
+      action === "enable"
+        ? `确认开通渠道「${name}」？开通后该商户可通过此渠道收款。`
+        : `确认关闭渠道「${name}」？关闭后该商户立即停止通过此渠道收款，进行中的下单会失败。`,
       `${label}渠道`,
       {
         type: "warning",
+        confirmButtonText: label,
+        cancelButtonText: "取消",
       },
     );
   } catch {
@@ -1903,6 +1958,11 @@ onMounted(() => {
                   <strong>{{ method.label }}</strong
                   ><span class="pay-form-tip">{{ method.description }}</span>
                   <span class="pay-method-card__caps">
+                    <ReTag
+                      size="small"
+                      :type="channelStatusTag(method.state).type"
+                      >{{ channelStatusTag(method.state).label }}</ReTag
+                    >
                     <ReTag
                       size="small"
                       :type="method.support.implemented ? 'success' : 'info'"
@@ -2651,10 +2711,21 @@ onMounted(() => {
         </ReFormItem>
         <ReFormItem label="状态">
           <ReSegmented
-            v-model="channelForm.status"
+            :model-value="channelForm.status"
             :options="STATUS_OPTIONS"
             aria-label="渠道状态"
+            @change="onChannelFormStatusChange"
           />
+          <p
+            v-if="!channelEditing || channelForm.status !== 0"
+            class="pay-form-tip"
+          >
+            {{
+              channelForm.status === 1
+                ? "开通后保存即对用户生效，可随时在此关闭。"
+                : "关闭状态下可保存凭据，之后再到渠道卡片开通。"
+            }}
+          </p>
         </ReFormItem>
         <el-collapse v-model="channelAdvancedOpen" accordion>
           <el-collapse-item title="高级配置" name="advanced">

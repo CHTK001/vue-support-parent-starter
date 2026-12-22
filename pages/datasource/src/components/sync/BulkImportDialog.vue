@@ -267,6 +267,7 @@
     :directory-mode="false"
     initial-path="/"
     :loader="localFileLoader"
+    :preview-url="previewLocalFile"
     @select="onFilePicked"
   />
 </template>
@@ -288,12 +289,13 @@
  */
 import { message } from "@repo/core";
 import { Upload as UploadIcon } from "@element-plus/icons-vue";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { fetchDataSources, fetchDatasourceTables, type DataSourceInfo } from "@pages/datasource";
 import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/components/ReFilePicker/types";
 import ReDialog from "@repo/ui/re-dialog";
 import { fetchLocalFiles, bulkImportCsv, bulkPreviewCsv, type BulkImportPayload, type BulkImportResult } from "../../api/syncTaskApi";
+import { getBlob } from "../../api/request";
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
@@ -305,6 +307,25 @@ const visible = defineModel<boolean>({ default: false });
 const BULK_STEPS = ["选择文件", "预览确认", "导入结果"];
 const step = ref(0);
 const pickerVisible = ref(false);
+let previewObjectUrl = "";
+
+/**
+ * 服务器本地文件预览：浏览器只拿 Blob URL，不把服务端绝对路径暴露给 iframe，
+ * 认证与路径权限由 filesystem-starter 的 `/v2/file/dir/preview` 统一处理。
+ */
+const previewLocalFile = async (item: FilePickerItem): Promise<string> => {
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = "";
+  }
+  const blob = await getBlob("/v2/file/dir/preview", { path: item.key }, { timeoutMs: 30000 });
+  previewObjectUrl = URL.createObjectURL(blob);
+  return previewObjectUrl;
+};
+
+onUnmounted(() => {
+  if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+});
 
 interface BulkTarget {
   key: number;

@@ -51,3 +51,16 @@ export type {
   FlowToolbarPosition,
   FlowToolbarVisibility,
 } from "./internals/types";
+export type {
+  FlowGraphLayout,
+  FlowStageEdge,
+  FlowStageGroup,
+  FlowStageItem,
+  FlowStageKind,
+  FlowStageLayoutOption,
+  FlowStageMeta,
+  FlowStageModel,
+  FlowStageNodeState,
+  FlowStageNodeStates,
+} from "./internals/stage/types";
+export { buildStageFromGraph, flowStageLetter, flowStageRole } from "./internals/stage/types";

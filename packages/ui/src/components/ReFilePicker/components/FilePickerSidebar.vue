@@ -3,53 +3,82 @@
  * ReFilePicker 导航窗格 —— 对齐资源管理器左侧「导航窗格」：
  * 窗口底色、分区标题、文件夹图标、按层级缩进、选中浅蓝高亮。
  */
-import { Folder } from "@element-plus/icons-vue";
+import { ref } from "vue";
+import { ArrowDown, ArrowRight } from "@element-plus/icons-vue";
+import { resolveFileIcon } from "@repo/assets/file-icons";
 import type { FilePickerItem, FilePickerTreeNode } from "../types";
 import { samePath } from "../utils";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   nodes: FilePickerTreeNode[];
   dirs: FilePickerItem[];
   currentPath: string;
-}>();
+  /** 导航窗格宽度（由父级 ResizeHandle 拖拽控制） */
+  width?: number;
+}>(), { width: 224 });
 
 const emit = defineEmits<{ (e: "navigate", path: string): void }>();
 
 const isCurrent = (path: string): boolean => samePath(path, props.currentPath);
+
+/** 「位置」与「当前目录」两个分组各自可折叠 */
+const placesOpen = ref(true);
+const dirsOpen = ref(true);
+const folderIcon = resolveFileIcon({ directory: true });
 </script>
 
 <template>
-  <aside class="rfp-nav">
-    <div class="rfp-nav__title">位置</div>
+  <aside class="rfp-nav" :style="{ width: width + 'px' }">
     <button
-      v-for="node in nodes"
-      :key="node.key"
       type="button"
-      class="rfp-nav__item"
-      :class="{ 'is-active': isCurrent(node.key) }"
-      :style="{ '--rfp-tree-depth': node.depth }"
-      :title="node.key"
-      @click="emit('navigate', node.key)"
+      class="rfp-nav__title"
+      :aria-expanded="placesOpen"
+      @click="placesOpen = !placesOpen"
     >
-      <el-icon :size="15" class="rfp-nav__icon"><Folder /></el-icon>
-      <span class="rfp-nav__label">{{ node.name }}</span>
+      <el-icon :size="12" class="rfp-nav__chev"><ArrowDown v-if="placesOpen" /><ArrowRight v-else /></el-icon>
+      <span>位置</span>
     </button>
+    <template v-if="placesOpen">
+      <button
+        v-for="node in nodes"
+        :key="node.key"
+        type="button"
+        class="rfp-nav__item"
+        :class="{ 'is-active': isCurrent(node.key) }"
+        :style="{ '--rfp-tree-depth': node.depth }"
+        :title="node.key"
+        @click="emit('navigate', node.key)"
+      >
+        <img :src="folderIcon" class="rfp-nav__icon" alt="" aria-hidden="true" />
+        <span class="rfp-nav__label">{{ node.name }}</span>
+      </button>
+    </template>
 
     <template v-if="dirs.length">
-      <div class="rfp-nav__title rfp-nav__title--sub">当前目录</div>
       <button
-        v-for="dir in dirs"
-        :key="dir.key"
         type="button"
-        class="rfp-nav__item rfp-nav__item--child"
-        :class="{ 'is-active': isCurrent(dir.key) }"
-        :title="dir.key"
-        @click="emit('navigate', dir.key)"
+        class="rfp-nav__title rfp-nav__title--sub"
+        :aria-expanded="dirsOpen"
+        @click="dirsOpen = !dirsOpen"
       >
-        <span class="rfp-nav__blank" aria-hidden="true" />
-        <el-icon :size="15" class="rfp-nav__icon"><Folder /></el-icon>
-        <span class="rfp-nav__label">{{ dir.name }}</span>
+        <el-icon :size="12" class="rfp-nav__chev"><ArrowDown v-if="dirsOpen" /><ArrowRight v-else /></el-icon>
+        <span>当前目录</span>
       </button>
+      <template v-if="dirsOpen">
+        <button
+          v-for="dir in dirs"
+          :key="dir.key"
+          type="button"
+          class="rfp-nav__item rfp-nav__item--child"
+          :class="{ 'is-active': isCurrent(dir.key) }"
+          :title="dir.key"
+          @click="emit('navigate', dir.key)"
+        >
+          <span class="rfp-nav__blank" aria-hidden="true" />
+          <img :src="folderIcon" class="rfp-nav__icon" alt="" aria-hidden="true" />
+          <span class="rfp-nav__label">{{ dir.name }}</span>
+        </button>
+      </template>
     </template>
   </aside>
 </template>
@@ -58,7 +87,6 @@ const isCurrent = (path: string): boolean => samePath(path, props.currentPath);
 /* 导航窗格：窗口底色，与右侧内容区用一条竖线分隔 */
 .rfp-nav {
   flex-shrink: 0;
-  width: 200px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -73,12 +101,30 @@ const isCurrent = (path: string): boolean => samePath(path, props.currentPath);
 }
 
 .rfp-nav__title {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
   padding: 8px 8px 4px;
+  border: none;
+  background: transparent;
   color: var(--rfp-text-weak);
+  font-family: inherit;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  opacity: 0.75;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.rfp-nav__title:hover {
+  color: var(--rfp-accent);
+  opacity: 1;
+}
+
+.rfp-nav__chev {
+  flex-shrink: 0;
 }
 
 .rfp-nav__title--sub {
@@ -107,7 +153,7 @@ const isCurrent = (path: string): boolean => samePath(path, props.currentPath);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--el-transition-duration, 0.15s), border-color var(--el-transition-duration, 0.15s);
+  transition: background var(--ease-out, 0.15s), border-color var(--ease-out, 0.15s);
 }
 
 .rfp-nav__item:hover:not(.is-active) {
@@ -140,7 +186,9 @@ const isCurrent = (path: string): boolean => samePath(path, props.currentPath);
 
 .rfp-nav__icon {
   flex-shrink: 0;
-  color: var(--rfp-folder);
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 
 .rfp-nav__label {

@@ -33,6 +33,8 @@ defineOptions({ name: "ReDialog", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
+    /** 布局变体；bare 只保留边框并让内容占满正文。 */
+    layout?: "el" | "modern" | "settings" | "bare";
     title?: string;
     /** 标题下方副标题（可选；不传则与历史渲染完全一致） */
     subtitle?: string;
@@ -115,6 +117,12 @@ const props = withDefaults(
     showFullscreen?: boolean;
     /** headless：隐藏标题栏，右上角圆形悬浮关闭按钮替代 */
     headless?: boolean;
+    /**
+     * 只留边框：不渲染标题栏、窗口壳操作区与底栏，正文零内边距吃满整个弹窗。
+     * 供组件整体嵌入（如 ReFilePicker 自带标题条与底栏）——视觉上是一体边框。
+     * 仍为浮层弹窗（有遮罩 / teleport / v-model 显隐），关闭由业务自己控制。
+     */
+    bare?: boolean;
     /**
      * 内嵌渲染：不弹浮层（无遮罩、不 teleport、不定位），把同一套标题 / 正文 / 底栏
      * 直接渲染在页面容器里，方便把预览、查看器、编辑器等组件嵌进分栏或面板显示。
@@ -235,12 +243,14 @@ const props = withDefaults(
     // 会被 Vue 强转成 false（runtime-core resolvePropValue: isAbsent && !hasDefault → false），
     // 三态里的「未传」将永远不可达；default: undefined 使 hasOwn(default) 成立、跳过强转。
     footerHidden: undefined,
+    layout: "el",
     showClose: true,
     showWindowShell: true,
     showMinimize: false,
     // @deprecated 全屏已合并到最大化：保留 prop 兼容（默认 true 与旧行为一致），实际走最大化入口
     showFullscreen: true,
     headless: false,
+    bare: false,
     embedded: false,
     compact: false,
     headerSize: "normal",
@@ -264,6 +274,9 @@ const props = withDefaults(
     cascade: false,
   },
 );
+
+/** layout="bare" 是对外语义名，bare 布尔属性保留为兼容别名。 */
+const isBare = computed(() => props.bare || props.layout === "bare");
 
 /** v-model 控制显隐（与 default 主题 API 对齐） */
 const visible = defineModel<boolean>({ default: false });
@@ -1097,6 +1110,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
       'koi-dialog-free': !!freeRect,
       'koi-dialog--maximized': dialogMaximized,
       'koi-dialog--busy': confirmBusy,
+      'koi-dialog--bare': isBare,
     }"
     :style="shellStyle"
     v-model="localOpen"
@@ -1126,7 +1140,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
       <slot name="header" />
     </template>
     <!-- 无业务 header 时，showWindowShell/headless 使用窗口壳（默认标题 + 壳操作） -->
-    <template v-else-if="showWindowShell || headless" #header>
+    <template v-else-if="(showWindowShell || headless) && !isBare" #header>
       <div class="koi-dialog-custom-header" :class="{ 'is-empty': headless, 'is-maximized': dialogMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick">
         <template v-if="!headless">
           <span class="koi-dialog-header-left">
@@ -1193,7 +1207,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     </template>
     <!-- 底部区域三态：未传=仅业务 #footer 插槽时渲染；false=渲染自带按钮；true=整个不渲染 -->
     <template
-      v-if="footerHidden === false || (footerHidden !== true && !!$slots.footer)"
+      v-if="!isBare && (footerHidden === false || (footerHidden !== true && !!$slots.footer))"
       #footer
     >
       <slot name="footer" v-bind="{ confirm: koiConfirm, cancel: koiCancel, loading: confirmBusy }">
@@ -1554,6 +1568,33 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 .koi-dialog-shell.koi-dialog-hide-body-divider > .el-dialog__body {
   border-top-color: transparent;
+}
+
+/* bare：只留边框。隐藏空 header（ElDialog 默认标题）与 footer，正文零内边距吃满。
+   业务内容（如 ReFilePicker 自带标题条/底栏）自成一体，看不出叠了两个组件。 */
+.koi-dialog-shell.koi-dialog--bare > .el-dialog__header,
+.koi-dialog-shell.koi-dialog--bare > .el-dialog__footer {
+  display: none !important;
+}
+.koi-dialog-shell.koi-dialog--bare > .el-dialog__body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 !important;
+  border-top: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.koi-dialog-shell.koi-dialog--bare > .el-dialog__body > .dialog-content-wrapper {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+.koi-dialog-shell.koi-dialog--bare > .el-dialog__body > .dialog-content-wrapper > * {
+  flex: 1;
+  min-height: 0;
 }
 
 /* 最大化时内容区放开最大高度，允许铺满内缩后的窗口 */

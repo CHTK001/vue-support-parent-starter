@@ -620,23 +620,9 @@
 }
 
 /* ============================================================
-   壳层外观（2026-12-22 用户定版）
-   顶栏与页签条使用页面底色，去掉侧栏/顶栏/页签条的壳层边框，
-   让顶部与页面底色融为一体；内容卡片自身边框保持不变。
-   季节皮肤（春节/像素）与头部反转模式有独立的顶栏配色，不在此覆盖。
+   壳层外观（2026-12-22 定版已按用户要求回退）
+   默认皮肤（非季节皮肤 / 非头部反转）恢复顶栏与页签条的白色实底
+   （--koi-surface-header → var(--el-header-bg-color)、.layout-tabs-bar
+   → var(--el-bg-color)）并保留原有分隔边框，侧栏右边框同步恢复。
+   顶栏/页签/侧栏的默认底色与边框由 packages/theme 主题层负责，此处不再覆盖。
    ============================================================ */
-html:not(.skin-spring-festival):not(.skin-pixel):not(.header-inverted) {
-  /* 所有布局的顶栏统一消费 --koi-surface-header */
-  --koi-surface-header: var(--koi-surface-page);
-}
-html:not(.skin-spring-festival):not(.skin-pixel) {
-  --el-aside-border-right-color: transparent;
-}
-html:not(.skin-spring-festival):not(.skin-pixel) .layout-container .layout-group-aside,
-html:not(.skin-spring-festival):not(.skin-pixel) .layout-container .layout-vertical-aside {
-  border-right: 0;
-}
-html:not(.skin-spring-festival):not(.skin-pixel) .layout-tabs-bar {
-  background-color: var(--koi-surface-page);
-  border-top: 0;
-}

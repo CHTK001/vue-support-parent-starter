@@ -21,13 +21,18 @@ import { useDatalakeRealtime } from "../composables/useDatalakeRealtime";
 import { useFlowProgress } from "../composables/useFlowProgress";
 import DlReFlowLayout from "../components/flow/DlReFlowLayout.vue";
 import DlNodeDrawer from "../components/DlNodeDrawer.vue";
+import type { FlowGraphData, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
+import { dlNodeTypes } from "../utils/serviceGraph";
 import {
   buildStageModel,
+  stageGraphData,
+  stageMetaFor,
   STAGE_LAYOUTS,
   type NodeDrawerForm,
   type NodeInitial,
   type StageItem,
   type StageLayout,
+  type StageMeta,
   type StageModel,
 } from "../utils/flowStage";
 import {
@@ -102,6 +107,9 @@ let lastRateAt = 0;
 const pipeline = computed<DatalakePipeline | null>(() => pipelines.value.find((item) => item.id === (service.value?.pipelineId ?? "")) ?? null);
 const runtime = computed(() => service.value?.runtime ?? null);
 const model = computed<StageModel>(() => buildStageModel(service.value ?? EMPTY_SERVICE, pipeline.value?.dsl, subscriptions.value, registeredSinks.value));
+/* ReFlowGraph 原生契约：画布渲染与进度引擎共用同一份 data + nodeTypes + meta（内部同一 buildStageFromGraph 派生） */
+const graphData = computed<FlowGraphData>(() => stageGraphData(service.value ?? EMPTY_SERVICE, pipeline.value?.dsl, subscriptions.value, registeredSinks.value));
+const stageMeta = computed<StageMeta>(() => stageMetaFor(service.value ?? EMPTY_SERVICE, registeredSinks.value, subscriptions.value));
 const stageOptions = computed(() => PIPELINE_STAGES.map((key) => ({ key, label: STAGE_LABELS[key] ?? key })));
 const currentVersionLabel = computed(() => (versions.value.length ? `v${versions.value[0].version}` : "—"));
 const latestSeq = computed(() => (events.value.length ? events.value[0].seq : null));
@@ -581,10 +589,14 @@ onUnmounted(() => {
       <section class="st-main" aria-label="服务编排画布">
         <div class="st-canvas" :class="`is-${layout}`">
           <DlReFlowLayout
-            :model="model"
+            :data="graphData"
+            :node-types="dlNodeTypes"
+            :meta="stageMeta"
             :layout="layout"
             :states="progressStates"
             :picked-id="pickedId"
+            :show-layout-switch="true"
+            @update:layout="setLayout"
             @node-click="onNodeClick"
             @add="onAdd"
           />
@@ -598,28 +610,13 @@ onUnmounted(() => {
             </span>
           </div>
 
-          <!-- 右上浮层：服务操作 + ReFlowGraph 布局切换 -->
+          <!-- 右上浮层：服务操作（ReFlowGraph 布局切换由组件自身渲染，见画布内 rf-switch） -->
           <div class="st-tools">
             <div class="st-actions" role="group" aria-label="服务操作">
               <ReButton size="small" layout="square" :icon="model.running ? 'VideoPause' : 'VideoPlay'" :tip="model.running ? '停止服务' : '启动服务'" :aria-label="model.running ? '停止服务' : '启动服务'" :loading="toggling" @click="toggleRuntime" />
               <ReButton size="small" layout="square" icon="Refresh" tip="刷新服务与编排" aria-label="刷新" :loading="refreshing" @click="manualRefresh" />
               <ReButton size="small" layout="square" icon="Clock" tip="查看本服务的数据历史" aria-label="数据历史" @click="goHistory" />
               <ReButton size="small" layout="square" icon="Back" tip="返回服务管理" aria-label="返回服务管理" @click="goServices" />
-            </div>
-            <div class="st-layouts" role="tablist" aria-label="ReFlowGraph 布局方式">
-              <button
-                v-for="item in STAGE_LAYOUTS"
-                :key="item.key"
-                type="button"
-                role="tab"
-                class="st-layout-btn"
-                :class="{ 'is-on': layout === item.key }"
-                :aria-selected="layout === item.key"
-                :title="`${item.label} · ${item.en}' — ${item.hint}`"
-                @click="setLayout(item.key)"
-              >
-                <b>{{ item.label }}</b><em>{{ item.en }}</em>
-              </button>
             </div>
           </div>
 
@@ -769,24 +766,13 @@ onUnmounted(() => {
 .st-id .st-live.is-off { color: var(--text-tertiary); }
 .st-id .st-live.is-off i { background: var(--pulse-offline); box-shadow: none; }
 
+/* 操作条在顶（第 1 行），ReFlowGraph 内置布局切换器下移一行（交换位置，互不叠压） */
 .st-tools {
   position: absolute; right: 8px; top: 8px; z-index: 5;
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
 }
 .st-actions { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm); }
-.st-layouts { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: var(--shadow-md); }
-.st-layout-btn {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 26px; padding: 0 10px;
-  border: 0; border-radius: 999px; background: transparent;
-  color: var(--text-secondary); font-size: 11.5px; font-weight: 600; cursor: pointer;
-  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-.st-layout-btn b { font-weight: 700; }
-.st-layout-btn em { font-style: normal; font-family: var(--font-family-mono); font-size: 9px; letter-spacing: 0.04em; opacity: 0.62; }
-.st-layout-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.st-layout-btn.is-on { background: var(--brand-500); color: var(--text-inverse); box-shadow: var(--shadow-brand); }
-.st-layout-btn.is-on em { opacity: 0.85; }
+.st-canvas :deep(.rf-switch) { top: 46px; }
 
 /* 右侧：黄金比例卡片列 */
 .st-side { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
@@ -837,7 +823,7 @@ onUnmounted(() => {
 
 /* 实时进度浮层：经过（绿）/ 进行中（橙）/ 有异常（黄）/ 失败（红） */
 .st-progress {
-  position: absolute; left: 12px; top: 46px; z-index: 4;
+  position: absolute; left: 12px; bottom: 12px; z-index: 4;
   width: 270px; display: flex; flex-direction: column; gap: 4px;
   padding: 6px 8px 5px;
   border: 1px solid var(--border-default); border-radius: var(--radius-lg);
@@ -845,7 +831,7 @@ onUnmounted(() => {
   box-shadow: var(--shadow-sm);
   pointer-events: none;
 }
-.st-canvas.is-blueprint .st-progress { top: 64px; }
+.st-canvas.is-blueprint .st-progress { bottom: 12px; }
 .st-progress-head { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 10.5px; line-height: 1.4; color: var(--text-tertiary); white-space: nowrap; }
 .st-progress-head b { flex: 0 0 auto; color: var(--text-secondary); font-weight: 700; letter-spacing: 0.04em; }
 .st-progress-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); align-self: center; }
@@ -896,7 +882,7 @@ onUnmounted(() => {
   .st-boot-side { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-layout-btn, .st-level i, .st-ver-row, .st-progress-track i { transition: none; }
+  .st-level i, .st-ver-row, .st-progress-track i { transition: none; }
   .st-progress-dot { animation: none; }
 }
 </style>

@@ -253,6 +253,46 @@ export function get<T>(url: string, params?: Record<string, unknown>, options?: 
   return request<T>("GET", url, undefined, params, options);
 }
 
+/**
+ * GET 二进制响应，复用同一份登录 / CSRF / 401 处理，但不解包 JSON 信封。
+ * 预览、下载等资源入口用它，避免把 Blob 当成业务 JSON 解析。
+ */
+export async function getBlob(
+  url: string,
+  params?: Record<string, unknown>,
+  options?: RequestOptions,
+): Promise<Blob> {
+  const init: RequestInit = {
+    method: "GET",
+    credentials: "same-origin",
+    headers: { Accept: "*/*" },
+  };
+  const token = getAccessToken();
+  if (token) (init.headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  const timeout = options?.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : DEFAULT_TIMEOUT;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  let response: Response;
+  try {
+    response = await fetch(withQuery(resolve(url), params ?? {}), { ...init, signal: controller.signal });
+  } catch (error) {
+    const aborted = (error as Error)?.name === "AbortError";
+    throw new ApiError(aborted ? `请求超时（${timeout / 1000}s）` : "无法连接采集服务，请确认后端已启动");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.status === 401) {
+    clearAllAuthData();
+    onUnauthorized?.();
+    throw new ApiError("请先登录采集控制台", { code: "401", httpStatus: 401, unauthorized: true });
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new ApiError(text || `请求失败（HTTP ${response.status}）`, { httpStatus: response.status });
+  }
+  return response.blob();
+}
+
 /** POST 提交 */
 export function post<T>(url: string, body?: unknown, params?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
   return request<T>("POST", url, body, params, options);

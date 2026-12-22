@@ -80,11 +80,20 @@ export function isFlowRow(job: JobRuntime): boolean {
   return job.group === COLLECT_FLOW_GROUP && !isScriptJob(job) && flowIdOf(job) > 0;
 }
 
-/** 列表标签用：片段 / 脚本 前缀 + 语言，例如「片段 · Java」「脚本 · Groovy」 */
+/** 执行类型提示与导出共用：任务 · Bean / 片段 · Java / 脚本 · Groovy。 */
 export function glueKindLabel(job: JobRuntime): string {
   const kind = kindOfGlueType(job.glueType);
+  if (kind === "bean") {
+    return "任务 · Bean";
+  }
   const label = glueEngineLabel(engineOfGlueType(job.glueType));
   return kind === "fragment" ? `片段 · ${label}` : `脚本 · ${label}`;
+}
+
+/** 执行类型语义图标，与新建任务的三种形态保持一致。 */
+export function executionKindIcon(job: JobRuntime): string {
+  const kind = kindOfGlueType(job.glueType);
+  return kind === "bean" ? "Box" : kind === "fragment" ? "MagicStick" : "Document";
 }
 
 /** 非流程 / 非脚本行的兜底分组标签：collect-flow 固定成中文「采集流程」，其余分组原样 */

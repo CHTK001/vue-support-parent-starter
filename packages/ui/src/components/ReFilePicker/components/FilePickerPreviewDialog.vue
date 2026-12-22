@@ -91,8 +91,8 @@ const title = computed(() => (props.item ? `预览 · ${props.item.name}` : "预
 .rfp-preview__frame {
   width: 100%;
   height: min(72vh, 720px);
-  border: 1px solid var(--el-border-color-lighter, #e4e4e7);
-  background: #fff;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-container);
 }
 
 .rfp-preview__state {
@@ -102,13 +102,13 @@ const title = computed(() => (props.item ? `预览 · ${props.item.name}` : "预
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
   font-size: 13px;
   text-align: center;
 }
 
 .rfp-preview__state.is-error {
-  color: var(--el-color-danger);
+  color: var(--pulse-alarm);
   flex-direction: column;
 }
 
@@ -123,7 +123,7 @@ const title = computed(() => (props.item ? `预览 · ${props.item.name}` : "预
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--el-color-primary);
+  color: var(--brand-500);
   font-size: 13px;
   text-decoration: none;
 }

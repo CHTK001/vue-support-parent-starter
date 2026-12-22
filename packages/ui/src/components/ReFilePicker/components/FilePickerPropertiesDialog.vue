@@ -75,12 +75,12 @@ const rows = computed<Array<{ label: string; value: string }>>(() => {
 }
 
 .rfp-props__list dt {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
 }
 
 .rfp-props__list dd {
   margin: 0;
-  color: var(--el-text-color-regular, #303133);
+  color: var(--text-primary);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

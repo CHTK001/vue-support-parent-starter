@@ -166,6 +166,7 @@ import type {
   RePaginationMode,
   ReTableColumn,
   ReTableColumnState,
+  ReTableBorder,
   ReTableCacheStorage,
   ReTableFullState,
   ReTableLayout,
@@ -735,9 +736,10 @@ const props = withDefaults(
      * 是否显示表格外边框（默认 true）。
      *
      * <p>页面上有 60 处裸写 {@code border}，此前同样无效（边框实际由
-     * settings.border 默认值决定）。现在显式接收：`:border="false"` 能真正关掉边框。</p>
+     * settings.border 默认值决定）。现在显式接收：`:border="false"` 可关闭外框（vxe 仍保留内部分隔线）；
+     * 传 {@code border="none"} 则关闭全部表格/单元格边框（vxe border--none）。</p>
      */
-    border?: boolean;
+    border?: ReTableBorder;
     /** 内置 ReSearch 搜索区（true=默认配置；传对象可配 filters/title/btnMode 等） */
     search?: boolean | ReTableSearchConfig;
     /** 搜索区与表格的间距（px），0 时搜索与表格连为一体 */

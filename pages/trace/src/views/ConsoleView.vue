@@ -41,6 +41,12 @@ import ReErrorState from "@repo/ui/re-error-state";
 /** 缓冲上限：超出丢弃最旧 */
 const MAX_BUFFER = 1000;
 
+/** 热力墙：24 小时 × 级别网格。桶大小 1 小时，前端按当前过滤收到的日志聚合。 */
+const HEAT_HOURS = 24;
+const HEAT_BUCKET_MS = 60 * 60 * 1000;
+/** 热力墙只统计四个高优先级级别（TRACE 量级高、噪声大，不参与热力）。 */
+const HEAT_LEVELS = ["ERROR", "WARN", "INFO", "DEBUG"] as const;
+
 interface BufferItem {
   seq: number;
   event: LoggerEvent;
@@ -48,14 +54,26 @@ interface BufferItem {
   backfill?: boolean;
 }
 
+/** 时间区间过滤：0 = 未设置（毫秒时间戳）。流本身不接受时间窗（后端 /stream 无 start/end），
+ *  时间窗只对 /events 补拉生效 + 前端缓冲内过滤（收到窗口外的日志不入列）。 */
+const startTs = ref(0);
+const endTs = ref(0);
+
 const router = useRouter();
 const route = useRoute();
 const buffer = ref<BufferItem[]>([]);
 const appInfos = ref<LoggerAppInfo[]>([]);
+/** 热力墙数据：按级别 → 24 桶计数（索引 0 = 24 小时前整点桶，索引 23 = 当前小时）。 */
+const heatCounts = ref<Record<string, number[]>>({});
+/** 贴底锁定：用户上滚即锁定（不自动滚），回到底部恢复自动跟随 */
+const followBottom = ref(true);
+/** 距底判定容差（px）：滚动位置在该范围内仍视为「在底部」 */
+const BOTTOM_SNAP_PX = 24;
 const levelFilter = ref<string[]>([]);
 const appFilter = ref("");
 const instanceFilter = ref("");
 const keyword = ref("");
+const traceFilter = ref("");
 const autoScroll = ref(true);
 const paused = ref(false);
 const connected = ref(false);
@@ -111,6 +129,10 @@ function syncConsoleQueryToUrl(): void {
   if (levelFilter.value.length > 0) query.level = levelFilter.value.join(",");
   const kw = keyword.value.trim();
   if (kw) query.keyword = kw;
+  const tid = traceFilter.value.trim();
+  if (tid) query.traceId = tid;
+  if (startTs.value > 0) query.startTs = String(startTs.value);
+  if (endTs.value > 0) query.endTs = String(endTs.value);
   void router.replace({ query }).catch(() => {});
 }
 
@@ -125,6 +147,11 @@ function presetConsoleFromRoute(): void {
       .map((item) => item.trim())
       .filter((item) => LOG_LEVELS.includes(item));
     keyword.value = String(query.keyword ?? "");
+    traceFilter.value = String(query.traceId ?? "");
+    const start = Number(query.startTs ?? 0);
+    const end = Number(query.endTs ?? 0);
+    startTs.value = Number.isFinite(start) && start > 0 ? start : 0;
+    endTs.value = Number.isFinite(end) && end > 0 ? end : 0;
   } finally {
     syncingFromRoute = false;
   }
@@ -162,6 +189,11 @@ function playBeep(): void {
 }
 
 function pushEvent(event: LoggerEvent): void {
+  // 时间窗过滤：窗口外事件不进缓冲（也计入热力前的过滤，口径一致）
+  const ts = Number(event.ts ?? 0);
+  if (startTs.value > 0 && ts > 0 && ts < startTs.value) return;
+  if (endTs.value > 0 && ts > 0 && ts > endTs.value) return;
+  bumpHeat(event);
   buffer.value.push({ seq: ++seq, event });
   if (buffer.value.length > MAX_BUFFER) {
     buffer.value.splice(0, buffer.value.length - MAX_BUFFER);
@@ -170,6 +202,65 @@ function pushEvent(event: LoggerEvent): void {
     newErrorCount.value++;
     if (soundAlert.value) playBeep();
   }
+}
+
+/** 热力墙计数：把一条日志放进「级别 × 小时桶」；窗口滚动按当前时间重算（过旧桶自然被挤掉）。 */
+function bumpHeat(event: LoggerEvent): void {
+  const level = normLevel(event.level);
+  if (!HEAT_LEVELS.includes(level as (typeof HEAT_LEVELS)[number])) return;
+  const ts = Number(event.ts ?? 0);
+  if (!Number.isFinite(ts) || ts <= 0) return;
+  const now = Date.now();
+  const age = now - ts;
+  if (age < 0 || age >= HEAT_HOURS * HEAT_BUCKET_MS) return; // 未来的（时钟漂移容忍为当前桶）与超过 24h 的不进热力
+  const bucketIdx = HEAT_HOURS - 1 - Math.floor(age / HEAT_BUCKET_MS);
+  const next = { ...heatCounts.value };
+  const row = next[level] ?? Array.from({ length: HEAT_HOURS }, () => 0);
+  row[bucketIdx] = (row[bucketIdx] ?? 0) + 1;
+  next[level] = row;
+  heatCounts.value = next;
+}
+
+/**
+ * 热力墙行数据：固定 24 桶，随「当前小时」滚动对齐；
+ * 每次访问重算桶边界会导致全表重排，这里用 5 分钟粒度的「桶纪元」减少重排频率——
+ * 桶仍按 1 小时聚合，只是纪元切换（跨小时）时才整体平移一次。
+ */
+const heatEpochHour = ref(currentHourIndex());
+function currentHourIndex(): number {
+  return Math.floor(Date.now() / HEAT_BUCKET_MS);
+}
+watch(heatEpochHour, () => {
+  // 跨小时：整体右移一格（最旧桶丢弃），保持 24 桶窗口对齐当前小时
+  const next: Record<string, number[]> = {};
+  for (const [level, row] of Object.entries(heatCounts.value)) {
+    next[level] = [...row.slice(1), 0];
+  }
+  heatCounts.value = next;
+});
+let heatTimer: ReturnType<typeof setInterval> | null = null;
+
+/** 热力墙展示行：级别 × 24 桶（含归一化强度，供模板直接消费） */
+const heatRows = computed(() => {
+  return HEAT_LEVELS.map((level) => {
+    const row = heatCounts.value[level] ?? Array.from({ length: HEAT_HOURS }, () => 0);
+    const max = Math.max(...row, 1);
+    return {
+      level,
+      cells: row.map((count, i) => {
+        const ratio = count / max;
+        return { count, ratio, hour: heatAxisLabel(i) };
+      }),
+    };
+  });
+});
+
+/** 桶 i 的小时标签（轴 + tooltip 共用）：i=23 是当前小时。 */
+function heatAxisLabel(bucketIdx: number): string {
+  const baseHour = heatEpochHour.value - (HEAT_HOURS - 1 - bucketIdx);
+  // 用当天 0 点起算的偏移，跨天也稳定显示 HH:00
+  const label = new Date(baseHour * HEAT_BUCKET_MS);
+  return `${String(label.getHours()).padStart(2, "0")}:00`;
 }
 
 /** 关键字命中切片（与检索页同口径，纯文本切片不用 v-html） */
@@ -224,6 +315,7 @@ function startStream(): void {
     instance: instanceFilter.value || undefined,
     level: levelFilter.value.length > 0 ? levelFilter.value : undefined,
     keyword: keyword.value.trim() || undefined,
+    traceId: traceFilter.value.trim() || undefined,
     onEvent: pushEvent,
     onHeartbeat: () => {
       connected.value = true;
@@ -249,34 +341,60 @@ function startStream(): void {
 }
 
 /** 服务端过滤条件变化：清空旧缓冲并重建流；应用变化收窄实例选项，失效实例过滤复位 */
+function resetStreamState(): void {
+  buffer.value = [];
+  expandedSeq.value = null;
+  newErrorCount.value = 0;
+  heatCounts.value = {};
+  heatEpochHour.value = currentHourIndex();
+  // 重建流/清空缓冲时默认回到贴底跟随，避免用户此前上滚留下「锁定」状态
+  followBottom.value = true;
+}
+
 watch([levelFilter, appFilter, instanceFilter], () => {
   if (syncingFromRoute) return;
   if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
     instanceFilter.value = "";
     return; // 复位会再次触发本 watch，由下一次触发完成重建
   }
-  buffer.value = [];
-  expandedSeq.value = null;
-  newErrorCount.value = 0;
+  resetStreamState();
   syncConsoleQueryToUrl();
   startStream();
 });
 
-/** 关键字防抖重建流：600ms 内连续输入只重连一次 */
+/** 关键字 + traceId + 时间区间：600ms 防抖重建流（traceId 走服务端过滤；时间区间仅前端过滤 + 补拉） */
 let keywordTimer: ReturnType<typeof setTimeout> | null = null;
-watch(keyword, () => {
-  if (syncingFromRoute) return;
+function scheduleFilterRebuild(): void {
   if (keywordTimer) clearTimeout(keywordTimer);
   keywordTimer = setTimeout(() => {
     keywordTimer = null;
     if (!paused.value) {
-      buffer.value = [];
-      expandedSeq.value = null;
-      newErrorCount.value = 0;
+      resetStreamState();
       syncConsoleQueryToUrl();
       startStream();
     }
   }, 600);
+}
+watch(keyword, () => {
+  if (syncingFromRoute) return;
+  scheduleFilterRebuild();
+});
+watch(traceFilter, () => {
+  if (syncingFromRoute) return;
+  scheduleFilterRebuild();
+});
+watch([startTs, endTs], () => {
+  if (syncingFromRoute) return;
+  syncConsoleQueryToUrl();
+  // 时间窗不重建流（/stream 不接受时间参数），只在缓冲里立刻生效
+  const now = Date.now();
+  buffer.value = buffer.value.filter((it) => {
+    const ts = Number(it.event.ts ?? 0);
+    if (!Number.isFinite(ts) || ts <= 0) return true;
+    if (startTs.value > 0 && ts < startTs.value) return false;
+    if (endTs.value > 0 && ts > endTs.value) return false;
+    return true;
+  });
 });
 
 function togglePause(): void {

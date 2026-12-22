@@ -1,22 +1,23 @@
 <script setup lang="ts">
 /**
- * ReFlowGraph 布局 · 蓝图 Blueprint（设计探索方案 04 真实复刻）
+ * ReFlowGraph 舞台布局 · 蓝图 Blueprint（设计探索方案 04 真实复刻）
  *
  * 工程制图：细网格坐标纸 + 角标 + 图签 + 直角零件框（A 采集 / B 处理 / C 投递 / D 订阅）
- * + 正交带箭头导线 + 跨距尺寸标注；数字走 koi 令牌的等宽字体。
+ * + 正交带箭头导线 + 跨距尺寸标注；数字走 koi 令牌的等宽字体；支持实时进度着色。
  */
 import { computed, ref } from "vue";
-import type { StageItem, StageModel, StageNodeState, StageNodeStates } from "../../utils/flowStage";
-import { useStageFrame } from "../../composables/useStageFrame";
+import type { FlowStageItem, FlowStageModel, FlowStageNodeState, FlowStageNodeStates } from "./types";
+import { flowStageLetter, flowStageRole } from "./types";
+import { useStageFrame } from "./useStageFrame";
 
-const props = withDefaults(defineProps<{ model: StageModel; states?: StageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
-const emit = defineEmits<{ (e: "node-click", item: StageItem): void; (e: "add", stage?: string): void }>();
+const props = withDefaults(defineProps<{ model: FlowStageModel; states?: FlowStageNodeStates; pickedId?: string | null }>(), { states: () => ({}), pickedId: null });
+const emit = defineEmits<{ (e: "node-click", item: FlowStageItem): void; (e: "add", stage?: string): void }>();
 
 const flowEl = ref<HTMLElement | null>(null);
 const { w, h } = useStageFrame(flowEl);
 
-interface BpNode { item: StageItem; x: number; y: number; cls: string; no: string; role: string; state?: StageNodeState; }
-interface BpWire { id: string; d: string; hot: boolean; dim: boolean; delay: number; endX: number; endY: number; startX: number; startY: number; state?: StageNodeState; }
+interface BpNode { item: FlowStageItem; x: number; y: number; cls: string; no: string; role: string; state?: FlowStageNodeState; }
+interface BpWire { id: string; d: string; hot: boolean; dim: boolean; delay: number; endX: number; endY: number; startX: number; startY: number; state?: FlowStageNodeState; }
 
 const geo = computed(() => {
   const W = w.value || 1000;
@@ -25,9 +26,9 @@ const geo = computed(() => {
   const baseY = Math.round(H * 0.46);
   const pos = new Map<string, { x: number; y: number }>();
   const nodes: BpNode[] = [];
-  const stateOf = (id: string): StageNodeState | undefined => props.states?.[id];
+  const stateOf = (id: string): FlowStageNodeState | undefined => props.states?.[id];
   // 画线状态取两端节点：失败 > 进行中 > 有异常 > 已通过
-  const edgeState = (from: string, to: string): StageNodeState | undefined => {
+  const edgeState = (from: string, to: string): FlowStageNodeState | undefined => {
     const a = stateOf(from);
     const b = stateOf(to);
     if (a === "failed" || b === "failed") return "failed";
@@ -46,9 +47,9 @@ const geo = computed(() => {
   const nodeW = Math.round(Math.max(68, Math.min(134, spacing - 10)));
   const subW = Math.round(Math.max(70, Math.min(104, nodeW + 2)));
   const dense = nodeW < 86;
-  const halfOf = (item: StageItem) => (item.kind === "subscriber" ? subW / 2 : nodeW / 2);
+  const halfOf = (item: FlowStageItem) => (item.kind === "subscriber" ? subW / 2 : nodeW / 2);
 
-  const cols: Array<{ x: number; spread: number; items: StageItem[] }> = [];
+  const cols: Array<{ x: number; spread: number; items: FlowStageItem[] }> = [];
   cols.push({ x: 0.085, spread: 92, items: m.collectors });
   if (stageN === 1) cols.push({ x: 0.44, spread: 84, items: m.stageItems });
   else m.stageItems.forEach((item, i) => cols.push({ x: stageLo + ((stageHi - stageLo) * i) / Math.max(1, stageN - 1), spread: 84, items: [item] }));
@@ -56,7 +57,7 @@ const geo = computed(() => {
   // 订阅端允许两行折行后更高，列距从 72 放宽到 82，避免上下卡片相碰
   cols.push({ x: 0.92, spread: 82, items: m.subscribers });
 
-  let counter = { A: 0, B: 0, C: 0, D: 0 };
+  const counter = { A: 0, B: 0, C: 0, D: 0 };
   cols.forEach((col) => {
     const list = col.items;
     if (!list.length) return;
@@ -67,16 +68,16 @@ const geo = computed(() => {
       const cy = Math.round(baseY + (i - (n - 1) / 2) * step);
       pos.set(item.id, { x: cx, y: cy });
       // 头部编号行只写「序号 · 角色」（统一 2~3 字，窄节点下也不会被省略号截断）；具体类型 / 阶段在 name 与 impl 行里
-      const role = item.kind === "collector" ? "采集器" : item.kind === "stage" ? (item.placeholder ? "直通" : "处理段") : item.kind === "sink" ? "投递端" : "订阅端";
-      const letter = item.kind === "collector" ? "A" : item.kind === "stage" ? "B" : item.kind === "sink" ? "C" : "D";
-      counter = { ...counter, [letter]: counter[letter] + 1 };
+      const role = flowStageRole(item);
+      const letter = flowStageLetter(item.kind);
+      counter[letter as "A" | "B" | "C" | "D"] += 1;
       const cls =
         `is-${item.kind}` +
         (item.placeholder ? " is-ghost" : "") +
         (item.kind === "sink" && !item.registered && !item.placeholder ? " is-off" : "") +
         (item.kind === "subscriber" && !item.enabled && !item.placeholder ? " is-off" : "") +
         (props.pickedId === item.id ? " is-picked" : "");
-      nodes.push({ item, x: cx, y: cy, cls, no: `${letter}${counter[letter]}`, role, state: stateOf(item.id) });
+      nodes.push({ item, x: cx, y: cy, cls, no: `${letter}${counter[letter as "A" | "B" | "C" | "D"]}`, role, state: stateOf(item.id) });
     });
   });
 
@@ -100,8 +101,11 @@ const geo = computed(() => {
     const p1 = pos.get(e.from);
     const p2 = pos.get(e.to);
     if (!p1 || !p2) return;
-    const half1 = halfOf(byId.get(e.from)!);
-    const half2 = halfOf(byId.get(e.to)!);
+    const fromItem = byId.get(e.from);
+    const toItem = byId.get(e.to);
+    if (!fromItem || !toItem) return;
+    const half1 = halfOf(fromItem);
+    const half2 = halfOf(toItem);
     const x1 = Math.round(p1.x + half1);
     const y1 = p1.y;
     const x2 = Math.round(p2.x - half2 - 2);
@@ -124,7 +128,6 @@ const geo = computed(() => {
 
   return { W, H, baseY, nodes, wires, nodeW, subW, dense, mainWire, x0, x1d, dimY, dimMid, addX, addY, stageN };
 });
-
 </script>
 
 <template>

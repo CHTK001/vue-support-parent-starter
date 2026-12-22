@@ -1846,7 +1846,9 @@ export default {
       gray: { label: "Gray Release", caption: "Traffic split" },
       header: { label: "Header Block", caption: "UA & crawlers" },
       route: { label: "API Control", caption: "Disable & forward" },
-      center: { label: "Module settings", caption: "CORS & crypto hot reload" },
+      module: { caption: "Policy module" },
+      moduleLoading: "Loading policy modules",
+      moduleLoadFailed: "Failed to load policy modules",
       logs: { label: "Event Log", caption: "Live events & hits" },
       rate: {
         interface: "By endpoint",
@@ -1859,13 +1861,13 @@ export default {
       }
     },
     converge: {
-      text: "Writable entries now live in the Policy Center tab (module: {module}); this tab is read-only.",
-      goto: "Open Policy Center",
+      text: "Writable entries now live in the left policy module \"{module}\"; this tab is read-only.",
+      goto: "Open left policy module",
     },
     log: {
       desc: "Live events pushed by each implementation plus hit totals: subscribe to real results only.",
       filter: { all: "All sources" },
-      source: { access: "Access list", header: "Headers", center: "Module settings", hit: "Hits", system: "System" },
+      source: { access: "Access list", header: "Headers", center: "Policy module", hit: "Hits", system: "System" },
       event: { hitSnapshot: "Hit total", saved: "Saved", created: "Created", deleted: "Deleted", toggled: "Toggled", reloaded: "Reloaded", imported: "Imported", rollback: "Rollback", snapshot: "Snapshot", applied: "Applied", exported: "Exported" },
       reload: "Reload hits",
       pause: "Pause",

@@ -345,16 +345,25 @@ export interface MenuCollapseConfig {
   showBar?: "yes" | "no";
 }
 
-/** 底部入口条目的行为模式 */
-export type MenuFooterEntryMode = "route" | "dialog";
+/**
+ * 入口条目的弹出类型（顶部入口与底部入口通用）。
+ *
+ * - `route`（底部默认）：当前应用内跳 path；
+ * - `page`（顶部默认）：新浏览器标签打开 path（目标为 meta.standalone 无壳页时即「独立页面」，靠共享登录态放行、不被守卫套壳/跳登录）；
+ * - `dialog`：当前页弹框展示 description + children；
+ * - `menu`：弹出 popover 菜单列出 children，子项各自再按自己的 mode 递归执行。
+ */
+export type MenuFooterEntryMode = "route" | "dialog" | "page" | "menu";
 
 /**
  * 侧边栏底部的一个入口条目。
  *
- * <p>两种模式：</p>
+ * <p>三种模式：</p>
  * <ul>
- *   <li>{@code route}（默认）：点击跳 {@code path}；目标路由未注册时该条目整体隐藏
+ *   <li>{@code route}（默认）：点击在当前应用内跳 {@code path}；目标路由未注册时该条目整体隐藏
  *       （各应用按需装配路由树，留一个必然 404 的死链比隐藏更糟）；</li>
+ *   <li>{@code page}：点击在<b>新浏览器标签页</b>打开 {@code path}（内部路由或 http(s) 外链均可）；
+ *       内部路由未注册且非外链时该条目隐藏；</li>
  *   <li>{@code dialog}：点击打开弹框；弹框内容优先渲染 {@code children} 子项列表，
  *       没有子项时只显示 {@code description} 文案。</li>
  * </ul>
@@ -368,11 +377,11 @@ export interface MenuFooterEntry {
   icon?: string;
   /** 行为模式，缺省 route */
   mode?: MenuFooterEntryMode;
-  /** route 模式的目标路由 */
+  /** route / page 模式的目标路由（page 亦可为 http(s) 外链） */
   path?: string;
   /** dialog 模式的说明文案 */
   description?: string;
-  /** dialog 模式下列出的子项（点继续走各自模式，可再嵌套 dialog） */
+  /** dialog / menu 模式下列出的子项（点继续走各自模式，可再嵌套 menu/dialog） */
   children?: MenuFooterEntry[];
   /** 是否仅管理员可见（默认 false） */
   admin?: boolean;
@@ -1150,14 +1159,20 @@ export interface MetalsConfig {
 }
 
 /**
+ * 顶栏大屏入口的弹出类型。
+ *
+ * - `page`（默认）：点击在新浏览器标签页打开大屏展厅路由（{@link BigscreenConfig.url}）；
+ * - `dialog`：点击在当前页弹出层（ReDialog）内展示应用注册的大屏展厅（见 theme 的 bigscreenRegistry）。
+ */
+export type BigscreenPopupType = "dialog" | "page";
+
+/**
  * 大屏配置（DataV / 业务自建大屏）
  *
  * 开启后：
  *   - 顶栏 Header 在用户具备「监控管理」权限时显示大屏图标入口
- *   - 点击在弹出层内展示应用注册的大屏页面（见 theme 的 bigscreenRegistry）
- *
- * <p>`url` / `windowFeatures` 保留给仍按路由 / 新窗口方式集成大屏的外部应用；
- * 顶栏入口本身不再新开窗口或跳页。</p>
+ *   - 点击行为由 {@link BigscreenConfig.popupType} 决定：默认新标签页打开展厅路由，
+ *     配 `dialog` 则在当前页弹出层内展示应用注册的大屏页面（见 theme 的 bigscreenRegistry）
  */
 export interface BigscreenConfig {
   /** 是否启用大屏功能（顶栏入口；还需用户具备「监控管理」权限） */
@@ -1166,6 +1181,10 @@ export interface BigscreenConfig {
   url: string;
   /** 大屏在新窗口打开时的 windowFeatures（默认 "width=1920,height=1080"） */
   windowFeatures: string;
+  /** 弹出类型：page=新标签页打开（默认）/ dialog=当前页弹框 */
+  popupType: BigscreenPopupType;
+  /** popupType=page 时打开的独立无壳页路由（meta.standalone，不被守卫套壳/跳登录）；默认 /bigscreen-standalone */
+  standaloneUrl: string;
 }
 
 /** 无障碍配置 */

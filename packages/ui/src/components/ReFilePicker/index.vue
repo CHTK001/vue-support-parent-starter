@@ -1,7 +1,7 @@
 <template>
   <ReDialog
     v-model="dialogVisible"
-    :title="dialogTitle"
+    layout="bare"
     width="min(1080px, 96vw)"
     :close-on-click-modal="false"
     append-to-body
@@ -11,10 +11,25 @@
     <div
       ref="rootRef"
       class="rfp"
+      :class="{ 'rfp--plain': !bordered }"
       tabindex="-1"
       @keydown="onKeydown"
       @contextmenu="onContextMenu"
     >
+      <!-- 自带标题条（bare 布局下 ReDialog 不渲染 header），关闭即 v-model=false -->
+      <div class="rfp__titlebar">
+        <span class="rfp__title">{{ dialogTitle }}</span>
+        <button
+          type="button"
+          class="rfp__close"
+          title="关闭"
+          aria-label="关闭"
+          @click="dialogVisible = false"
+        >
+          <el-icon :size="16"><Close /></el-icon>
+        </button>
+      </div>
+
       <FilePickerToolbar
         v-model="searchText"
         :breadcrumb="breadcrumb"
@@ -26,12 +41,50 @@
       />
 
       <div class="rfp__body">
-        <FilePickerSidebar
-          :nodes="treeNodes"
-          :dirs="treeDirs"
-          :current-path="currentPath"
-          @navigate="navigateTo"
-        />
+        <template v-if="!sidebarCollapsed">
+          <FilePickerSidebar
+            :nodes="treeNodes"
+            :dirs="treeDirs"
+            :current-path="currentPath"
+            :width="sidebarWidth"
+            @navigate="navigateTo"
+          />
+          <!-- 侧栏与内容区之间的拖拽手柄：命中区常驻，线与折叠按钮悬停才出现 -->
+          <div class="rfp__sidebar-seam" @click="sidebarCollapsed && toggleSidebar()">
+            <ResizeHandle
+              direction="horizontal"
+              variant="ghost"
+              @resize="onSidebarResize"
+              @resize-end="onSidebarResizeEnd"
+            />
+            <button
+              type="button"
+              class="rfp__sidebar-toggle"
+              :title="'收起导航窗格'"
+              aria-label="收起导航窗格"
+              aria-expanded="true"
+              @click.stop="toggleSidebar"
+            >
+              <el-icon :size="14"><ArrowLeft /></el-icon>
+            </button>
+          </div>
+        </template>
+        <div
+          v-else
+          class="rfp__sidebar-seam rfp__sidebar-seam--collapsed"
+          title="展开导航窗格"
+          @click="toggleSidebar"
+        >
+          <button
+            type="button"
+            class="rfp__sidebar-toggle"
+            aria-label="展开导航窗格"
+            aria-expanded="false"
+            @click.stop="toggleSidebar"
+          >
+            <el-icon :size="14"><ArrowRight /></el-icon>
+          </button>
+        </div>
 
         <FilePickerColumns
           v-if="viewMode === 'columns'"
@@ -49,7 +102,8 @@
         <FilePickerList
           v-else
           ref="listRef"
-          :rows="rows"
+          :rows="pagedRows"
+          :has-more="hasMoreRows"
           :columns="columns"
           :parent-entry="parentEntry"
           :loading="loading"
@@ -66,6 +120,7 @@
           @open="onOpen"
           @navigate="navigateTo"
           @move-active="onMoveActive"
+          @load-more="loadMoreRows"
         >
           <template v-if="$slots.empty" #empty>
             <slot name="empty" />
@@ -134,6 +189,13 @@
             <el-icon :size="15"><component :is="mode.icon" /></el-icon>
           </button>
         </div>
+        <!-- 底部按钮并入状态栏：弹窗只有一条底栏，不再与 ReDialog footer 兼具 -->
+        <div class="rfp__actions">
+          <el-button size="small" @click="dialogVisible = false">取消</el-button>
+          <el-button size="small" type="primary" :disabled="!canConfirm" @click="handleConfirm">
+            {{ isDirectoryMode ? "选择该目录" : "确认选择" }}
+          </el-button>
+        </div>
       </div>
     </div>
 
@@ -159,15 +221,6 @@
         <slot name="preview" v-bind="previewSlotProps" />
       </template>
     </FilePickerPreviewDialog>
-
-    <template #footer>
-      <div class="rfp__footer">
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!canConfirm" @click="handleConfirm">
-          {{ isDirectoryMode ? "选择该目录" : "确认选择" }}
-        </el-button>
-      </div>
-    </template>
   </ReDialog>
 </template>
 
@@ -186,6 +239,9 @@
 import { computed, nextTick, ref, useSlots, watch, type Component } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  ArrowLeft,
+  ArrowRight,
+  Close,
   Delete,
   Download,
   EditPen,
@@ -220,6 +276,7 @@ import FilePickerContextMenu from "./components/FilePickerContextMenu.vue";
 import FilePickerPropertiesDialog from "./components/FilePickerPropertiesDialog.vue";
 import FilePickerPreviewDialog from "./components/FilePickerPreviewDialog.vue";
 import ReDialog from "../ReDialog";
+import { ResizeHandle } from "../ReSplitLayout";
 
 interface Props {
   /** 是否显示弹窗 */
@@ -262,6 +319,12 @@ interface Props {
    * 宿主可用 `v-model:view` 双向绑定并自行持久化；不传则组件内部记住本次打开的选择。
    */
   view?: FilePickerViewMode;
+  /**
+   * 是否绘制内部容器边框。ReFilePicker 自身已用 ReDialog 作外壳，
+   * 内部 .rfp 再画一层边框会与 ReDialog 边框重复，故默认关闭；
+   * 仅当宿主把 .rfp 脱离 ReDialog 单独渲染时才传 true。
+   */
+  bordered?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -279,6 +342,7 @@ const props = withDefaults(defineProps<Props>(), {
   uploadFiles: undefined,
   downloadItems: undefined,
   view: undefined,
+  bordered: false,
 });
 
 const emit = defineEmits<{
@@ -320,6 +384,30 @@ const setViewMode = (mode: FilePickerViewMode): void => {
   emit("update:view", mode);
 };
 
+/* ---------- 左侧导航：折叠 + 拖拽调宽（ResizeHandle 的 bar/ghost 两种手柄） ---------- */
+const SIDEBAR_WIDTH_KEY = "re-file-picker:sidebar-width";
+const SIDEBAR_COLLAPSED_KEY = "re-file-picker:sidebar-collapsed";
+const readStored = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+};
+const sidebarCollapsed = ref<boolean>(readStored(SIDEBAR_COLLAPSED_KEY, false));
+const sidebarWidth = ref<number>(readStored(SIDEBAR_WIDTH_KEY, 224));
+const toggleSidebar = (): void => {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, JSON.stringify(sidebarCollapsed.value)); } catch { /* ignore */ }
+};
+const onSidebarResize = (delta: number): void => {
+  sidebarWidth.value = Math.max(160, Math.min(420, sidebarWidth.value + delta));
+};
+const onSidebarResizeEnd = (): void => {
+  try { localStorage.setItem(SIDEBAR_WIDTH_KEY, JSON.stringify(sidebarWidth.value)); } catch { /* ignore */ }
+};
+
 watch(
   () => props.view,
   (value) => {
@@ -356,6 +444,9 @@ const {
   treeDirs,
   parentEntry,
   rows,
+  pagedRows,
+  hasMoreRows,
+  loadMoreRows,
   searching,
   canConfirm,
   selectedSummary,
@@ -837,33 +928,35 @@ watch(
 /**
  * Windows 资源管理器风格皮肤。
  *
- * <p>颜色仍走 Element Plus 令牌（换主题自动跟随），只在结构上模拟资源管理器：
- * 窗口底色 / 白色内容区 / 小圆角 / 浅蓝选中。整套 --rfp-* 令牌定义在这里，
- * 子组件通过自定义属性继承，避免各写一份颜色。</p>
+ * <p>颜色全部走 vue 体系 koi 令牌（换主题自动跟随），只在结构上模拟资源管理器：
+ * 卡片底 / 小圆角 / 主色选中。整套 --rfp-* 令牌定义在这里，子组件通过自定义属性继承，
+ * 避免各写一份颜色，也不写任何字面色值。</p>
  */
 .rfp {
-  --rfp-radius: 4px;
-  --rfp-radius-lg: 8px;
-  --rfp-chrome: var(--el-fill-color-lighter, #f5f5f5);
-  --rfp-surface: var(--el-bg-color, #fff);
-  --rfp-head: var(--el-fill-color-light, #f5f7fa);
-  --rfp-border: var(--el-border-color-lighter, #e4e4e4);
-  --rfp-text: var(--el-text-color-regular, #303133);
-  --rfp-text-weak: var(--el-text-color-secondary, #606266);
-  --rfp-accent: var(--el-color-primary);
-  --rfp-hover: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
-  --rfp-select-bg: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
-  --rfp-select-border: color-mix(in srgb, var(--el-color-primary) 45%, transparent);
-  --rfp-folder: #f7b500;
-  /* 轻科技派生令牌：都从主色 mix 出来，换主题色自动跟随，不写死蓝 */
+  --rfp-radius: var(--radius-sm);
+  --rfp-radius-lg: var(--radius-md);
+  --rfp-chrome: var(--bg-fill);
+  --rfp-surface: var(--bg-container); /* 卡片底：koi card 令牌 */
+  --rfp-head: var(--bg-hover);
+  --rfp-border: var(--border-subtle);
+  --rfp-text: var(--text-primary);
+  --rfp-text-weak: var(--text-secondary);
+  --rfp-accent: var(--brand-500);
+  --rfp-hover: color-mix(in srgb, var(--brand-500) 10%, transparent);
+  --rfp-select-bg: color-mix(in srgb, var(--brand-500) 16%, transparent);
+  --rfp-select-border: color-mix(in srgb, var(--brand-500) 45%, transparent);
+  --rfp-folder: var(--status-warning);
+  /* 轻科技派生令牌：都从主色 mix 出来，换主题色自动跟随，不写死色值 */
   --rfp-hair: color-mix(in srgb, var(--rfp-accent) 18%, transparent);
   --rfp-glow: color-mix(in srgb, var(--rfp-accent) 22%, transparent);
   --rfp-accent-soft: color-mix(in srgb, var(--rfp-accent) 9%, transparent);
-  --rfp-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --rfp-mono: var(--font-mono, ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace);
 
   display: flex;
   flex-direction: column;
-  height: clamp(360px, 62vh, 560px);
+  flex: 1;
+  height: 100%;
+  min-height: clamp(360px, 62vh, 560px);
   border: 1px solid color-mix(in srgb, var(--rfp-accent) 12%, var(--rfp-border));
   border-radius: var(--rfp-radius-lg);
   background: var(--rfp-surface);
@@ -876,10 +969,132 @@ watch(
   box-shadow: 0 0 0 2px var(--rfp-select-bg);
 }
 
+/* 嵌进 ReDialog 等已有边框的容器：去掉自身边框/圆角，避免两层边框叠加 */
+.rfp--plain {
+  border: none;
+  border-radius: 0;
+}
+.rfp--plain:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 自带标题条（bare 布局下替代 ReDialog header）：与弹窗边框同宽、下沿发丝线 */
+.rfp__titlebar {
+  flex-shrink: 0;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rfp-accent) 16%, var(--rfp-border));
+}
+.rfp__title {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  color: var(--rfp-text);
+}
+.rfp__close {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--rfp-radius);
+  background: transparent;
+  color: var(--rfp-text-weak);
+  cursor: pointer;
+}
+.rfp__close:hover {
+  background: var(--rfp-hover);
+  color: var(--rfp-accent);
+}
+.rfp__close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, inset 0 0 0 2px var(--rfp-accent));
+}
+
+/* 底部按钮并入状态栏：右对齐，与状态信息同一行 */
+.rfp__actions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--rfp-border);
+}
+
 .rfp__body {
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+/* 导航窗格分隔线：5px 命中区常驻，视觉线与折叠按钮只在悬停时出现 */
+.rfp__sidebar-seam {
+  position: relative;
+  z-index: 12;
+  flex: 0 0 5px;
+  width: 5px;
+  cursor: col-resize;
+}
+.rfp__sidebar-seam :deep(.resize-handle) {
+  width: 5px;
+  height: 100%;
+}
+.rfp__sidebar-seam :deep(.resize-handle.variant-ghost::before) {
+  opacity: 0;
+}
+.rfp__sidebar-seam:hover :deep(.resize-handle.variant-ghost::before),
+.rfp__sidebar-seam :has(.resize-handle.active) :deep(.resize-handle.variant-ghost::before) {
+  opacity: 1;
+}
+
+/* 折叠按钮：悬停分隔线时显示，按钮本身浮在分隔线中间 */
+.rfp__sidebar-toggle {
+  flex-shrink: 0;
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border: 1px solid var(--rfp-border);
+  border-radius: var(--rfp-radius);
+  background: var(--rfp-chrome);
+  color: var(--rfp-text-weak);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: opacity var(--ease-out, 0.15s), color var(--ease-out, 0.15s), background var(--ease-out, 0.15s);
+}
+.rfp__sidebar-seam:hover .rfp__sidebar-toggle,
+.rfp__sidebar-seam:focus-within .rfp__sidebar-toggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rfp__sidebar-toggle:hover {
+  color: var(--rfp-accent);
+  background: var(--rfp-hover);
+}
+.rfp__sidebar-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, inset 0 0 0 2px var(--rfp-accent));
+}
+
+/* 折叠后保留窄命中线，悬停/聚焦时显示展开按钮 */
+.rfp__sidebar-seam--collapsed {
+  flex-basis: 5px;
+  width: 5px;
+  background: transparent;
 }
 
 /* 状态栏：左侧项目数，右侧当前选择（对齐资源管理器底部状态栏） */
@@ -1031,14 +1246,14 @@ watch(
 }
 
 .rfp__status-limit.is-full {
-  color: var(--el-color-warning);
+  color: var(--status-warning);
   font-weight: 600;
 }
 
 /* 到上限的瞬时提示（2.4s 自动消失） */
 .rfp__status-hint {
   flex-shrink: 0;
-  color: var(--el-color-warning);
+  color: var(--status-warning);
 }
 
 .rfp__footer {
@@ -1058,7 +1273,7 @@ watch(
 .el-dialog.re-file-picker .el-dialog__header {
   margin-right: 0;
   padding-bottom: 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-500) 16%, transparent);
 }
 
 .re-file-picker .el-dialog__title,
@@ -1069,6 +1284,6 @@ watch(
 
 .re-file-picker .el-dialog__footer .el-button--primary,
 .el-dialog.re-file-picker .el-dialog__footer .el-button--primary {
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--brand-500) 35%, transparent);
 }
 </style>

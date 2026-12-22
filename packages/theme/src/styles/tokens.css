@@ -52,6 +52,23 @@
   /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
   --text-inverse: #ffffff;
 
+  /* 语义别名（日志中心 @pages/trace 等历史页面沿用这套短名）：
+     只做同名映射，值与上面的中性令牌一致，避免页面引用到未定义变量时
+     整条声明被 CSS 丢弃（曾导致级别色 / 卡片底 / 边框全部失效）。 */
+  --bg-card: var(--bg-container);
+  --bg-sunken: var(--bg-subtle);
+  --border-light: var(--border-subtle);
+  --text-muted: var(--text-tertiary);
+  --status-ok: var(--status-success);
+  --status-bad: var(--status-error);
+  /* 日志级别色：Error 用纯红、Warn 用告警琥珀、Info 用品牌蓝、Debug 用中性灰、
+     Trace 用浅灰；热力墙 / 级别标签 / 行左缘条共用这一组。 */
+  --log-level-error: var(--status-error);
+  --log-level-warn: var(--status-warning);
+  --log-level-info: var(--proto-ssh);
+  --log-level-debug: var(--text-tertiary);
+  --log-level-trace: var(--text-secondary);
+
   /* 季节皮肤装饰层（--season-*）：与明暗正交，默认值即默认皮肤的零装饰语义，
       春节皮肤在 html.skin-spring-festival 下偏移本组值（见 src/styles/skins/spring-festival/index.scss，
       通用框架层，koi 仅 @use 转发）。Pixel 皮肤另用 --pixel-*；业务页只引用语义令牌。 */
@@ -320,6 +337,8 @@
   --font-family-mono: ui-monospace, "Cascadia Mono", "Cascadia Code",
     "SFMono-Regular", "JetBrains Mono", Consolas, Menlo, "DejaVu Sans Mono",
     monospace;
+  /* 短别名：页面/组件写 font-family: var(--font-mono) 时与 --font-family-mono 同源 */
+  --font-mono: var(--font-family-mono);
   /* 体系默认正文字体 = 等宽字体栈（2026-12-18 用户定版）：全站默认 mono。
      等宽栈里的拉丁字体不含汉字，CJK 由后续中文字体逐字回落，故中文字体排在通用 monospace 之前，
      避免浏览器把汉字交给系统默认等宽 CJK 字体（宋体系）。组件与页面一律引用本令牌，
@@ -442,6 +461,40 @@ body {
 }
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* 自动隐藏滚动条（全局，2026-12-22 用户定版）
+ * 由 koi installKoi 的 setupAutoHideScrollbars() 给 <html> 加 ui-scroll-enhance 启用：
+ *   · 静止态（无 ui-scroll-active）滑块透明 → 看不到滚动条；
+ *   · 鼠标移动 / 滚轮 / 触摸 / 滚动时加 ui-scroll-active，且仅悬停到的滚动元素显示滑块；
+ *   · 鼠标停止约 1.2s 后移除 ui-scroll-active → 即便仍悬停也自动隐藏。
+ * 只改滑块「颜色」，不改宽度：组件里 scrollbar-width:none 或 ::-webkit-scrollbar{width:0}
+ * 的彻底隐藏仍生效（没有可绘制的轨道）。未启用（非 koi 宿主 / JS 未跑）时保持上方常显样式。
+ * !important 用于压过各组件自带的 ::-webkit-scrollbar-thumb 配色，统一全站观感。 */
+html.ui-scroll-enhance * {
+  scrollbar-color: transparent transparent !important;
+}
+html.ui-scroll-enhance *::-webkit-scrollbar-thumb {
+  background: transparent !important;
+}
+html.ui-scroll-enhance.ui-scroll-active :hover {
+  scrollbar-color: var(--scroll-thumb) transparent !important;
+}
+html.ui-scroll-enhance.ui-scroll-active :hover::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb) !important;
+}
+html.ui-scroll-enhance.ui-scroll-active :hover::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover) !important;
+}
+
+/* 无障碍：用户要求减少动效时，滚动条保持常显，不做「静止自动隐藏」（避免忽隐忽现） */
+@media (prefers-reduced-motion: reduce) {
+  html.ui-scroll-enhance * {
+    scrollbar-color: var(--scroll-thumb) transparent !important;
+  }
+  html.ui-scroll-enhance *::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb) !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

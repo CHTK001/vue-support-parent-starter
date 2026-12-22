@@ -1,4 +1,4 @@
-模块：@pages/home｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/home｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/home｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/home｜构建：package.json｜最后更新：2026-12-22
 
 ## 1. 模块说明
 
@@ -33,6 +33,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~主页 UI 结构探索并收敛为 Mosaic 多格画廊~~（2026-12-22，证据：保留真实模型/历史/生成/取消/删除/收藏/参考图/轮询链路；最终页面采用 `hm-layout--mosaic` 多格作品墙，删除其余 9 套探索分支与方案切换器；移除页面自带 header；`home.css` 使用 koi 系统令牌；BOM=0、U+FFFD=0、严格 UTF-8 通过）
 
 ## 5. 任务：进行中
 
@@ -40,11 +41,12 @@
 
 ## 6. 任务：未完成
 
-- 暂无
+- Mosaic 选定布局尚未完成生产级真实浏览器截图验收；当前共享验收环境只允许复用已有实例，未启动新实例。
+- 定向 `vue-tsc` 被现有 `packages/ui/src/components/ReTable/ReTable.vue:8230` 的 `ReTableBorder` 类型错误阻断；该错误不在本轮主页文件。
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：vue-support-parent-starter/pages/home/src/api/index.ts、vue-support-parent-starter/pages/home/src/commands.ts、vue-support-parent-starter/pages/home/src/components/HmImage.vue、vue-support-parent-starter/pages/home/src/config/styleCatalog.ts
 - 当前有效口径：前端包 @pages/home；入口 ./src/index.ts；依赖内部包 5 个
 - 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 最近一次大任务结论：2026-12-22 主页结构探索完成 10 套可切换布局；真实数据链路保持单一实现，待用户选择后收敛为单一生产布局。
