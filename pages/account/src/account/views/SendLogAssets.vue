@@ -307,6 +307,55 @@
         <template #sendLogCostMs="{ row }">
           <ReCostText :cost="row.sendLogCostMs" />
         </template>
+        <!-- 收发：发信账号 → 收件人，简单 SVG 图形 + 简称；hover 看完整信息与投递动画 -->
+        <template #route="{ row }">
+          <el-popover
+            placement="top"
+            trigger="hover"
+            :width="360"
+            :show-after="120"
+            popper-class="sendlog-route-pop"
+          >
+            <template #reference>
+              <span class="route-cell">
+                <svg class="route-cell__svg" viewBox="0 0 28 16" width="28" height="16" aria-hidden="true">
+                  <rect x="1" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" />
+                  <path d="M1 4l6 4 6-4" fill="none" stroke="currentColor" stroke-width="1.2" />
+                  <path d="M15 8h7m-2.5-2.5L22 8l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  <rect x="23" y="2" width="4" height="12" rx="1.5" fill="currentColor" opacity="0.35" />
+                </svg>
+                <span class="route-cell__name mono">{{ shortName(row.sendLogAccountName) }}</span>
+                <span class="route-cell__arrow">→</span>
+                <span class="route-cell__name mono">{{ shortName(row.sendLogTarget) }}</span>
+              </span>
+            </template>
+            <div class="route-pop">
+              <div class="route-pop__head">
+                <span class="route-pop__title">投递详情</span>
+                <ReTag :type="row.sendLogSuccess ? 'success' : 'danger'" effect="plain" size="small">
+                  {{ row.sendLogSuccess ? '成功' : '失败' }}
+                </ReTag>
+              </div>
+              <!-- 投递动画：信封沿路径从发件人滑向收件人 -->
+              <div class="route-pop__track" :class="{ 'is-fail': !row.sendLogSuccess }">
+                <span class="route-pop__endpoint mono" :title="row.sendLogAccountName">{{ shortName(row.sendLogAccountName) }}</span>
+                <svg class="route-pop__path" viewBox="0 0 180 24" preserveAspectRatio="none" aria-hidden="true">
+                  <line x1="2" y1="12" x2="178" y2="12" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.4" />
+                  <rect class="route-pop__mail" x="2" y="7" width="12" height="10" rx="2" fill="currentColor" />
+                </svg>
+                <span class="route-pop__endpoint mono" :title="row.sendLogTarget">{{ shortName(row.sendLogTarget) }}</span>
+              </div>
+              <div class="route-pop__facts">
+                <div class="route-pop__fact"><span>发件人</span><b class="mono">{{ row.sendLogAccountName || '—' }}</b></div>
+                <div class="route-pop__fact"><span>收件人</span><b class="mono">{{ row.sendLogTarget || '—' }}</b></div>
+                <div class="route-pop__fact"><span>时间</span><b class="mono">{{ formatTime(row.sendLogTime) }}</b></div>
+                <div class="route-pop__fact"><span>耗时</span><b><ReCostText :cost="row.sendLogCostMs" /></b></div>
+                <div class="route-pop__fact"><span>通道</span><b>{{ providerLabel(row.sendLogProvider) }}</b></div>
+                <div class="route-pop__fact" v-if="!row.sendLogSuccess"><span>原因</span><b>{{ row.sendLogError || '上游返回失败' }}</b></div>
+              </div>
+            </div>
+          </el-popover>
+        </template>
         <template #ops="{ row }">
           <ReButton
             layout="square"
@@ -492,9 +541,9 @@ const tableColumns: ReTableColumn[] = [
   { prop: 'sendLogKind', label: '种类', width: 80, slot: 'sendLogKind', align: 'center' },
   { prop: 'sendLogSuccess', label: '结果', width: 80, slot: 'sendLogSuccess', align: 'center' },
   { prop: 'sendLogProvider', label: '发送通道', width: 130 },
-  { prop: 'sendLogTarget', label: '收件人', minWidth: 170 },
+  // 发信账号 + 收件人合并为一列「收发」，用简单 SVG 表达方向（详见 #route 插槽）
+  { prop: 'route', label: '收发', minWidth: 240, slot: 'route' },
   { prop: 'sendLogSubject', label: '主题', minWidth: 170 },
-  { prop: 'sendLogAccountName', label: '发信账号', minWidth: 150 },
   { prop: 'sendLogCostMs', label: '耗时', width: 100, slot: 'sendLogCostMs' },
   { prop: 'sendLogSource', label: '调用来源', width: 130 },
   { prop: 'sendLogMessageId', label: '消息标识', minWidth: 180 },
@@ -649,6 +698,14 @@ function entryTitle(item: SysAccountSendLog): string {
   return item.sendLogTarget || '（无主题）'
 }
 
+/** 收发列的简称：邮箱/手机号取 @ 前或号码本体，过长截断 */
+function shortName(name?: string | null): string {
+  const s = String(name || '').trim()
+  if (!s) return '—'
+  const base = s.includes('@') ? s.slice(0, s.indexOf('@')) : s
+  return base.length > 12 ? `${base.slice(0, 11)}…` : base
+}
+
 /** 请求序号：筛选切换与滚动追加并发时，丢弃过期响应 */
 let requestSeq = 0
 
@@ -759,6 +816,138 @@ onMounted(() => void load(true))
   height: 100%;
   min-height: 0;
   color: var(--text-primary, var(--el-text-color-primary));
+}
+
+/* 收发列：发件人 → 收件人（简单 SVG + 简称） */
+.route-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--brand-500);
+  cursor: default;
+}
+
+.route-cell__svg {
+  flex: none;
+  color: var(--brand-500);
+}
+
+.route-cell__name {
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, var(--el-text-color-primary));
+  font-size: 12px;
+}
+
+.route-cell__arrow {
+  flex: none;
+  color: var(--text-tertiary, var(--el-text-color-placeholder));
+  font-size: 12px;
+}
+
+/* 收发列 hover 卡片（teleport 到 body，非 scoped，用 popper-class 限定） */
+:global(.sendlog-route-pop.el-popover.el-popper) {
+  --el-popover-padding: 10px 12px;
+  padding: 10px 12px;
+}
+
+:global(.sendlog-route-pop .route-pop) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+:global(.sendlog-route-pop .route-pop__head) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+:global(.sendlog-route-pop .route-pop__title) {
+  font-weight: 600;
+  color: var(--brand-600);
+}
+
+:global(.sendlog-route-pop .route-pop__track) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-500);
+}
+
+:global(.sendlog-route-pop .route-pop__track.is-fail) {
+  color: var(--status-danger, var(--el-color-danger));
+}
+
+:global(.sendlog-route-pop .route-pop__endpoint) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary, var(--el-text-color-regular));
+}
+
+:global(.sendlog-route-pop .route-pop__path) {
+  flex: 0 0 120px;
+  height: 24px;
+  color: var(--brand-500);
+}
+
+:global(.sendlog-route-pop .route-pop__mail) {
+  /* 信封沿路径从发件人滑向收件人；失败态只走一半 */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sendlog-mail-fly 1.6s ease-in-out infinite alternate;
+}
+
+:global(.sendlog-route-pop .route-pop__track.is-fail .route-pop__mail) {
+  animation: sendlog-mail-fail 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes sendlog-mail-fly {
+  from { transform: translateX(0); }
+  to { transform: translateX(166px); }
+}
+
+@keyframes sendlog-mail-fail {
+  from { transform: translateX(0); }
+  to { transform: translateX(80px); opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.sendlog-route-pop .route-pop__mail) { animation: none; }
+}
+
+:global(.sendlog-route-pop .route-pop__facts) {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-default);
+}
+
+:global(.sendlog-route-pop .route-pop__fact) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+:global(.sendlog-route-pop .route-pop__fact > span) {
+  flex: 0 0 48px;
+  color: var(--text-tertiary, var(--el-text-color-placeholder));
+}
+
+:global(.sendlog-route-pop .route-pop__fact > b) {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 /* ==================== 表格视图 ==================== */
