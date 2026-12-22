@@ -36,10 +36,9 @@
 
 - ~~调度任务列表「进度」列（最近一次执行完成度 + 悬浮明细）~~（2026-12-16，证据：`JobView.vue` 新增列 `prop: "progress"` 与 `#progress` 插槽，按 `lastExecuteCode` 映射 成功=100% / 失败=中断 / 跳过=50% / 未执行「—」，popover 列最近执行、上下次触发、重试与超时、告警目标；复用 `@repo/ui/re-progress` 的 `ReProgressCell`。**列位置必须在默认可见区（紧跟「状态开关」）**：表格总宽超视口且「操作」列 `fixed="right"` 会盖住最右非固定列，靠右放会让真实悬停命中固定列的「更多」按钮、popover 打不开；验收见报告《进度列与悬浮明细》§十）
 - ~~任务类型/执行类型/触发文案与 CSV 内容复验~~（2026-12-21，证据：真实 `#/collect/job` 逐控件复验 6/6；默认请求 `taskType=SCHEDULED`，切换派发请求 `taskType=DISPATCH`，30 个真实行出现执行类型标签与停用行「原计划 + 已停用」；导出 CSV UTF-8 BOM=true、10 行、13 个表头齐全，证据 `D:\ch\验收报告\03-数据中心\进度列与悬浮明细\results-enhancement-evidence.json` 与 `shots\new-job-new-controls.png`）
+- ~~调度四页与采集运行记录空态统一为 ReEmpty，空列表不计验收~~（2026-12-22，证据：`JobOverviewView.vue`、`JobView.vue`、`RemoteNodeView.vue`、`JobLogView.vue` 均使用 `@repo/ui/re-empty`；调度包源码无 `page-empty`；探针 `temp/collectjob-accept/probe-state.cjs` 对结果检索要求真实关键词命中行）
 
 ## 5. 任务：进行中
-
-- 调度作业日志空态统一为 `ReEmpty`，并把真实空列表从验收通过口径中排除（2026-12-22 开始）：`JobLogView.vue` 当前仍有页面自绘 `page-empty`；需替换为统一空态组件、保留刷新动作，并更新真实浏览器探针与报告。
 
 - 调度四页浏览器生产级验收（2026-12-14 开始）：待双宿主任一登录态就绪后逐页真点（概览下钻、作业保存/启停、日志清理确认框取消路径）并截图归档；当前阻塞为共享 8848 登录态与后端出口未在本轮核实，不新启进程。
 - 派发任务弹层接线浏览器复验（2026-12-15 开始）：源码已落（任务类型卡、`NONE+停用` 登记后立即触发、调度配置区派发隐藏）；待共享 8848 稳定登录态真点新建派发任务（选处理器→保存投递→作业日志回读）与总览间距截图，再回写 §4 证据。

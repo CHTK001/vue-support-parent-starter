@@ -49,7 +49,8 @@ export function fileIconUrl(name: string): string {
  */
 export function resolveFileIconName(options: { name?: string; ext?: string; directory?: boolean; kind?: string }): string {
   if (options.directory || options.kind === "folder") return "folder";
-  const extension = (options.ext || options.name?.split(".").slice(1).at(-1) || "").replace(/^\./, "").toLowerCase();
+  const parts = options.name?.split(".").slice(1) ?? [];
+  const extension = (options.ext || parts[parts.length - 1] || "").replace(/^\./, "").toLowerCase();
   return FILE_ICON_EXTENSIONS[extension] ?? kindFallback[options.kind ?? ""] ?? "genericfile";
 }
 

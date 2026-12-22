@@ -33,7 +33,8 @@ function unwrap(mod: unknown): Component {
 function resolveRaw(): unknown {
   try {
     const route = router.resolve(props.path);
-    return route.matched.at(-1)?.components?.default ?? null;
+      const lastMatched = route.matched[route.matched.length - 1];
+      return lastMatched?.components?.default ?? null;
   } catch {
     return null;
   }

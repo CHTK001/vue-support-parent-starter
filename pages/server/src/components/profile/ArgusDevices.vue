@@ -1316,13 +1316,13 @@ export default { name: 'ArgusDevices' };
 }
 .dv-thead {
   position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--dv-cols); min-width: 718px;
-  background: var(--bg-container); border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container); border-bottom: 0;
 }
 .dv-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; cursor: pointer; user-select: none; }
 .dv-tbody { min-width: 718px; }
 .dv-tr {
   display: grid; grid-template-columns: var(--dv-cols); height: 28px; align-items: stretch;
-  background-color: var(--bg-container); border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent);
+  background-color: var(--bg-container);
   cursor: default;
 }
 .dv-tr:hover { background-color: var(--bg-hover); }

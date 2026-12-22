@@ -243,7 +243,9 @@ function openUpload(): void {
 
 async function onFilesPicked(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement;
-  const files = Array.from(input.files ?? []).filter((f) => f.type.startsWith("image/"));
+  const files = Array.from(input.files ?? []).filter(
+    (f) => f.type.startsWith("image/") || /\.(jpe?g|png|gif|bmp|webp)$/i.test(f.name),
+  );
   input.value = "";
   if (!files.length || !albumId.value) return;
   uploading.value = true;

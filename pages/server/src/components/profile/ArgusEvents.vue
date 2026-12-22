@@ -882,10 +882,10 @@ export default { name: 'ArgusEvents' };
 
 /* 时间列 152px：等宽 11.5px 的「2026-12-21 10:15:02」约 131px + 左右 padding 16px，132px 会把秒数截掉 */
 .ev-tablewrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 10px; background: var(--bg-container); font-size: 12px; color: var(--text-primary); --ev-cols: 152px 68px 88px minmax(100px, 0.85fr) 66px minmax(170px, 2fr); }
-.ev-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--ev-cols); min-width: 704px; background: var(--bg-container); border-bottom: 1px solid var(--border-subtle); }
+.ev-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--ev-cols); min-width: 704px; background: var(--bg-container); border-bottom: 0; }
 .ev-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; cursor: pointer; user-select: none; }
 .ev-tbody { min-width: 704px; }
-.ev-tr { display: grid; grid-template-columns: var(--ev-cols); height: 28px; align-items: stretch; background-color: var(--bg-container); border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); cursor: default; }
+.ev-tr { display: grid; grid-template-columns: var(--ev-cols); height: 28px; align-items: stretch; background-color: var(--bg-container); border-bottom: 0; cursor: default; }
 .ev-tr:hover { background-color: var(--bg-hover); }
 .ev-tr.is-sel { background-color: var(--brand-50); }
 .ev-td { height: 28px; padding: 0 8px; display: flex; align-items: center; min-width: 0; overflow: hidden; }

@@ -142,6 +142,7 @@ watch(
       activeIndex.value = n - 1;
     }
   },
+  { immediate: true },
 );
 
 function prevTask(): void {

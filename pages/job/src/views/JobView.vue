@@ -43,6 +43,7 @@ import { CronExpression } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
 import ReDialog from "@repo/ui/re-dialog";
+import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
@@ -1547,22 +1548,14 @@ function onFormClosed(): void {
           </span>
         </template>
 
-        <!--
-          可操作空态：默认的 el-empty 只能看不能做。
-          先区分加载、失败和成功，再区分筛选为空与台账为空；只有成功读取为空时
-          才给新建引导。empty-text 与插槽共用文案，避免不同表格引擎显示不同结论。
-          本页的 page-empty 样式在下方 scoped 里自带一份，原因见那段注释。
-        -->
+        <!-- 成功读取为空时使用统一 ReEmpty，并保留新建/刷新操作。 -->
         <template #empty>
-          <div class="page-empty">
-            <span class="page-empty__icon" aria-hidden="true"><ReIcon :name="jobsEmptyState.icon" :size="22" /></span>
-            <span class="page-empty__title">{{ jobsEmptyState.title }}</span>
-            <span class="page-empty__desc">{{ jobsEmptyState.description }}</span>
-            <span v-if="!jobsLoading" class="page-empty__actions">
+          <ReEmpty :description="jobsEmptyState.description" :image-size="72">
+            <template v-if="!jobsLoading">
               <ReButton v-if="!jobsError && !filteredEmpty" type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
               <ReButton icon="Refresh" @click="reloadJobs">{{ jobsError ? '重试' : '刷新' }}</ReButton>
-            </span>
-          </div>
+            </template>
+          </ReEmpty>
         </template>
 
         <template #name="{ row }">

@@ -11,7 +11,7 @@
  * <p>状态、校验、请求与保存回执都在本组件内闭环，父级只负责「什么时候挂载我」。</p>
  */
 import { message, useSocketService } from "@repo/core";
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
@@ -50,6 +50,7 @@ import ReTag from "@repo/ui/re-tag";
 import PolicyReplayGraph from "./PolicyReplayGraph.vue";
 
 const { t } = useI18n();
+const props = withDefaults(defineProps<{ module?: string }>(), { module: "" });
 /** 首次加载返回前不展示空态 */
 const { ready, markReady } = useFirstLoadGuard();
 
@@ -532,6 +533,14 @@ onBeforeUnmount(() => {
   if (reloadTimer) clearTimeout(reloadTimer);
 });
 
+watch(
+  () => props.module,
+  (module) => {
+    if (module) selectModule(module);
+  },
+  { immediate: true },
+);
+
 /** 供父级深链：选中模块并灌表单（模块列表未加载时记 pending，load 完成后补选） */
 function selectModule(name: string): void {
   if (modules.value.some((m) => m.name === name)) {
@@ -551,24 +560,7 @@ void load();
 
 <template>
   <div class="pcenter">
-    <div class="pcenter__layout">
-      <!-- 左侧模块菜单：每个策略模块一个菜单项（组件化），不再用下拉（2026-12-21 定版） -->
-      <nav v-if="modules.length" class="pcenter__rail" :aria-label="t('policy.nav.aria')">
-        <button
-          v-for="m in modules"
-          :key="m.name"
-          type="button"
-          class="pcenter__rail-item"
-          :class="{ 'is-active': activeModule === m.name }"
-          @click="handleModuleChange(m.name)"
-        >
-          <span class="pcenter__rail-name">{{ m.displayName }}</span>
-          <ReTag v-if="moduleRestart(m.name)" type="warning">{{ t("policy.pcenter.resultRestart") }}</ReTag>
-          <ReTag v-else-if="moduleFailed(m.name)" type="danger">{{ t("policy.pcenter.resultFailed") }}</ReTag>
-        </button>
-      </nav>
-
-      <div class="pcenter__main">
+    <div class="pcenter__main">
         <div class="pcenter__bar">
           <ReTag v-if="healthBadge.restart > 0" type="warning">
             {{ t("policy.pcenter.healthRestart", { count: healthBadge.restart }) }}
@@ -770,7 +762,6 @@ void load();
       </ReTable>
       </div><!-- /pcenter__ledger -->
     </div><!-- /pcenter__main -->
-  </div><!-- /pcenter__layout -->
 
     <el-dialog v-model="snapshotOpen" :title="t('policy.pcenter.snapshotTitle')" width="560px" append-to-body>
       <p class="pcenter__snap-tip">{{ t("policy.pcenter.snapshotTip") }}</p>

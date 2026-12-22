@@ -15,7 +15,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 宿主装配（路由挂载、dev/preview 代理、主题壳引导） | 支持 | `src/main.ts` + `src/router/index.ts`；`vite.config.ts` 的 `createVite` 与 `server.proxy`/`preview.proxy`（见 §1 装配入口与协作契约） |
-| TDUCK iframe 页面与主题同步 | 支持 | `src/views/TduckFrameView.vue`；`/tduck/**` 路由；TDUCK 集成报告 §13–§14（主题真实宿主验收 7/7，聚合 65/65） |
+| TDUCK iframe 页面与主题同步 | 支持 | `src/views/TduckFrameView.vue`；`/tduck/**` 路由；TDUCK 集成报告 §13–§14（主题与布局真实宿主验收 8/8，聚合 66/66） |
 
 ## 3. SPI 支持矩阵
 
@@ -28,7 +28,7 @@
 - ~~preview 代理补数据湖两条精确前缀~~（2026-12-13，证据：`vite.config.ts:942`；`dist` 含 `HistoryView-*`）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ProcessHost 浮层关闭回调适配 `taskId?: string` 契约~~（2026-12-21，证据：`src/components/ProcessHost.vue` 增加 `handleProcessClose`；`temp/tsc-monitor-focus/tsconfig.json` 定向 `vue-tsc` EXIT=0）
-- ~~TDUCK iframe Koi 主题令牌同步与首帧消息顺序修正~~（2026-12-21，证据：真实 8848 宿主亮/暗主题 7/7；TDUCK 集成报告 §14；生产构建与 tduck-api package 均 EXIT=0）
+- ~~TDUCK iframe Koi 主题令牌同步、工作区间距与高度收口~~（2026-12-22，证据：真实 8848 宿主主题与布局 8/8；内容框 1184×770、内层 8px；TDUCK 集成报告 §14；生产构建与 tduck-api package 均 EXIT=0）
 
 - ~~壳层官方 Logo 与去边框顶栏（group/vertical 顶栏与页签条同页面底色、侧栏/页签去壳层边框）~~（2026-12-22，证据：`app.yaml` 品牌/登录 logo 指向 `/images/guada_logo*.png` + `src/styles/pages.css` 壳层令牌/边框覆盖；dist-argus19 构建 rc=0；`temp/argus-accept/shell-verify2.mjs` 7/7 PASS（group 布局 header/main/tabs 均 rgb(242,243,245)、aside borderRight 0px、tabs borderTop 0px、侧栏与登录页命中 `/images/guada_logo.png` 800×800）；截图 `V18-壳层官方logo与顶栏底色.png`/`V19-登录页官方logo.png` 归档 `D:\ch\验收报告\02-监控\主机画像Argus复刻\`）
 

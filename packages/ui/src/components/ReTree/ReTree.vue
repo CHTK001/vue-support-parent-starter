@@ -522,7 +522,8 @@ function iconNameOf(data: ReTreeItem, node: Node): string {
   }
   if (resolved.directory) return "folder";
   const name = resolved.name ?? nodeLabelOf(data);
-  const ext = (resolved.ext ?? name.split(".").slice(1).at(-1) ?? "").replace(/^\./, "").toLowerCase();
+  const parts = name.split(".").slice(1);
+  const ext = (resolved.ext ?? parts[parts.length - 1] ?? "").replace(/^\./, "").toLowerCase();
   const mapped = (ext ? props.nodeIconExt?.[ext] : undefined) ?? (ext ? SOURCE_EXT_ICONS[ext] : undefined);
   if (mapped) return mapped;
   return resolveFileIconName({ name, ext });

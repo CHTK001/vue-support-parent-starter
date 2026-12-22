@@ -881,10 +881,10 @@ export default { name: 'ArgusSchedule' };
 .tsk-state > * { width: 100%; max-width: 560px; }
 
 .tsk-tablewrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 10px; background: var(--bg-container); font-size: 12px; color: var(--text-primary); --tsk-cols: minmax(150px, 1.15fr) 104px minmax(112px, 0.95fr) minmax(150px, 1.25fr) 82px 92px; }
-.tsk-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--tsk-cols); min-width: 700px; background: var(--bg-container); border-bottom: 1px solid var(--border-subtle); }
+.tsk-thead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--tsk-cols); min-width: 700px; background: var(--bg-container); border-bottom: 0; }
 .tsk-th { height: 36px; padding: 0 8px; display: flex; align-items: center; min-width: 0; cursor: pointer; user-select: none; }
 .tsk-tbody { min-width: 700px; }
-.tsk-tr { display: grid; grid-template-columns: var(--tsk-cols); height: 28px; align-items: stretch; background-color: var(--bg-container); border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); cursor: default; }
+.tsk-tr { display: grid; grid-template-columns: var(--tsk-cols); height: 28px; align-items: stretch; background-color: var(--bg-container); border-bottom: 0; cursor: default; }
 .tsk-tr:hover { background-color: var(--bg-hover); }
 .tsk-tr.is-sel { background-color: var(--brand-50); }
 .tsk-td { height: 28px; padding: 0 8px; display: flex; align-items: center; min-width: 0; overflow: hidden; }

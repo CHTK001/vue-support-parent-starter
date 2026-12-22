@@ -14,6 +14,7 @@ import { computed, onActivated, ref } from "vue";
 import { getRouter, msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReEmpty from "@repo/ui/re-empty";
 import ReTable from "@repo/ui/re-table";
 import { useTableExport } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -509,6 +510,9 @@ onActivated(() => {
       @search="backToFirstPage"
       @search-reset="reloadFromFirstPage"
     >
+      <template #empty>
+        <ReEmpty description="暂无运行记录，去「采集器管理」运行一个采集器" :image-size="72" />
+      </template>
       <template #toolbar>
         <ReButton icon="DataAnalysis" tip="执行统计：成功率 / 趋势 / 节点耗时" @click="statsVisible = true">统计</ReButton>
         <ReButton
@@ -606,6 +610,9 @@ onActivated(() => {
         empty-text="该任务暂无节点日志"
         stripe
       >
+        <template #empty>
+          <ReEmpty description="该任务暂无节点日志" :image-size="72" />
+        </template>
         <template #status="{ row }">
           <ReTag  :type="statusTagType(row.collectTaskLogStatus)" effect="plain">
             {{ statusText(row.collectTaskLogStatus) }}

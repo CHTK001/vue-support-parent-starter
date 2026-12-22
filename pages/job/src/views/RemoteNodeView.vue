@@ -15,6 +15,7 @@ import { useRouter } from "vue-router";
 import { useDataSource } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import RePanelError from "@repo/ui/re-panel-error";
 import type { PanelState } from "@repo/ui/re-panel-error";
@@ -527,6 +528,12 @@ const processorColumns: ReTableColumn[] = [
           :empty-text="states.nodes === 'ready' && states.executors === 'ready' ? '没有已注册处理器' : '尚未取得完整处理器清单，请重试'"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
+          <template #empty>
+            <ReEmpty
+              :description="states.nodes === 'ready' && states.executors === 'ready' ? '没有已注册处理器' : '尚未取得完整处理器清单，请重试'"
+              :image-size="72"
+            />
+          </template>
           <template #name="{ row }">
             <span class="node-cell-mono">{{ row.name }}</span>
           </template>

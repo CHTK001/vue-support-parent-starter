@@ -552,6 +552,7 @@
     "@medv/finder": "^4.0.2",
     "@microsoft/fetch-event-source": "catalog:",
     "@repo/config": "workspace:*",
+    "@repo/assets": "workspace:*",
     "@repo/core": "workspace:*",
     "@repo/languages": "workspace:^",
     "@repo/pinia": "workspace:*",

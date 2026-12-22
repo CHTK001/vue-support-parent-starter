@@ -19,6 +19,7 @@
     "@repo/ui": "workspace:*",
     "@repo/utils": "workspace:*",
     "@repo/config": "workspace:*",
+    "@repo/monitor-cards": "workspace:*",
     "@repo/pinia": "workspace:*",
     "@repo/theme": "workspace:*",
     "sortablejs": "^1.15.7",

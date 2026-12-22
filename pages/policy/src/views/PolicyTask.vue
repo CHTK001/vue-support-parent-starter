@@ -24,6 +24,7 @@ import {
   savePolicyConfig,
   togglePolicyConfig,
   updatePolicyConfig,
+  listPolicyCenterModules,
 } from "../api/policyApi";
 import type { PolicyConfig } from "../api/policyTypes";
 import type {
@@ -31,6 +32,7 @@ import type {
   ReTableColumn,
   ReTableLoadParams,
 } from "@repo/ui/re-table";
+import type { PolicyCenterModule } from "../api/policyApi";
 import ReTab from "@repo/ui/re-tab";
 import PolicyHitDialog from "./policy/components/PolicyHitDialog.vue";
 import PolicyHitCell from "./policy/components/PolicyHitCell.vue";
@@ -91,8 +93,7 @@ type MainTabName =
   | "blackwhite"
   | "header"
   | "gray"
-  | "route"
-  | "center";
+  | "route";
 
 interface TableReloadRef {
   reload: () => Promise<void> | void;
@@ -141,12 +142,36 @@ const loadedMainTabs = ref<Record<MainTabName, boolean>>({
   gray: false,
   header: false,
   route: false,
-  center: false,
 });
 
+const policyModules = ref<PolicyCenterModule[]>([]);
+
+function policyModuleTabName(module: string): string {
+  return `policy-module:${module}`;
+}
+
+function isPolicyModuleTab(name: string): boolean {
+  return name.startsWith("policy-module:");
+}
+
+function policyModuleName(name: string): string {
+  return isPolicyModuleTab(name) ? name.slice("policy-module:".length) : "";
+}
+
+const activePolicyModule = computed(() => policyModuleName(activeMainTab.value));
+
+async function loadPolicyModules(): Promise<void> {
+  try {
+    const res = await listPolicyCenterModules();
+    policyModules.value = res.data ?? [];
+  } catch {
+    policyModules.value = [];
+  }
+}
+
 /**
- * 主导航页签定义：内置九个分区 + 其它模块经 {@link registerPolicySection}
- * 注册的外部分区（额外分区追加在日志管理之后，作为可集成的安装「插槽」）。
+ * 主导航页签定义：内置分区 + 策略模块 + 其它模块经 {@link registerPolicySection}
+ * 注册的外部分区。策略模块直接平铺在左侧主菜单，不再套一层「模块配置」页签。
  */
 interface MainTabDef {
   name: string;
@@ -166,7 +191,12 @@ const mainTabs = computed<MainTabDef[]>(() => [
   { name: "gray", label: t("policy.nav.gray.label"), caption: t("policy.nav.gray.caption"), icon: "DataAnalysis" },
   { name: "header", label: t("policy.nav.header.label"), caption: t("policy.nav.header.caption"), icon: "Filter" },
   { name: "route", label: t("policy.nav.route.label"), caption: t("policy.nav.route.caption"), icon: "Link" },
-  { name: "center", label: t("policy.nav.center.label"), caption: t("policy.nav.center.caption"), icon: "Lock" },
+  ...policyModules.value.map((module) => ({
+    name: policyModuleTabName(module.name),
+    label: module.displayName,
+    caption: t("policy.nav.module.caption"),
+    icon: "Setting",
+  })),
   { name: "logs", label: t("policy.nav.logs.label"), caption: t("policy.nav.logs.caption"), icon: "Document" },
   ...externalSections.value.map((s) => ({
     name: s.name,
@@ -276,7 +306,7 @@ async function refreshCurrentSection(): Promise<void> {
     void loadHitCounts();
     return;
   }
-  if (activeMainTab.value === "center") {
+  if (isPolicyModuleTab(activeMainTab.value)) {
     await refreshSection(() => centerTabRef.value?.reload());
     return;
   }
@@ -284,22 +314,9 @@ async function refreshCurrentSection(): Promise<void> {
   await refreshSection(() => blackWhiteTabRef.value?.reload());
 }
 
-/** 深链到策略中心并选中指定模块（旧页签收敛说明的跳转目标） */
+/** 深链到策略模块：模块项直接位于主导航左侧。 */
 function gotoCenterModule(module: string): void {
-  activeMainTab.value = "center";
-  // 切页签会异步挂载策略中心组件：此刻 centerTabRef 可能还是 null，直接调用会被静默丢掉。
-  // 轮询等组件挂载后再选模块（最多 3 秒），保证深链落到目标模块。
-  void (async () => {
-    for (let i = 0; i < 30; i++) {
-      await nextTick();
-      const target = centerTabRef.value;
-      if (target?.selectModule) {
-        target.selectModule(module);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  })();
+  activeMainTab.value = policyModuleTabName(module);
 }
 
 async function handleMainTabChange(name: string): Promise<void> {
@@ -320,6 +337,9 @@ async function handleMainTabChange(name: string): Promise<void> {
   }
   // gray / header / route 三个页签的表格由 ReTable 自己挂载时调 loader，这里只标记已加载；
   // 再显式调一次 loadX() 会多打一遍接口（日志里每个动作出现两条同秒请求就是这个原因）。
+  if (isPolicyModuleTab(tab)) {
+    return;
+  }
   if (tab === "gray") {
     loadedMainTabs.value.gray = true;
   }
@@ -336,6 +356,7 @@ onMounted(() => {
   // 只预加载总览。热更新页签已拆成独立组件，它自己在 setup 里 load()，
   // 这里再调一次会多打一遍接口（页签没打开时那份数据根本用不上）。
   void loadOverview();
+  void loadPolicyModules();
 });
 </script>
 
@@ -385,7 +406,7 @@ onMounted(() => {
           :class="{ 'is-active': activeMainTab === item.name }"
           @click="handleMainTabChange(item.name)"
         >
-          <span class="policy-nav__index">0{{ index + 1 }}</span>
+           <span class="policy-nav__index">{{ String(index + 1).padStart(2, "0") }}</span>
           <span class="policy-nav__body">
             <b>{{ item.label }}</b>
             <small>{{ item.caption }}</small>
@@ -430,8 +451,12 @@ onMounted(() => {
         <!-- 接口管控 -->
         <PolicyConvergeNotice v-else-if="activeMainTab === 'route'" module="cors" @goto-center="gotoCenterModule" />
 
-        <!-- 统一策略中心（CORS / Codec / 防重放 / 路径穿透 / OAuth / AI 审查） -->
-        <PolicyCenterTab v-else-if="activeMainTab === 'center'" ref="centerTabRef" />
+         <!-- 策略模块直接作为主导航左侧菜单项，不再存在「模块配置」中间页签 -->
+         <PolicyCenterTab
+           v-else-if="isPolicyModuleTab(activeMainTab)"
+           ref="centerTabRef"
+           :module="activePolicyModule"
+         />
 
         <!-- 日志管理：各实现经 policyEvents 推事件，这里只订阅展示 -->
         <PolicyLogTab v-else-if="activeMainTab === 'logs'" />

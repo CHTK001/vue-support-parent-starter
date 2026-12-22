@@ -42,6 +42,7 @@
 ## 5. 任务：进行中
 
 - 迁移后浏览器逐控件复验（`accept-full.mjs` 33 项 + `accept.mjs` 31 项 + `accept-write.mjs` 写路径）：194 `18170` 已可启动（`schtasks` 禁用时用 WMI `Win32_Process.Create` 跑 `D:\apps\system\start.cmd`），但内存压力下仍会 1–2 小时内静默退出，复验前先确认 `/v2/setting/default` 200。
+- 策略模块提升到主导航左侧（2026-12-22 进行中）：移除「模块配置」主页签，把 `/v2/policy-center/modules` 返回的模块项直接平铺到策略控制台左侧主菜单；点击模块直接进入该模块表单、保存操作、台账与审计区域。
 
 ## 6. 任务：未完成
 

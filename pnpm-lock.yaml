@@ -1715,6 +1715,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@repo/assets':
+        specifier: workspace:*
+        version: link:../assets
       '@antv/g':
         specifier: ^6.1.28
         version: 6.3.1
@@ -4091,6 +4094,9 @@ importers:
       '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@repo/monitor-cards':
+        specifier: workspace:*
+        version: link:../../packages/monitor-cards
       '@repo/pinia':
         specifier: workspace:*
         version: link:../../packages/pinia
@@ -4183,9 +4189,15 @@ importers:
       '@element-plus/icons-vue':
         specifier: 'catalog:'
         version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@repo/assets':
+        specifier: workspace:*
+        version: link:../../packages/assets
       '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@repo/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@repo/ui':
         specifier: workspace:*
         version: link:../../packages/ui

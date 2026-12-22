@@ -51,7 +51,12 @@
     /* ignoreDeprecations：与 catalog 锁定的 TypeScript 5.x 对应 */
     "ignoreDeprecations": "5.0",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@repo/assets": ["../../packages/assets/src"],
+      "@repo/assets/*": ["../../packages/assets/src/*"],
+      "@repo/theme": ["../../packages/theme/src"],
+      "@repo/theme/*": ["../../packages/theme/src/*"],
+      "@repo/theme/koi/*": ["../../packages/theme/src/themes/koi/*"]
     },
 
     /* 类型根目录 */

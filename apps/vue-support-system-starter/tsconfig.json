@@ -1,9 +1,18 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "baseUrl": ".",
     "paths": {
       "@pages/policy": ["../../pages/policy/src/index.ts"],
       "@pages/policy/*": ["../../pages/policy/*"],
+      "@repo/assets": ["../../packages/assets/src"],
+      "@repo/assets/file-icons": ["../../packages/assets/src/file-icons/index.ts"],
+      "@repo/assets/*": ["../../packages/assets/src/*"],
+      "@repo/monitor-cards": ["../../packages/monitor-cards/src"],
+      "@repo/monitor-cards/*": ["../../packages/monitor-cards/src/*"],
+      "@repo/theme": ["../../packages/theme/src"],
+      "@repo/theme/koi/*": ["../../packages/theme/src/themes/koi/*"],
+      "@repo/theme/*": ["../../packages/theme/src/*"],
       "@repo/ui/re-tab": ["../../packages/ui/src/components/ReTab/index.ts"],
       "@repo/ui/re-flow-graph": ["../../packages/ui/src/components/ReFlowGraph/index.ts"],
       "@repo/ui/re-button-group": ["../../packages/ui/src/components/ReButtonGroup/index.ts"]

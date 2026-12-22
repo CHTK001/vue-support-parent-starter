@@ -1266,6 +1266,7 @@ onBeforeUnmount(() => {
             :columns="reColumns"
             row-key="id"
             table-id="argus-firewall"
+            :border="false"
             :pagination="false"
             :toolbar="false"
             :row-height="28"
@@ -1872,7 +1873,7 @@ onBeforeUnmount(() => {
   background-color: var(--bg-container);
   border-right-color: var(--bg-container);
   border-left-color: var(--bg-container);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 0;
   cursor: pointer;
   user-select: none;
 }

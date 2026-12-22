@@ -2570,13 +2570,7 @@
  * @since 4.0.0
  */
 import { message } from "@repo/core";
-import {
-  dismissProcessTask,
-  http,
-  isProcessHostMounted,
-  removeProcessTask,
-  setProcessTaskActions,
-} from "@repo/utils";
+import { dismissProcessTask, http, isProcessHostMounted, setProcessTaskActions } from "@repo/utils";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，--dense 为 12px/10px 内距档）
 import "@repo/ui/surface";
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from "vue";
@@ -10933,7 +10927,7 @@ watch(
     const task = list[0];
     if (!task) {
       if (publishedCopyTaskId) {
-        removeProcessTask(publishedCopyTaskId);
+        dismissProcessTask(publishedCopyTaskId);
         publishedCopyTaskId = "";
       }
       return;
@@ -10971,7 +10965,8 @@ function scheduleCopyAutoClose(): void {
   clearCopyAutoClose();
   copyAutoClose = setTimeout(() => {
     copyAutoClose = null;
-    copySnapshot.value = null;
+    // 成功卡片是一次性反馈：彻底移除并记入 dismissed，迟到的 SSE 帧不能复活它。
+    dismissCopyTask();
   }, COPY_AUTO_CLOSE_MS);
 }
 

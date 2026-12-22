@@ -16,6 +16,7 @@ import { useRouter } from "vue-router";
 import { useDataSource } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReEcharts from "@repo/ui/re-echarts";
+import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import RePanelError from "@repo/ui/re-panel-error";
 import type { PanelState } from "@repo/ui/re-panel-error";
@@ -1068,17 +1069,15 @@ function go(path: string): void {
           row-key="jobKey"
           :layout-table="{ minHeight: 0 }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
-        >
-          <template #empty>
-            <div class="page-empty">
-              <span class="page-empty__icon"><ReIcon name="AlarmClock" :size="22"/></span>
-              <span class="page-empty__title">没有启用的定时任务</span>
-              <span class="page-empty__desc">这里只列启用中、且算得出下次触发时刻的任务；到工作台启用一个，或在流程设计页给流程配 cron。</span>
-              <span class="page-empty__actions">
+          >
+            <template #empty>
+              <ReEmpty
+                description="没有启用的定时任务；这里只列启用中且算得出下次触发时刻的任务"
+                :image-size="72"
+              >
                 <ReButton icon="Refresh" @click="reload">刷新</ReButton>
-              </span>
-            </div>
-          </template>
+              </ReEmpty>
+            </template>
           <template #name="{ row }">
             <span>{{ row.jobName || row.jobKey }}</span>
             <ReTag
@@ -1131,6 +1130,9 @@ function go(path: string): void {
           :empty-text="`${windowLabelFor('logs')}没有派发记录`"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
+          <template #empty>
+            <ReEmpty :description="`${windowLabelFor('logs')}没有派发记录`" :image-size="72" />
+          </template>
           <template #time="{ row }">
             <span class="collect-num">{{ fmtMs(row.triggerTime) }}</span>
           </template>
@@ -1823,52 +1825,6 @@ function go(path: string): void {
 
 .ov-cd :deep(.fire-cell__left) {
   color: var(--brand-600);
-}
-
-/* ============ 可操作空态 ============
-   .page-empty 系列的定义在 pages/system/src/styles/system-page.css，那是 system 包的
-   全局 css（随宿主一次性加载）；job 包只有 scheduler.css，未收录这一组类名，
-   且本页样式是 scoped 的，拿不到别的包的全局类，所以此处自带一份最小必要样式，
-   取值与 system 包逐条对齐，换包不会走样。 */
-.page-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 16px;
-  text-align: center;
-}
-
-.page-empty__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
-  color: var(--brand-500);
-}
-
-.page-empty__title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--text-primary);
-}
-
-.page-empty__desc {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.page-empty__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
