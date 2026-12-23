@@ -348,8 +348,8 @@ function pillProgress(t: ProcessTaskData): number {
       're-process--error': activeTask && activeTask.finished && !activeTask.success }]"
     :style="panelStyle"
   >
-    <!-- 标题栏（可拖拽；最小化时隐藏，由紧凑条接管） -->
-    <div v-if="!minimized" class="re-process__bar" @mousedown="startDrag">
+    <!-- 紧凑操作单命令行：不再使用独立大 header，拖拽与任务控制合并在同一行。 -->
+    <div v-if="!minimized" class="re-process__command" @mousedown="startDrag">
       <span class="re-process__state" :class="{ 'is-spin': activeTask && !activeTask.finished,
         'is-ok': activeTask && activeTask.finished && activeTask.success,
         'is-err': activeTask && activeTask.finished && !activeTask.success }">
@@ -357,7 +357,11 @@ function pillProgress(t: ProcessTaskData): number {
         <svg v-else-if="activeTask.success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
       </span>
-      <span class="re-process__bar-title">{{ operationText }} · {{ activeTask.title }}</span>
+      <span class="re-process__command-main">
+        <span class="re-process__command-kicker">{{ operationText }} · 过程任务</span>
+        <span class="re-process__command-title" :title="activeTask.title">{{ activeTask.title }}</span>
+      </span>
+      <span class="re-process__command-phase">{{ activeTask.phase }}</span>
 
       <div class="re-process__bar-actions" @mousedown.stop>
         <!-- 多任务切换 -->
@@ -450,42 +454,50 @@ function pillProgress(t: ProcessTaskData): number {
       </div>
     </div>
 
-    <!-- 展开内容 -->
+    <!-- 展开内容：左侧证据日志，右侧固定动作面板。最小化态完全复用原堆叠实现。 -->
     <template v-else>
       <div class="re-process__content">
-        <div class="re-process__head">
-          <!-- 运行中：与弹窗共用同一套「双段扫描 → 定值填充」轨道 -->
-          <div v-if="!activeTask.finished" class="re-process__progress">
-            <ProgressTrack class="re-process__track" :percentage="activeTask.progress" />
-            <span class="re-process__pct">{{ progressPercent }}%</span>
-          </div>
-          <!-- 终态：保留 el-progress 的对勾 / 叉号，业务侧的终态断言依赖它 -->
-          <el-progress
-            v-else
-            :percentage="activeTask.progress"
-            :status="progressStatus"
-            :stroke-width="8"
-          />
-          <div class="re-process__step">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" opacity="0.4" /><path d="M12 7v5l3 2" /></svg>
-            <span>{{ activeTask.currentStep }}</span>
-          </div>
-        </div>
+        <div class="re-process__sheet-grid" :class="{ 'has-actions': $slots.actions }">
+          <div class="re-process__sheet-main">
+            <div class="re-process__head">
+              <!-- 运行中：与弹窗共用同一套「双段扫描 → 定值填充」轨道 -->
+              <div v-if="!activeTask.finished" class="re-process__progress">
+                <ProgressTrack class="re-process__track" :percentage="activeTask.progress" />
+                <span class="re-process__pct">{{ progressPercent }}%</span>
+              </div>
+              <!-- 终态：保留 el-progress 的对勾 / 叉号，业务侧的终态断言依赖它 -->
+              <el-progress
+                v-else
+                :percentage="activeTask.progress"
+                :status="progressStatus"
+                :stroke-width="8"
+              />
+              <div class="re-process__step">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" opacity="0.4" /><path d="M12 7v5l3 2" /></svg>
+                <span>{{ activeTask.currentStep }}</span>
+              </div>
+            </div>
 
-        <div ref="logEl" class="re-process__terminal">
-          <div v-for="(line, i) in activeTask.logs" :key="i" class="re-process__log-line">{{ line || ' ' }}</div>
+            <div ref="logEl" class="re-process__terminal">
+              <div class="re-process__terminal-label">执行证据</div>
+              <div v-for="(line, i) in activeTask.logs" :key="i" class="re-process__log-line">{{ line || ' ' }}</div>
+            </div>
+          </div>
+
+          <!-- 业务动作（取消 / 重试 / 定位…）：组件不认识业务语义，只留一个位置；
+               槽内拿到当前任务，宿主据此渲染该任务注册的动作 -->
+          <aside v-if="$slots.actions" class="re-process__action-panel">
+            <span class="re-process__action-label">可用动作</span>
+            <div class="re-process__actions">
+              <slot name="actions" :task="activeTask" />
+            </div>
+          </aside>
         </div>
 
         <div v-if="activeTask.finished" class="re-process__result" :class="activeTask.success ? 'is-ok' : 'is-err'">
           <svg v-if="activeTask.success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1" /><path d="M22 4L12 14l-3-3" /></svg>
           <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v5M12 16h.01" /></svg>
           <span>{{ activeTask.success ? "操作成功" : "操作失败" }}<template v-if="activeTask.message">：{{ activeTask.message }}</template></span>
-        </div>
-
-        <!-- 业务动作（取消 / 重试 / 定位…）：组件不认识业务语义，只留一个位置；
-             槽内拿到当前任务，宿主据此渲染该任务注册的动作 -->
-        <div v-if="$slots.actions" class="re-process__actions">
-          <slot name="actions" :task="activeTask" />
         </div>
       </div>
     </template>
@@ -496,19 +508,19 @@ function pillProgress(t: ProcessTaskData): number {
 .re-process {
   position: fixed;
   z-index: 3000;
-  width: 380px;
-  height: 440px;
+  width: 420px;
+  height: 360px;
   display: flex;
   flex-direction: column;
-  background: var(--bg-container, #fff);
-  border: 1px solid var(--border-default, #dcdfe6);
-  border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(7, 11, 26, 0.28);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
   overflow: hidden;
 }
-.re-process--running { border-top: 2px solid var(--brand-500, #6d5dfc); }
-.re-process--success { border-top: 2px solid var(--el-color-success, #67c23a); }
-.re-process--error { border-top: 2px solid var(--el-color-danger, #f56c6c); }
+.re-process--running { border-top: 2px solid var(--brand-500); }
+.re-process--success { border-top: 2px solid var(--status-success); }
+.re-process--error { border-top: 2px solid var(--status-error); }
 
 /**
  * 最小化 / 堆叠态：根节点只承担定位（position: fixed + 拖拽坐标），
@@ -529,12 +541,14 @@ function pillProgress(t: ProcessTaskData): number {
   overflow: visible;
 }
 
-.re-process__bar {
+.re-process__command {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 8px 0 12px;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   cursor: move;
   user-select: none;
   flex-shrink: 0;
@@ -548,28 +562,49 @@ function pillProgress(t: ProcessTaskData): number {
   flex-shrink: 0;
 }
 .re-process__state svg { width: 18px; height: 18px; }
-.re-process__state.is-spin { color: var(--brand-500, #6d5dfc); }
-.re-process__state.is-ok { color: var(--el-color-success, #67c23a); }
-.re-process__state.is-err { color: var(--el-color-danger, #f56c6c); }
+.re-process__state.is-spin { color: var(--brand-500); }
+.re-process__state.is-ok { color: var(--status-success); }
+.re-process__state.is-err { color: var(--status-error); }
 .ic-spin { animation: re-spin 0.9s linear infinite; }
 @keyframes re-spin { to { transform: rotate(360deg); } }
 
-.re-process__bar-title {
+.re-process__command-main {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, #303133);
+  display: grid;
+  gap: 1px;
+}
+.re-process__command-kicker {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+.re-process__command-title {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.re-process__command-phase {
+  flex: none;
+  max-width: 82px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .re-process__bar-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
 .re-process__switch-gap { width: 6px; }
 .re-process__count {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-secondary, #909399);
+  color: var(--text-secondary);
   min-width: 30px;
   text-align: center;
 }
@@ -583,15 +618,15 @@ function pillProgress(t: ProcessTaskData): number {
   border: none;
   background: transparent;
   border-radius: 6px;
-  color: var(--text-secondary, #909399);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 .re-process__switch svg,
 .re-process__btn svg { width: 15px; height: 15px; }
 .re-process__switch:hover,
-.re-process__btn:hover { background: var(--bg-hover, #f0f2f5); color: var(--text-primary, #303133); }
-.re-process__btn--close:hover { color: var(--el-color-danger, #f56c6c); }
+.re-process__btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.re-process__btn--close:hover { color: var(--status-error); }
 
 /* 多任务状态条 */
 .task-tabs {
@@ -599,7 +634,7 @@ function pillProgress(t: ProcessTaskData): number {
   gap: 6px;
   padding: 6px 10px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border-subtle, #ebeef5);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 .task-tabs::-webkit-scrollbar { height: 0; }
@@ -609,25 +644,25 @@ function pillProgress(t: ProcessTaskData): number {
   gap: 5px;
   height: 24px;
   padding: 0 9px;
-  border: 1px solid var(--border-subtle, #e4e7ed);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   background: transparent;
   font-size: 11px;
-  color: var(--text-secondary, #909399);
+  color: var(--text-secondary);
   white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s;
 }
 .task-tab__dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .task-tab__label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
-.task-tab.is-run { color: var(--brand-500, #6d5dfc); border-color: var(--brand-200, #c9c2fb); }
+.task-tab.is-run { color: var(--brand-500); border-color: var(--brand-300); }
 .task-tab.is-run .task-tab__dot { animation: re-breathe 1.1s ease-in-out infinite; }
-.task-tab.is-ok { color: var(--el-color-success, #67c23a); }
-.task-tab.is-err { color: var(--el-color-danger, #f56c6c); }
+.task-tab.is-ok { color: var(--status-success); }
+.task-tab.is-err { color: var(--status-error); }
 .task-tab.is-active {
-  background: var(--brand-50, #f2f0fe);
-  border-color: var(--brand-400, #9b8ffd);
-  color: var(--brand-600, #5a4bd6);
+  background: var(--brand-50);
+  border-color: var(--brand-400);
+  color: var(--brand-600);
   font-weight: 600;
 }
 @keyframes re-breathe { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
@@ -670,11 +705,11 @@ function pillProgress(t: ProcessTaskData): number {
   box-shadow: var(--shadow-md, var(--el-box-shadow-light));
 }
 .re-process__stack::-webkit-scrollbar { width: 6px; }
-.re-process__stack::-webkit-scrollbar-thumb { background: var(--border-default, #dcdfe6); border-radius: 3px; }
+.re-process__stack::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 3px; }
 
 /* 「+N 个更早」折叠胶囊（按钮形态，整体可点） */
 .rp-pill--more { cursor: pointer; }
-.rp-pill__state--muted { background: var(--bg-fill, #f3f4f8); color: var(--el-text-color-secondary, #909399); }
+.rp-pill__state--muted { background: var(--bg-fill); color: var(--text-secondary); }
 
 /* 卡片底部细进度条（图示）：运行中主色、完成绿、失败红 */
 .rp-pill__bar {
@@ -715,13 +750,13 @@ function pillProgress(t: ProcessTaskData): number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--brand-500, #6d5dfc);
-  color: #fff;
+  background: var(--brand-500);
+  color: var(--text-inverse);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1;
   border-radius: 9px;
-  box-shadow: 0 2px 6px rgba(109, 93, 252, 0.4);
+  box-shadow: var(--shadow-brand);
 }
 .rp-pill {
   box-sizing: border-box;
@@ -730,12 +765,12 @@ function pillProgress(t: ProcessTaskData): number {
   align-items: center;
   gap: 10px;
   padding: 10px 8px 14px 12px;
-  background: var(--bg-container, #fff);
-  border: 1px solid var(--border-subtle, #eef0f6);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   /* 阴影收窄：原来 30px 的扩散会在 10~14px 的间隙里互相叠加，
      两个胶囊之间形成一条发灰的暗带，看着像黏成一整块 */
-  box-shadow: 0 2px 8px rgba(7, 11, 26, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 .rp-pill__state {
   display: inline-flex;
@@ -747,9 +782,9 @@ function pillProgress(t: ProcessTaskData): number {
   flex-shrink: 0;
 }
 .rp-pill__state svg { width: 16px; height: 16px; }
-.rp-pill.is-run .rp-pill__state { background: var(--brand-50, #f6f4ff); color: var(--brand-500, #6d5dfc); }
-.rp-pill.is-ok .rp-pill__state { background: var(--el-color-success-light-9, #e7f8ef); color: var(--el-color-success, #2fbf71); }
-.rp-pill.is-err .rp-pill__state { background: var(--el-color-danger-light-9, #fdecec); color: var(--el-color-danger, #f56c6c); }
+.rp-pill.is-run .rp-pill__state { background: var(--brand-50); color: var(--brand-500); }
+.rp-pill.is-ok .rp-pill__state { background: var(--status-success-bg, var(--sev-p3-bg)); color: var(--status-success); }
+.rp-pill.is-err .rp-pill__state { background: var(--status-error-bg); color: var(--status-error); }
 
 .rp-pill__body {
   flex: 1;
@@ -762,14 +797,14 @@ function pillProgress(t: ProcessTaskData): number {
 .rp-pill__status {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .rp-pill__name {
   font-size: 11.5px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -780,14 +815,14 @@ function pillProgress(t: ProcessTaskData): number {
   background: transparent;
   font-size: 12px;
   font-weight: 600;
-  color: var(--brand-600, #5a4bd9);
+  color: var(--brand-600);
   cursor: pointer;
   padding: 4px 6px;
   border-radius: 6px;
   white-space: nowrap;
   transition: background 0.15s;
 }
-.rp-pill__view:hover { background: var(--brand-50, #f6f4ff); }
+.rp-pill__view:hover { background: var(--brand-50); }
 .rp-pill__close {
   flex-shrink: 0;
   display: inline-flex;
@@ -798,22 +833,31 @@ function pillProgress(t: ProcessTaskData): number {
   border: none;
   background: transparent;
   border-radius: 6px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 .rp-pill__close svg { width: 14px; height: 14px; }
-.rp-pill__close:hover { background: var(--el-color-danger-light-9, #fdecec); color: var(--el-color-danger, #f56c6c); }
+.rp-pill__close:hover { background: var(--status-error-bg); color: var(--status-error); }
 
 .re-process__content {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 4px 14px 12px;
-  gap: 10px;
+  padding: 10px 12px 12px;
+  gap: 8px;
 }
-.re-process__head { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.re-process__sheet-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.re-process__sheet-grid.has-actions { grid-template-columns: minmax(0, 1fr) 112px; }
+.re-process__sheet-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.re-process__head { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 
 /* 运行中的进度行：轨道占满剩余宽度，右侧保留真实百分比读数 */
 .re-process__progress { display: flex; align-items: center; gap: 8px; }
@@ -822,7 +866,7 @@ function pillProgress(t: ProcessTaskData): number {
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, #606266);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 .re-process__step {
@@ -830,7 +874,7 @@ function pillProgress(t: ProcessTaskData): number {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-secondary, #606266);
+  color: var(--text-secondary);
 }
 .re-process__step svg { width: 14px; height: 14px; flex-shrink: 0; }
 
@@ -838,36 +882,79 @@ function pillProgress(t: ProcessTaskData): number {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px;
-  background: #0d1117;
-  border-radius: 8px;
-  font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
-  font-size: 12px;
-  line-height: 1.55;
-  color: #c9d1d9;
+  padding: 9px 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 .re-process__terminal::-webkit-scrollbar { width: 8px; }
-.re-process__terminal::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
+.re-process__terminal::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 4px; }
+.re-process__terminal-label {
+  margin-bottom: 6px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
 .re-process__log-line { white-space: pre-wrap; word-break: break-all; }
+
+.re-process__action-panel {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.re-process__action-label {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
 
 .re-process__result {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: 12.5px;
   font-weight: 500;
   flex-shrink: 0;
 }
 .re-process__result svg { width: 17px; height: 17px; flex-shrink: 0; }
-.re-process__result.is-ok { background: var(--el-color-success-light-9, #f0f9eb); color: var(--el-color-success-dark-2, #529b2e); }
-.re-process__result.is-err { background: var(--el-color-danger-light-9, #fef0f0); color: var(--el-color-danger-dark-2, #c45656); }
+.re-process__result.is-ok { background: var(--status-success-bg, var(--sev-p3-bg)); color: var(--status-success); }
+.re-process__result.is-err { background: var(--status-error-bg); color: var(--status-error); }
 
 /* 业务动作条：按钮样式由使用方在插槽内容上自行决定 */
 .re-process__actions {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.re-process__actions :deep(.el-button),
+.re-process__actions :deep(.rs-btn) {
+  width: 100%;
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .re-process { width: min(420px, calc(100vw - 16px)); }
+  .re-process__sheet-grid.has-actions { grid-template-columns: minmax(0, 1fr); }
+  .re-process__action-panel { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .re-process__actions { flex-direction: row; flex-wrap: wrap; }
+  .re-process__actions :deep(.el-button),
+  .re-process__actions :deep(.rs-btn) { width: auto; }
 }
 </style>

@@ -1,4 +1,4 @@
-模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-17
+模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-23
 
 ## 1. 模块说明
 
@@ -14,6 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
+| ReTable size 四档密度（large/default/small/mini） | 支持 | `ReTable.vue` 的 `ReTableSize`、vxe/element 双引擎映射、设置面板 `ReSegmented`；真实 Chromium 验证 vxe/element 四档切换、行高、持久化与 0 pageerror，结果 `temp/retable-size-check/results.json` |
 | ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（189/189） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
@@ -55,6 +56,8 @@
 | 无 | - | - | @repo/ui | 不支持 | 扫描依据：前端包源码 516 个文件内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
 
 ## 4. 任务：已完成
+
+- ~~ReTable `size` 四档密度（large/default/small/mini）~~（2026-12-23，证据：真实 Chromium 直挂当前 `ReTable.vue` 完成 vxe/element 四档切换；vxe 行高 52/44/40/36、Element 行高 51/45/36/28；每档写入 localStorage，vxe 卸载重挂恢复 mini；0 pageerror；结果 `temp/retable-size-check/results.json`）
 
 - ~~ReTable 搜索开关 auto 位置 + 分页行间距 + 拖拽选择开关 + 卡片/视图虚拟化~~（2026-12-07，证据：`ReTable高性能改造验收` 报告 24/24，提交 `1908f47fb`）
 - ~~ReTable `minLoadingTime` 按取数方式判断（不同步强制异步）~~（2026-12-13，证据：`ReTable加载体验` 报告 10/10，提交 `4003286b7`）
@@ -153,9 +156,12 @@
 
 ## 5. 任务：进行中
 
+- 相册公共预览器支持（2026-12-23）：为 `@pages/album` 提供 `ReViewer` 公共组件，底层复用 viewerjs；页面业务只消费组件，不直接绑定 viewerjs 依赖。
+- ~~ReProgressDialog floating 展开态紧凑 Command Sheet~~（2026-12-23，方案 02：无独立 header、命令行任务上下文、左侧证据日志、右侧固定动作面板；最小化堆叠/任务切换/关闭/业务动作契约保持；展开态颜色硬编码扫描 0 命中，`git diff --check` EXIT=0；定向 vue-tsc 仅剩既有 `RedisManageView.vue:400` 类型错误）
+
 - ReUpload 原始拖拽入口 + Lucian #075 文件进度面板（2026-12-22 开始）：保留 Element Plus 上传链路、点击/拖拽/粘贴与既有事件契约，恢复原始大号虚线入口，并在真实文件列表下方增加进度环/文件行/折叠面板；待完成定向类型检查与真实组件验收。
 
-- 修复 `ReFlowGraph` 默认 Baklava 内核与宿主 `data` 深度 watcher 的递归更新（2026-12-22 开始）：已将 `props.data` watcher 改为监听现有 `sigOf()` 结构签名，避免深度遍历 Baklava 镜像节点的初始化变更；待 194 后端恢复后复验默认 Baklava 设计器 `pageerror=0`。
+- 修复 `ReFlowGraph` 默认 Baklava 内核与采集设计器递归更新（2026-12-22 开始）：`props.data` watcher 改为监听图结构签名；Baklava 子应用视觉镜像改为微任务合并写入并按字段浅比较；自定义节点/连线 slot 补稳定 key，避免第三方图对象复用错位；待默认 Baklava 设计器 `pageerror=0` 与全量验收复验。
 
 - ReLayoutTree 文件节点路径契约补齐（开始 2026-12-21）：模板宿主按文件路径复制/新建文件时需要可选 `path` 字段；补齐类型后复跑 `@repo/ui` 与 template 宿主的定向检查。
 - ReIcon 集成 Kubai Icons（2026-12-19 开始）：新增 `kubai:<kebab-case-name>` 命名空间、ReIconSelect「图表」页签，并修复 default/koi 选择器页签溢出、网格焦点态与弹层尺寸样式；依赖锁文件与定向 `vue-tsc` 已完成，组件挂载验证待在可用前端实例上执行。
@@ -177,7 +183,7 @@
 
 - 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）；窗口壳唯一实现在 `components/shared/koiWindowShell.ts`（`createKoiWindowShellStack`/`sharedKoiWindowShellStack`/`koiWindowRaiseZ`）与 `KoiShellMinimizedDock.vue`，两侧主题只绑钩子。
 - 三栏及以上主从布局用 `components/ReRailColumns`（声明式 `ReRailColumn[]` + `#col-<key>` 插槽）：它只管理栏宽/手柄/记忆/隐藏/堆叠，栏内容（ReTabs 头、ReTable、详情）由宿主决定；`ReRailSplit` 仍是手柄本身，页面不要再自拼「N 个 grid 列 + N 个宽度 ref」。**约定**：同一容器最多一个 `flex` 栏；`resizable:false` 的栏按 `width` 固定且不写偏好（折叠态 44px 就靠它）；`hideBelow`/`stackAt` 按**视口宽度**判定（与页面历史断点一致），容器宽度只用于算拖拽上限；栏内**不要**再写固定 `width`，否则会与栏位冲突（`AssetsView` 的 `.as-rail`/`.as-dock` 与 `ScServiceManage` 的 `.svm-rail`/`.svm-aux` 已改为由栏位控制）。不再用抽屉承载并列内容：`ScServiceManage` 的 P2P 房间 / FRP 映射就是 `#col-aux` + ReTags 页签（`v-show` 保活、关页签才 `v-if` 卸载）的样板。
-- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv/exportExcel` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix,percent,negativeParens,date}`（formatter 优先、未写 align 时数值默认右对齐、日期默认居中）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。列头过滤（列级 filterable + 漏斗多选）本地切片前过滤、远程并入参数；`settings.cellNav` 默认关（opt-in，↑↓/格内 ←→/Space，焦点行 inset 主色框）。
+- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv/exportExcel` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix,percent,negativeParens,date}`（formatter 优先、未写 align 时数值默认右对齐、日期默认居中）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。列头过滤（列级 filterable + 漏斗多选）本地切片前过滤、远程并入参数；`settings.cellNav` 默认关（opt-in，↑↓/格内 ←→/Space，焦点行 inset 主色框）。`size` 统一为 `large/default/small/mini`：顶层 `size` 优先于 `settings.size`，旧 `compact` 继续映射为 `small`；设置面板用 `ReSegmented` 切换并一次性写回 `size`/`compact`，vxe 映射 `large→large/default→medium`，element 的 `mini` 映射为 `small` 并由组件类继续压薄。
 - 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）；koi 全屏已合并：`fullscreen`/`showFullscreen` 等旧入参在两组件都有默认值 `false`，共享钩子初值必须用 `||` 合并（用 `??` 会被默认 false 短路，h22 实测），弹窗侧须显式给 `KoiShellHeaderActions` 传 `show-fullscreen=false`，否则子组件默认 `true` 会让「关旧入口」仍冒出最大化按钮；缩放取根元素不能只信组件实例 `$el`（生产构建下可能是代理对象、没有 `getBoundingClientRect`，h23 首跑实测），`drawerEl()` 已加 `.koi-drawer-shell` DOM 兜底；Obscura 只发 mouse 不发后续 pointermove/up，共享缩放核心拖拽中同时监听 `mousemove/mouseup` 兜底；EP 标题栏是流式块、无定位上下文，会盖住贴在抽屉根顶边的北边热区（h24 首跑实测 `elementFromPoint` 命中 `__header`），`--n` 已用 `margin-top:68px` 让到标题栏下方正文顶边。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。布局切换动画（table/view/card FLIP，5/5）追加在同报告「二十三」节：动画挂在 `watch(activeLayout)`（`flush='pre'` 才能读到切前 DOM），单元选择器 `vxe-body--row` / `.re-table__view-item` / `.re-table__card`，双轴缩放各自夹 0.6~1.6、圆角按 `旧圆角 ÷ sx` 补偿、单次上限 40 单元；after 取不到要重试两轮（vxe 列宽重排需两帧）。**两条实测否掉的方案**：均匀 `scale(s)` 单值在 view→card 会把整卡放大到互相重叠成白板；参考稿的「文字后到」延迟淡入前提是卡片有缩略图撑视觉，纯文字单元藏 300ms 会读成空白卡，只保留整单元淡入。全组件过渡（7/7 + 第二批 5/5 + ReTags 3/3）见同报告「二十四」节：机制在 `components/shared/switchAnimation.ts`，`installUi` 装全局 mixin 自动覆盖所有声明 `layout` 的 Re* 组件；**fragment 根沿锚点先向后、再向前找同父元素**（换分支后新根常被插到锚点之前，只向后找永远落空），并用开发态 `__vueParentComponent` 链校验该元素确属本组件（防误伤相邻组件）；`ReSwitch` 这类 `component :is` 会连换两次根，必须等「同一元素连续两帧且 isConnected」再下动画，早一帧会落在被替换掉的节点上（表现为「没动画」），并补一次「换根就把动画改挂到新根」；组件级 `switch-animation` 只能读 **vnode 上的原始 prop**（类型化 boolean 未传时会被归一成 false，读 `props` 会把「没传」当「显式关闭」）；**主题化包装组件的 `layout` 落在 `$attrs`**，watch 要同时看 `$props.layout ?? $attrs.layout`，否则 `ReTags/ReForm/ReImageGroup` 这类异步外壳永不触发；文件名是 `index.vue` 的组件推断名不带 `Re` 前缀，开发态用 `type.__file` 兜底（并建议显式 `defineOptions({name})`）。同一元素被外壳与内层各触发时，`animateSwitch` 会先取消该元素上的旧过渡，避免两段叠一起抖动。
 - ReLayout 家族三条可复用口径（2026-12-17 生产级验收 42/42 得出）：① **显式 `aria-label` 必须优先于 `tip`**（`ReButton` square 分支原先把 `tip` 硬写进 `:aria-label`，把「关闭配置」降级成「关闭」）；② **`ReLayoutMapCode` 是 flex 子项，宿主必须给它 `flex: 1 1 auto; min-width: 0`**，否则根宽=内容宽（短文件时编辑区只占 1/3、缩略图浮在代码右缘，1600 视口实测 420/1278）；③ **搜索结果的高亮索引要与当前布局同一份序列**——列表布局平铺全部匹配、树形布局跳过折叠文件，两者共用一套索引会在切布局时报 `Cannot read properties of undefined (reading 'id')` 并把整块面板卸载（`activeMatches` 已按布局分支）。另：`navigator.clipboard` 在无权限/非安全上下文必 reject，页面级复制一律带 `execCommand('copy')` 兜底。
