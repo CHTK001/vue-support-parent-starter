@@ -21,6 +21,7 @@
         <span class="crow__kind" :class="`crow__kind--${row.kind === 'APPKEY' ? 'appkey' : 'aksk'}`">
           {{ row.kind === "APPKEY" ? "APPKEY" : "AK/SK" }}
         </span>
+        <span v-if="row.purpose === 'AI'" class="crow__kind crow__kind--ai" title="AI key：调用模型网关">AI</span>
       </div>
       <div class="crow__meta">
         <span class="crow__ident" :title="row.appKey">{{ showIdent ? row.appKey : maskedIdent }}</span>
@@ -268,6 +269,11 @@ onBeforeUnmount(detachMenuListeners);
 .crow__kind--aksk {
   color: var(--text-secondary);
   background: var(--bg-fill);
+}
+
+.crow__kind--ai {
+  color: var(--sev-p3-text);
+  background: var(--sev-p3-bg);
 }
 
 .crow__meta {

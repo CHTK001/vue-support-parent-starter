@@ -354,6 +354,8 @@ export function payloadOf(row: CredentialRow): CredentialPayload {
     base.scope = row.scope;
     base.grantTypes = row.grantTypes;
     base.redirectUris = row.redirectUris;
+    base.purpose = row.purpose;
+    base.baseUrl = row.baseUrl;
   } else {
     base.scopes = row.scopes;
   }

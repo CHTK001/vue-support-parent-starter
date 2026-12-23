@@ -29,6 +29,10 @@ export interface RawAppKey {
   scope?: string | null;
   grantTypes?: string | null;
   redirectUris?: string | null;
+  /** 凭据类型：PROJECT 项目 key / AI 模型 key */
+  purpose?: string | null;
+  /** AI key 的模型网关地址（OpenAI 兼容） */
+  baseUrl?: string | null;
   lastUsedAt?: number | null;
   callLimit?: number | null;
   callCount?: number | null;
@@ -81,6 +85,10 @@ export interface CredentialPayload extends Record<string, unknown> {
   grantTypes?: string | null;
   /** AppKey 专属：OAuth 回调地址 */
   redirectUris?: string | null;
+  /** AppKey 专属：凭据类型（PROJECT 项目 key / AI 模型 key） */
+  purpose?: "PROJECT" | "AI";
+  /** AppKey 专属：AI key 的模型网关地址（OpenAI 兼容） */
+  baseUrl?: string | null;
   /** AK/SK 专属：API 前缀白名单 */
   scopes?: string | null;
 }
@@ -108,6 +116,10 @@ export interface CredentialRow {
   scope: string | null;
   grantTypes: string | null;
   redirectUris: string | null;
+  /** 凭据类型：AI 模型 key 带 baseUrl；AK/SK 恒为 PROJECT */
+  purpose: "PROJECT" | "AI";
+  /** AI key 的模型网关地址（OpenAI 兼容） */
+  baseUrl: string | null;
   /** AK/SK 专属：API 前缀白名单（逗号分隔原始串） */
   scopes: string | null;
 }
@@ -135,6 +147,8 @@ const fromAppKey = (row: RawAppKey): CredentialRow => ({
   scope: row.scope ?? null,
   grantTypes: row.grantTypes ?? null,
   redirectUris: row.redirectUris ?? null,
+  purpose: row.purpose === "AI" ? "AI" : "PROJECT",
+  baseUrl: row.baseUrl ?? null,
   scopes: null,
 });
 
@@ -158,6 +172,8 @@ const fromAkSk = (row: RawAkSk): CredentialRow => ({
   scope: null,
   grantTypes: null,
   redirectUris: null,
+  purpose: "PROJECT",
+  baseUrl: null,
   scopes: row.scopes ?? null,
 });
 

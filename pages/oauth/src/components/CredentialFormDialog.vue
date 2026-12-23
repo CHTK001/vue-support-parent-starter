@@ -64,6 +64,24 @@
         <p class="cred-form__tip">0 表示不限制；达到上限后该凭据将拒绝继续调用，可在此页「重置额度」恢复。</p>
       </div>
 
+      <!-- AppKey 专属：key 类型（项目 key / AI key）+ AI key 的模型网关 baseUrl -->
+      <template v-if="form.kind === 'APPKEY'">
+        <div class="cred-form__item">
+          <label class="cred-form__label">key 类型</label>
+          <ElSegmented v-model="form.purpose" :options="purposeOptions" />
+        </div>
+        <div v-if="form.purpose === 'AI'" class="cred-form__item">
+          <label class="cred-form__label" for="cred-base-url">baseUrl</label>
+          <ReInput
+            id="cred-base-url"
+            v-model="form.baseUrl"
+            placeholder="https://api.example.com/v1"
+            :maxlength="512"
+          />
+          <p class="cred-form__tip">AI key 调用的模型网关地址（OpenAI 兼容）。此处只保存凭据，不探测模型 / 余额 / 价格。</p>
+        </div>
+      </template>
+
       <!-- AppKey 专属：OAuth 客户端三字段 -->
       <template v-if="form.kind === 'APPKEY'">
         <div class="cred-form__item">
@@ -149,7 +167,7 @@
     <template #footer>
       <div class="cred-form__footer">
         <ReButton @click="visible = false">取消</ReButton>
-        <ReButton type="primary" :loading="submitting" @click="submit">{{ isEdit ? "保存" : "签发" }}</ReButton>
+        <ReButton type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">{{ isEdit ? "保存" : "签发" }}</ReButton>
       </div>
     </template>
   </ElDialog>
@@ -185,6 +203,10 @@ const kindOptions = [
   { label: "AppKey", value: "APPKEY" },
   { label: "AK / SK", value: "AKSK" },
 ];
+const purposeOptions = [
+  { label: "项目 key", value: "PROJECT" },
+  { label: "AI key", value: "AI" },
+];
 const statusOptions = [
   { label: "启用", value: 1 },
   { label: "停用", value: 0 },
@@ -192,6 +214,8 @@ const statusOptions = [
 
 interface FormState {
   kind: CredentialKind;
+  purpose: "PROJECT" | "AI";
+  baseUrl: string;
   name: string;
   ipWhitelist: string;
   ipBlacklist: string;
@@ -207,6 +231,8 @@ interface FormState {
 
 const blank = (): FormState => ({
   kind: "APPKEY",
+  purpose: "PROJECT",
+  baseUrl: "",
   name: "",
   ipWhitelist: "",
   ipBlacklist: "",
@@ -232,6 +258,8 @@ watch(
     Object.assign(form, blank());
     if (s) {
       form.kind = s.kind;
+      form.purpose = s.purpose === "AI" ? "AI" : "PROJECT";
+      form.baseUrl = s.baseUrl ?? "";
       form.name = s.name ?? "";
       form.ipWhitelist = s.ipWhitelist ?? "";
       form.ipBlacklist = s.ipBlacklist ?? "";
@@ -250,9 +278,20 @@ watch(
   },
 );
 
+/** 保存 / 签发按钮是否可用：名称必填；AI key 还必须有 baseUrl */
+const canSubmit = computed(() => {
+  if (!form.name.trim()) return false;
+  if (form.kind === "APPKEY" && form.purpose === "AI" && !form.baseUrl.trim()) return false;
+  return true;
+});
+
 async function submit(): Promise<void> {
   // 空名称拦截：不发出写请求
   if (!form.name.trim()) {
+    return;
+  }
+  // AI key 必须有模型网关地址；缺了不发写请求（后端同样会拒）
+  if (form.kind === "APPKEY" && form.purpose === "AI" && !form.baseUrl.trim()) {
     return;
   }
   const payload: CredentialPayload = {
@@ -269,6 +308,8 @@ async function submit(): Promise<void> {
     payload.scope = form.scope.trim();
     payload.grantTypes = form.grantTypes.trim();
     payload.redirectUris = form.redirectUris.trim();
+    payload.purpose = form.purpose;
+    payload.baseUrl = form.purpose === "AI" ? form.baseUrl.trim() : null;
   } else {
     payload.scopes = form.scopes.trim() || null;
   }

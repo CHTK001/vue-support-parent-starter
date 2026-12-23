@@ -34,6 +34,21 @@
           </dd>
         </div>
         <div class="insp__row">
+          <dt>key 类型</dt>
+          <dd>
+            <span class="insp__tag-chip">{{
+              row.kind === "APPKEY" ? (row.purpose === "AI" ? "AI key" : "项目 key") : "AK/SK 签名"
+            }}</span>
+          </dd>
+        </div>
+        <div v-if="row.purpose === 'AI' && row.baseUrl" class="insp__row">
+          <dt>baseUrl</dt>
+          <dd class="insp__key">
+            <code>{{ row.baseUrl }}</code>
+            <button type="button" class="insp__copy insp__copy--sm" @click="copyBaseUrl">复制</button>
+          </dd>
+        </div>
+        <div class="insp__row">
           <dt>到期时间</dt>
           <dd>
             {{ row.expireAt ? absoluteTime(row.expireAt) : "永不过期" }}
@@ -218,6 +233,7 @@ async function copy(text: string, label: string): Promise<void> {
 }
 
 const copyKey = (): void => void copy(props.row?.appKey ?? "", "Key");
+const copyBaseUrl = (): void => void copy(props.row?.baseUrl ?? "", "baseUrl");
 const copySecret = (): void => void copy(props.revealed?.secret ?? "", "明文");
 const copySample = (): void => void copy(sampleText.value, "接入示例");
 </script>
