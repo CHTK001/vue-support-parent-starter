@@ -232,10 +232,7 @@ const copySample = (): void => void copy(sampleText.value, "接入示例");
   height: 100%;
   padding: 16px;
   overflow-y: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
   background: var(--bg-container);
-  box-shadow: var(--shadow-lg);
 }
 
 .insp__head-main {

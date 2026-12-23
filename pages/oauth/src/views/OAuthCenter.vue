@@ -34,6 +34,7 @@
       </div>
     </div>
 
+    <div class="oc-island">
     <ReRailColumns
       class="oc"
       :columns="ocColumns"
@@ -44,23 +45,17 @@
       <template #col-rail>
       <!-- 左：卡组 -->
       <section class="oc__rail" aria-label="凭据列表">
-        <div class="oc__tabs" role="tablist">
-          <button
-            v-for="t in KIND_TABS"
-            :key="t.value"
-            type="button"
-            role="tab"
-            class="oc__tab"
-            :class="{ 'is-on': filter.kind === t.value }"
-            :aria-selected="filter.kind === t.value ? 'true' : 'false'"
-            @click="switchKind(t.value)"
-          >
-            {{ t.label }}<span class="oc__tab-num">{{ kindCounts[t.value] }}</span>
-          </button>
+        <div class="oc__head">
+          <span class="oc__head-title">
+            <ReIcon name="Key" :size="15" />
+            密钥
+          </span>
+          <button type="button" class="oc__create" @click="openCreate">+ 签发凭据</button>
         </div>
 
         <div class="oc__tools">
           <div class="oc__search">
+            <ReIcon name="Search" :size="13" class="oc__search-icon" aria-hidden="true" />
             <input v-model="filter.keyword" type="search" placeholder="搜索名称 / Key / 备注" aria-label="搜索凭据" />
           </div>
           <select v-model="sortBy" class="oc__sort" aria-label="排序方式">
@@ -101,7 +96,7 @@
         </div>
 
         <!-- 列表主体：骨架 / 失败 / 空态 / 真实行 -->
-        <div class="oc__list">
+        <div class="oc__list" ref="listEl">
           <template v-if="!bootstrapped">
             <div v-for="i in 5" :key="i" class="oc__skrow" aria-hidden="true">
               <span class="oc__skbar" />
@@ -111,7 +106,7 @@
           <div v-else-if="listError && !rows.length" class="oc__empty"><p>{{ listError }}</p><button type="button" @click="reloadNow">重试</button></div>
           <div v-else-if="!rows.length" class="oc__empty">
             <p>还没有凭据</p>
-            <p class="oc__empty-sub">点击下方「签发凭据」创建第一个 AppKey 或 AK/SK</p>
+            <p class="oc__empty-sub">点击上方「+ 签发凭据」创建第一个 AppKey 或 AK/SK</p>
           </div>
           <div v-else-if="!visibleRows.length" class="oc__empty">
             <p>没有匹配的凭据</p>
@@ -119,7 +114,7 @@
           </div>
           <template v-else>
             <CredentialRowItem
-              v-for="row in visibleRows"
+              v-for="row in pagedRows"
               :key="row.id"
               :row="row"
               :active="row.id === activeId"
@@ -127,16 +122,42 @@
               :picked="picked.has(row.id)"
               @pick="onPick"
               @copy="copyIdent"
+              @action="onRowAction"
             />
+            <!-- 触底增量加载：骨架 + 观察哨兵；到底显示「已加载全部 N 条」 -->
+            <div v-if="loadingMore" class="oc__more-loading" aria-hidden="true">
+              <span class="oc__skbar" />
+              <span class="oc__skbar oc__skbar--short" />
+            </div>
+            <div
+              ref="listSentinel"
+              class="oc__sentinel"
+              :aria-label="hasMore ? '继续滚动加载更多' : '已加载全部凭据'"
+            >
+              <span v-if="!hasMore" class="oc__more-done">已加载全部 {{ visibleRows.length }} 条</span>
+            </div>
           </template>
         </div>
 
-        <button type="button" class="oc__create" @click="openCreate">签发凭据</button>
+        <!-- 种类切换（底部段，对齐 Infisical 的底部环境切换） -->
+        <div class="oc__tabs" role="tablist">
+          <button
+            v-for="t in KIND_TABS"
+            :key="t.value"
+            type="button"
+            role="tab"
+            class="oc__tab"
+            :class="{ 'is-on': filter.kind === t.value }"
+            :aria-selected="filter.kind === t.value ? 'true' : 'false'"
+            @click="switchKind(t.value)"
+          >
+            {{ t.label }}<span class="oc__tab-num">{{ kindCounts[t.value] }}</span>
+          </button>
+        </div>
       </section>
       </template>
 
       <template #col-main>
-      <!-- 中：三视图 -->
       <section class="oc__main" aria-label="凭据总览">
         <div class="oc__switch" role="tablist" aria-label="视图切换" @keydown="onSwitchKey">
           <button
@@ -210,6 +231,7 @@
       />
       </template>
     </ReRailColumns>
+    </div>
    </div>
 
    <CredentialFormDialog
@@ -222,8 +244,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { confirmThen, message } from "@repo/core";
+import ReIcon from "@repo/ui/re-icon";
 import ReRailColumns from "@repo/ui/re-rail-columns";
 import type { ReRailColumn } from "@repo/ui/re-rail-columns";
 
@@ -250,6 +273,10 @@ import { adminRequest, type CredentialKind, type CredentialPayload, type Credent
 const {
   rows,
   visibleRows,
+  pagedRows,
+  hasMore,
+  loadingMore,
+  loadMore,
   counts,
   kindCounts,
   loading,
@@ -557,6 +584,18 @@ async function askRemove(row: CredentialRow): Promise<void> {
   }
 }
 
+/** 行尾「…」更多菜单的动作路由（与右侧检视同一套操作） */
+type RowMenuAction = "edit" | "rotate" | "toggle" | "reset" | "delete" | "copy";
+function onRowAction(payload: { row: CredentialRow; action: RowMenuAction }): void {
+  const { row, action } = payload;
+  if (action === "edit") openEdit(row);
+  else if (action === "rotate") void askRotate(row);
+  else if (action === "toggle") void askToggleStatus(row);
+  else if (action === "reset") void askResetQuota(row);
+  else if (action === "delete") void askRemove(row);
+  else if (action === "copy") void copyIdent(row);
+}
+
 /** 服务端策略（管理令牌，原生 fetch） */
 const adminToken = ref("");
 const policyError = ref("");
@@ -579,11 +618,38 @@ watch(
   () => clearRevealed(),
 );
 
+/* 滚动加载：观察列表底部哨兵，进入视口且还有未渲染行时放开下一批。
+   根用 .oc__list 自身（overflow 容器），rootMargin 提前 48px 触发更跟手。 */
+const listEl = ref<HTMLElement | null>(null);
+const listSentinel = ref<HTMLElement | null>(null);
+let listIO: IntersectionObserver | null = null;
+function attachListObserver(): void {
+  listIO?.disconnect();
+  listIO = null;
+  const target = listSentinel.value;
+  const root = listEl.value;
+  if (!target || !root || typeof IntersectionObserver === "undefined") return;
+  listIO = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMore();
+    },
+    { root, rootMargin: "0px 0px 48px 0px" },
+  );
+  listIO.observe(target);
+}
+// 哨兵是条件渲染的（bootstrapped + 有行才存在），这些依赖变化后重新挂观察
+watch([listSentinel, listEl, hasMore, bootstrapped], () => {
+  void nextTick(attachListObserver);
+});
+
 onMounted(() => {
   void reload();
+  void nextTick(attachListObserver);
 });
 
 onBeforeUnmount(() => {
+  listIO?.disconnect();
+  listIO = null;
   if (realtimeTimer) {
     clearTimeout(realtimeTimer);
     realtimeTimer = null;
@@ -758,7 +824,19 @@ onBeforeUnmount(() => {
 }
 
 /* 三栏交给 ReRailColumns（拖拽调宽 / 双击复位 / 键盘微调 / 宽度记忆 / 窄屏堆叠），
-   这里不再自定义 grid；只保证容器在 .oc-canvas 列里吃满剩余高度。 */
+   这里不再自定义 grid；只保证容器在 .oc-canvas 列里吃满剩余高度。
+   与邮箱工作台一致：一个白色圆角岛（.mx-island）里放 列表（品牌 6% 混白）+ 主区 + 检视。 */
+.oc-island {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
 .oc {
   flex: 1;
   min-height: 0;
@@ -769,22 +847,40 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
-  padding: 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  background: var(--bg-container);
-  box-shadow: var(--shadow-sm);
+  padding: 10px 10px 8px;
+  border-right: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--brand-500) 6%, var(--bg-container));
   overflow: hidden;
+}
+
+/* 列表头：密钥标题 + 右上「+ 签发凭据」（对齐 Infisical 的「密钥 / + 添加密钥」） */
+.oc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.oc__head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 .oc__tabs {
   display: flex;
   gap: 4px;
+  margin-top: auto;
   padding: 3px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-fill);
+  background: var(--bg-container);
 }
 
 .oc__tab {
@@ -817,16 +913,26 @@ onBeforeUnmount(() => {
 }
 
 .oc__search {
+  position: relative;
+  display: flex;
   flex: 1;
+  align-items: center;
   min-width: 0;
+}
+
+.oc__search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--text-tertiary);
+  pointer-events: none;
 }
 
 .oc__search input {
   width: 100%;
-  padding: 5px 9px;
+  padding: 5px 9px 5px 26px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
+  background: var(--bg-container);
   font-size: 12px;
   color: var(--text-primary);
 }
@@ -940,10 +1046,31 @@ onBeforeUnmount(() => {
 .oc__list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* 滚动加载底部：加载骨架 + 观察哨兵 + 全部加载完成提示 */
+.oc__more-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.oc__sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 0;
+}
+
+.oc__more-done {
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 .oc__skrow {
@@ -983,18 +1110,20 @@ onBeforeUnmount(() => {
 
 .oc__create {
   flex: 0 0 auto;
-  padding: 8px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: 13px;
-  color: var(--text-secondary);
+  padding: 4px 10px;
+  border: 1px solid var(--brand-600);
+  border-radius: 8px;
+  background: var(--brand-600);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-inverse);
   cursor: pointer;
+  transition: background 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
 }
 
 .oc__create:hover {
   border-color: var(--brand-500);
-  color: var(--brand-600);
+  background: var(--brand-500);
 }
 
 .oc__main {
@@ -1004,10 +1133,9 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-height: 0;
   padding: 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border: 0;
+  border-radius: 0;
   background: var(--bg-container);
-  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
