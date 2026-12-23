@@ -229,10 +229,12 @@ const copySample = (): void => void copy(sampleText.value, "接入示例");
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  height: 100%;
+  margin: 8px 8px 8px 0;
   padding: 16px;
   overflow-y: auto;
-  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-card);
 }
 
 .insp__head-main {

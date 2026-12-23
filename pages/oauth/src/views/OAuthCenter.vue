@@ -41,6 +41,7 @@
       storage-key="oauth.columns.v1"
       :width-keys="{ rail: 'oauth.rail.width.v1', insp: 'oauth.insp.width.v1' }"
       :stack-at="1280"
+      variant="line"
     >
       <template #col-rail>
       <!-- 左：卡组 -->
@@ -851,7 +852,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   padding: 10px 10px 8px;
   border-right: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--brand-500) 6%, var(--bg-container));
+  background: var(--bg-card);
   overflow: hidden;
 }
 
@@ -932,7 +933,7 @@ onBeforeUnmount(() => {
   padding: 5px 9px 5px 26px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--bg-container);
+  background: var(--bg-elevated);
   font-size: 12px;
   color: var(--text-primary);
 }
