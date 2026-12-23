@@ -29,7 +29,12 @@ import {
   scanLibraries,
 } from "../api/softwareApi";
 import { displayName, formatBytes, formatTime } from "../utils/display";
-import type { LibraryConfigView, LocalLibrary, SwProvider, SwVersion } from "../types/software";
+import type {
+  LibraryConfigView,
+  LocalLibrary,
+  SwProvider,
+  SwVersion,
+} from "../types/software";
 
 defineOptions({ name: "SoftwareLibrariesView" });
 
@@ -65,7 +70,9 @@ async function saveDir() {
     config.value = await saveLibraryDir(dirInput.value ?? "");
     dirInput.value = config.value?.dir ?? "";
     const target = config.value?.resolvedDir ?? "";
-    message.success(isAutoDir.value ? `已恢复为自动：${target}` : `已保存库目录：${target}`);
+    message.success(
+      isAutoDir.value ? `已恢复为自动：${target}` : `已保存库目录：${target}`,
+    );
     // 目录变化后本机清单随之变化，立即重扫
     void runScan();
   } catch (e) {
@@ -109,7 +116,9 @@ async function loadOnline() {
   onlineLoading.value = true;
   onlineError.value = "";
   try {
-    online.value = await onlineLibraries(onlineKeyword.value?.trim() || undefined);
+    online.value = await onlineLibraries(
+      onlineKeyword.value?.trim() || undefined,
+    );
   } catch (e) {
     onlineError.value = (e as Error)?.message ?? "网络异常或服务暂不可用";
   } finally {
@@ -172,8 +181,14 @@ async function doDownload(version: SwVersion) {
 
 async function removeVersionFile(version: SwVersion) {
   const ok = await message
-    .confirm(`确认删除「${version.version}」的下载文件？仅删除落盘文件，保留版本记录。`, "删除文件")
-    .then(() => true, () => false);
+    .confirm(
+      `确认删除「${version.version}」的下载文件？仅删除落盘文件，保留版本记录。`,
+      "删除文件",
+    )
+    .then(
+      () => true,
+      () => false,
+    );
   if (!ok) return;
   versionBusy.value[version.id] = true;
   try {
@@ -220,9 +235,23 @@ onMounted(() => {
 <template>
   <div class="sw-page data-workspace data-console">
     <div class="workspace-tools">
-      <span class="workspace-tools__subject">动态库管理<small>本机动态库查询与在线库下载</small></span>
+      <span class="workspace-tools__subject"
+        >动态库管理<small>本机动态库查询与在线库下载</small></span
+      >
       <div class="workspace-tools__actions">
-        <ReButton size="small" icon="Refresh" tip="刷新本页数据" show-text :loading="configLoading" @click="loadConfig(); runScan(); loadOnline()">刷新</ReButton>
+        <ReButton
+          size="small"
+          icon="Refresh"
+          tip="刷新本页数据"
+          show-text
+          :loading="configLoading"
+          @click="
+            loadConfig();
+            runScan();
+            loadOnline();
+          "
+          >刷新</ReButton
+        >
       </div>
     </div>
 
@@ -231,28 +260,64 @@ onMounted(() => {
       <section class="sw-section">
         <header class="sw-section__head">
           <h3 class="sw-section__title">库目录</h3>
-          <span class="sw-dim sw-section__hint">动态库下载的落盘目录；默认自动指向当前操作系统 lib，可填写自定义目录</span>
+          <span class="sw-dim sw-section__hint"
+            >动态库下载的落盘目录；默认自动指向当前操作系统
+            lib，可填写自定义目录</span
+          >
         </header>
 
-        <div v-if="!configBootstrapped" class="sw-settings-loading">正在加载库目录配置…</div>
-        <ReErrorState v-else-if="configError" type="server" :description="`库目录配置不可用：${configError}`" retry-text="重试" @retry="loadConfig" />
+        <div v-if="!configBootstrapped" class="sw-settings-loading">
+          正在加载库目录配置…
+        </div>
+        <ReErrorState
+          v-else-if="configError"
+          type="server"
+          :description="`库目录配置不可用：${configError}`"
+          retry-text="重试"
+          @retry="loadConfig"
+        />
         <div v-else class="sw-lib-config">
           <div class="sw-lib-config__row">
             <span class="sw-dim">生效目录</span>
-            <code class="sw-lib-config__path">{{ config?.resolvedDir || "路径不可用" }}</code>
-            <ReTag size="small" :type="isAutoDir ? 'primary' : 'warning'">{{ isAutoDir ? "自动（当前操作系统）" : "自定义" }}</ReTag>
+            <code class="sw-lib-config__path">{{
+              config?.resolvedDir || "路径不可用"
+            }}</code>
+            <ReTag size="small" :type="isAutoDir ? 'primary' : 'warning'">{{
+              isAutoDir ? "自动（当前操作系统）" : "自定义"
+            }}</ReTag>
           </div>
           <div class="sw-lib-config__row">
             <span class="sw-dim">系统候选</span>
             <span class="sw-lib-config__candidates">
-              <ReTag v-for="path in config?.osLibPaths ?? []" :key="path" size="small" class="sw-lib-config__candidate">{{ path }}</ReTag>
+              <ReTag
+                v-for="path in config?.osLibPaths ?? []"
+                :key="path"
+                size="small"
+                class="sw-lib-config__candidate"
+                >{{ path }}</ReTag
+              >
             </span>
           </div>
           <div class="sw-lib-config__row">
             <span class="sw-dim">自定义目录</span>
             <div class="sw-lib-config__edit">
-              <ReInput v-model="dirInput" class="sw-lib-config__input" clearable placeholder="留空自动指向当前操作系统 lib" aria-label="自定义动态库目录" />
-              <ReButton size="small" type="primary" icon="Check" tip="保存库目录" show-text :loading="savingDir" @click="saveDir">保存</ReButton>
+              <ReInput
+                v-model="dirInput"
+                class="sw-lib-config__input"
+                clearable
+                placeholder="留空自动指向当前操作系统 lib"
+                aria-label="自定义动态库目录"
+              />
+              <ReButton
+                size="small"
+                type="primary"
+                icon="Check"
+                tip="保存库目录"
+                show-text
+                :loading="savingDir"
+                @click="saveDir"
+                >保存</ReButton
+              >
             </div>
           </div>
         </div>
@@ -262,16 +327,41 @@ onMounted(() => {
       <section class="sw-section">
         <header class="sw-section__head">
           <h3 class="sw-section__title">本机动态库</h3>
-          <span class="sw-dim sw-section__hint">扫描生效库目录下的动态库文件（.dll / .so / .dylib）</span>
+          <span class="sw-dim sw-section__hint"
+            >扫描生效库目录下的动态库文件（.dll / .so / .dylib）</span
+          >
           <div class="sw-section__actions">
-            <ReInput v-model="localKeyword" class="sw-lib-kw" clearable placeholder="按文件名过滤" aria-label="本机动态库过滤" @keyup.enter="runScan" />
-            <ReButton size="small" icon="Aim" tip="扫描本机动态库" :loading="localLoading" @click="runScan">扫描</ReButton>
+            <ReInput
+              v-model="localKeyword"
+              class="sw-lib-kw"
+              clearable
+              placeholder="按文件名过滤"
+              aria-label="本机动态库过滤"
+              @keyup.enter="runScan"
+            />
+            <ReButton
+              size="small"
+              icon="Aim"
+              tip="扫描本机动态库"
+              :loading="localLoading"
+              @click="runScan"
+              >扫描</ReButton
+            >
           </div>
         </header>
 
-        <div v-if="!localBootstrapped" class="sw-settings-loading">正在扫描本机动态库…</div>
-        <ReErrorState v-else-if="localError" :description="`本机动态库扫描失败：${localError}`" retry-text="重试" @retry="runScan" />
-        <div v-else-if="!local.length" class="sw-empty">未在 <code>{{ config?.resolvedDir || "库目录" }}</code> 中找到动态库。</div>
+        <div v-if="!localBootstrapped" class="sw-settings-loading">
+          正在扫描本机动态库…
+        </div>
+        <ReErrorState
+          v-else-if="localError"
+          :description="`本机动态库扫描失败：${localError}`"
+          retry-text="重试"
+          @retry="runScan"
+        />
+        <div v-else-if="!local.length" class="sw-empty">
+          未在 <code>{{ config?.resolvedDir || "库目录" }}</code> 中找到动态库。
+        </div>
         <div v-else class="sw-lib-table">
           <div class="sw-lib-row sw-lib-row--head">
             <span class="sw-lib-name">名称</span>
@@ -280,52 +370,117 @@ onMounted(() => {
             <span class="sw-lib-path">路径</span>
           </div>
           <div v-for="lib in local" :key="lib.path" class="sw-lib-row">
-            <span class="sw-lib-name" :title="lib.name">{{ lib.name || "名称不可用" }}</span>
+            <span class="sw-lib-name" :title="lib.name">{{
+              lib.name || "名称不可用"
+            }}</span>
             <span class="sw-lib-size">{{ formatBytes(lib.sizeBytes) }}</span>
             <span class="sw-lib-mod">{{ formatTime(lib.modifiedAt) }}</span>
-            <span class="sw-lib-path" :title="lib.path">{{ lib.path || "路径不可用" }}</span>
+            <span class="sw-lib-path" :title="lib.path">{{
+              lib.path || "路径不可用"
+            }}</span>
           </div>
         </div>
-        <span v-if="local.length" class="sw-dim sw-section__foot">共 {{ local.length }} 个动态库</span>
+        <span v-if="local.length" class="sw-dim sw-section__foot"
+          >共 {{ local.length }} 个动态库</span
+        >
       </section>
 
       <!-- ③ 在线库下载 -->
       <section class="sw-section">
         <header class="sw-section__head">
           <h3 class="sw-section__title">在线库下载</h3>
-          <span class="sw-dim sw-section__hint">category=library 的已启用提供商；检查更新后可把选中版本下载到库目录</span>
+          <span class="sw-dim sw-section__hint"
+            >category=library
+            的已启用提供商；检查更新后可把选中版本下载到库目录</span
+          >
           <div class="sw-section__actions">
-            <ReInput v-model="onlineKeyword" class="sw-lib-kw" clearable placeholder="按提供商名称过滤" aria-label="在线动态库过滤" @keyup.enter="loadOnline" />
-            <ReButton size="small" icon="Refresh" tip="刷新在线库列表" :loading="onlineLoading" @click="loadOnline">刷新</ReButton>
+            <ReInput
+              v-model="onlineKeyword"
+              class="sw-lib-kw"
+              clearable
+              placeholder="按提供商名称过滤"
+              aria-label="在线动态库过滤"
+              @keyup.enter="loadOnline"
+            />
+            <ReButton
+              size="small"
+              icon="Refresh"
+              tip="刷新在线库列表"
+              :loading="onlineLoading"
+              @click="loadOnline"
+              >刷新</ReButton
+            >
           </div>
         </header>
 
-        <div v-if="!onlineBootstrapped" class="sw-settings-loading">正在加载在线库…</div>
-        <ReErrorState v-else-if="onlineError" :description="`在线库列表加载失败：${onlineError}`" retry-text="重试" @retry="loadOnline" />
-        <div v-else-if="!online.length" class="sw-empty">没有可用的在线动态库提供商，可在「提供商管理」导入或启用 category=library 的提供商。</div>
+        <div v-if="!onlineBootstrapped" class="sw-settings-loading">
+          正在加载在线库…
+        </div>
+        <ReErrorState
+          v-else-if="onlineError"
+          :description="`在线库列表加载失败：${onlineError}`"
+          retry-text="重试"
+          @retry="loadOnline"
+        />
+        <div v-else-if="!online.length" class="sw-empty">
+          没有可用的在线动态库提供商，可在「提供商管理」导入或启用
+          category=library 的提供商。
+        </div>
         <ul v-else class="sw-provider-list">
-          <li v-for="provider in online" :key="provider.id" class="sw-provider-row">
+          <li
+            v-for="provider in online"
+            :key="provider.id"
+            class="sw-provider-row"
+          >
             <div class="sw-provider-row__main">
-              <b class="sw-provider-row__name">{{ displayName(provider.name, "提供商信息不可用") }}</b>
+              <b class="sw-provider-row__name">{{
+                displayName(provider.name, "提供商信息不可用")
+              }}</b>
               <span class="sw-provider-row__meta">
                 <ReTag size="small" type="primary">库</ReTag>
                 <span class="sw-dim">{{ provider.note || "在线动态库" }}</span>
               </span>
             </div>
             <div class="sw-actions">
-              <ReButton layout="square" size="small" icon="Aim" tip="检查该驱动库的可用版本" :loading="checkBusy[provider.id]" aria-label="检查更新" @click="doCheck(provider)" />
-              <ReButton layout="square" size="small" icon="View" tip="查看版本并下载到库目录" aria-label="查看版本" @click="openVersions(provider)" />
+              <ReButton
+                layout="square"
+                size="small"
+                icon="Aim"
+                tip="检查该驱动库的可用版本"
+                :loading="checkBusy[provider.id]"
+                aria-label="检查更新"
+                @click="doCheck(provider)"
+              />
+              <ReButton
+                layout="square"
+                size="small"
+                icon="View"
+                tip="查看版本并下载到库目录"
+                aria-label="查看版本"
+                @click="openVersions(provider)"
+              />
             </div>
           </li>
         </ul>
-        <span v-if="online.length" class="sw-dim sw-section__foot">共 {{ online.length }} 个在线动态库</span>
+        <span v-if="online.length" class="sw-dim sw-section__foot"
+          >共 {{ online.length }} 个在线动态库</span
+        >
       </section>
     </div>
 
     <!-- 版本弹窗 -->
-    <ReDialog v-model="versionsVisible" :title="versionsTitle()" width="860" footer-hidden>
-      <div v-if="versionsLoading" class="sw-settings-loading">正在加载版本…</div>
-      <div v-else-if="!versionsList.length" class="sw-empty">该动态库还没有版本记录，请先在列表点「检查」生成版本清单，再下载到库目录。</div>
+    <ReDialog
+      v-model="versionsVisible"
+      :title="versionsTitle()"
+      width="860"
+      footer-hidden
+    >
+      <div v-if="versionsLoading" class="sw-settings-loading">
+        正在加载版本…
+      </div>
+      <div v-else-if="!versionsList.length" class="sw-empty">
+        该动态库还没有版本记录，请先在列表点「检查」生成版本清单，再下载到库目录。
+      </div>
       <div v-else class="sw-lib-table">
         <div class="sw-lib-row sw-lib-row--head">
           <span class="sw-lib-version">版本</span>
@@ -334,17 +489,44 @@ onMounted(() => {
           <span class="sw-lib-state">状态</span>
           <span class="sw-lib-ops">操作</span>
         </div>
-        <div v-for="version in versionsList" :key="version.id" class="sw-lib-row">
-          <span class="sw-lib-version" :title="version.version">{{ version.version || "版本不可用" }}</span>
+        <div
+          v-for="version in versionsList"
+          :key="version.id"
+          class="sw-lib-row"
+        >
+          <span class="sw-lib-version" :title="version.version">{{
+            version.version || "版本不可用"
+          }}</span>
           <span class="sw-lib-size">{{ formatBytes(version.sizeBytes) }}</span>
           <span class="sw-lib-mod">{{ formatTime(version.publishedAt) }}</span>
           <span class="sw-lib-state">
-            <ReTag v-if="version.downloaded === 1" size="small" type="success">已下载</ReTag>
+            <ReTag v-if="version.downloaded === 1" size="small" type="success"
+              >已下载</ReTag
+            >
             <ReTag v-else size="small" type="info">未下载</ReTag>
           </span>
           <span class="sw-lib-ops">
-            <ReButton layout="square" size="small" type="primary" icon="Download" tip="下载到库目录" aria-label="下载到库目录" :loading="versionBusy[version.id]" @click="doDownload(version)" />
-            <ReButton v-if="version.downloaded === 1" layout="square" size="small" type="danger" icon="Delete" tip="删除下载文件" aria-label="删除下载文件" :loading="versionBusy[version.id]" @click="removeVersionFile(version)" />
+            <ReButton
+              layout="square"
+              size="small"
+              type="primary"
+              icon="Download"
+              tip="下载到库目录"
+              aria-label="下载到库目录"
+              :loading="versionBusy[version.id]"
+              @click="doDownload(version)"
+            />
+            <ReButton
+              v-if="version.downloaded === 1"
+              layout="square"
+              size="small"
+              type="danger"
+              icon="Delete"
+              tip="删除下载文件"
+              aria-label="删除下载文件"
+              :loading="versionBusy[version.id]"
+              @click="removeVersionFile(version)"
+            />
           </span>
         </div>
       </div>
@@ -353,45 +535,208 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.sw-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 4px 8px; }
-.sw-section { padding: 0; border: none; background: transparent; }
-.sw-section__head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0 8px; border-bottom: 1px solid var(--el-border-color-lighter); margin-bottom: 4px; }
-.sw-section__title { margin: 0; font-size: 14px; font-weight: 600; }
-.sw-section__hint { font-size: 12px; flex: 1 1 auto; min-width: 0; }
-.sw-section__actions { display: flex; align-items: center; gap: 8px; }
-.sw-section__foot { display: block; padding-top: 6px; font-size: 12px; }
-.sw-empty { padding: 22px 12px; color: var(--el-text-color-secondary); font-size: 13px; }
-.sw-settings-loading { padding: 40px; text-align: center; color: var(--el-text-color-secondary); }
-.sw-lib-kw { width: 220px; }
+.sw-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 0 8px;
+}
+.sw-section {
+  border: none;
+  background: transparent;
+}
+.sw-section__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  margin-bottom: 4px;
+}
+.sw-section__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sw-section__hint {
+  font-size: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sw-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sw-section__foot {
+  display: block;
+  padding-top: 6px;
+  font-size: 12px;
+}
+.sw-empty {
+  padding: 22px 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.sw-settings-loading {
+  padding: 40px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+}
+.sw-lib-kw {
+  width: 220px;
+}
 
-.sw-lib-config { display: flex; flex-direction: column; }
-.sw-lib-config__row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--el-border-color-lighter); flex-wrap: wrap; }
-.sw-lib-config__row:first-child { border-top: none; }
-.sw-lib-config__row > .sw-dim { flex: 0 0 84px; font-size: 12px; }
-.sw-lib-config__path { font-family: var(--el-font-family); font-size: 12px; color: var(--el-text-color-regular); word-break: break-all; }
-.sw-lib-config__candidates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sw-lib-config__candidate + .sw-lib-config__candidate { margin-left: 0; }
-.sw-lib-config__edit { display: flex; align-items: center; gap: 8px; flex: 1 1 320px; min-width: 0; }
-.sw-lib-config__input { flex: 1 1 auto; }
+.sw-lib-config {
+  display: flex;
+  flex-direction: column;
+}
+.sw-lib-config__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  flex-wrap: wrap;
+}
+.sw-lib-config__row:first-child {
+  border-top: none;
+}
+.sw-lib-config__row > .sw-dim {
+  flex: 0 0 84px;
+  font-size: 12px;
+}
+.sw-lib-config__path {
+  font-family: var(--el-font-family);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+}
+.sw-lib-config__candidates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sw-lib-config__candidate + .sw-lib-config__candidate {
+  margin-left: 0;
+}
+.sw-lib-config__edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.sw-lib-config__input {
+  flex: 1 1 auto;
+}
 
-.sw-lib-table { display: flex; flex-direction: column; }
-.sw-lib-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--el-border-color-lighter); font-size: 13px; }
-.sw-lib-row:first-child { border-top: none; }
-.sw-lib-row--head { padding: 6px 4px; font-size: 12px; color: var(--el-text-color-secondary); border-top: none; }
-.sw-lib-name { flex: 1 1 220px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sw-lib-size { flex: 0 0 90px; font-variant-numeric: tabular-nums; }
-.sw-lib-mod { flex: 0 0 170px; color: var(--el-text-color-secondary); }
-.sw-lib-path { flex: 1 1 280px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--el-text-color-secondary); font-family: var(--el-font-family); font-size: 12px; }
-.sw-lib-version { flex: 1 1 180px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sw-lib-state { flex: 0 0 90px; }
-.sw-lib-ops { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.sw-lib-table {
+  display: flex;
+  flex-direction: column;
+}
+.sw-lib-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.sw-lib-row:first-child {
+  border-top: none;
+}
+.sw-lib-row--head {
+  padding: 6px 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  border-top: none;
+}
+.sw-lib-name {
+  flex: 1 1 220px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-lib-size {
+  flex: 0 0 90px;
+  font-variant-numeric: tabular-nums;
+}
+.sw-lib-mod {
+  flex: 0 0 170px;
+  color: var(--el-text-color-secondary);
+}
+.sw-lib-path {
+  flex: 1 1 280px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--el-text-color-secondary);
+  font-family: var(--el-font-family);
+  font-size: 12px;
+}
+.sw-lib-version {
+  flex: 1 1 180px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-lib-state {
+  flex: 0 0 90px;
+}
+.sw-lib-ops {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 
-.sw-provider-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.sw-provider-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--el-border-color-lighter); }
-.sw-provider-row:first-child { border-top: none; }
-.sw-provider-row__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
-.sw-provider-row__name { font-size: 13px; }
-.sw-provider-row__meta { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.sw-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.sw-provider-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sw-provider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.sw-provider-row:first-child {
+  border-top: none;
+}
+.sw-provider-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sw-provider-row__name {
+  font-size: 13px;
+}
+.sw-provider-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.sw-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
 </style>
 <style src="../styles/software.css"></style>

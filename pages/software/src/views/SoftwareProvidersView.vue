@@ -478,7 +478,7 @@ onBeforeUnmount(releaseLogos);
   gap: 12px;
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding: 8px 4px;
+  padding: 8px 0;
 }
 .sw-provider-filters__keyword { flex: 1 1 200px; min-width: 160px; }
 .sw-provider-filters > .el-segmented,
@@ -492,7 +492,7 @@ onBeforeUnmount(releaseLogos);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
-  padding: 4px;
+  padding: 0;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;

@@ -7,13 +7,21 @@
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
-/** 软件资源页面命令 */
+/** 检索分组页面命令 */
 export const softwareCommands: PageCommandsConfig = {
   key: "software",
-  groupLabel: "软件资源",
-  icon: "Files",
+  groupLabel: "检索",
+  icon: "Search",
   matchPaths: ["/software"],
   commands: [
+    {
+      id: "software-media",
+      title: "影音检索",
+      path: "/software/media",
+      hint: "无 Key 的音乐 / 电影 / 剧集检索",
+      icon: "VideoCamera",
+      keywords: ["影音", "音乐", "电影", "剧集", "检索", "media"],
+    },
     {
       id: "software-catalog",
       title: "软件管理",

@@ -77,7 +77,7 @@ import { actuatorRoutes } from "@pages/actuator/src/routes";
 // 这里只合并它的隐藏子路由（打印机管理 / 调用日志 / 设计器 / 预览），
 // 供模板工作台的 router.push({name}) 命中。
 import { templateChildRoutes } from "@pages/account/src/router";
-// 软件资源维护（@pages/software）：分组「软件资源」+ 六个 /software/* 叶子，
+// 检索分组（@pages/software）：分组「检索」+ 六个 /software/* 叶子（含影音检索），
 // 视图 / API / 路由同源，宿主只展开路由常量（后端 = monitor 内的 common-software-starter）。
 import { softwareRoutes } from "@pages/software/src/routes";
 // 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
