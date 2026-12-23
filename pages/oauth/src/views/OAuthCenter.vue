@@ -659,28 +659,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* 外壳与邮箱管理（MailxWorkbench）一致：
-   .oc-wrap = .mx-page（渐变画布；最外层不自加 padding，遵守 AGENTS 2026-12-21）；
-   .oc-canvas = .mx-canvas（padding:10 + gap:10 顶出画布留白，让内容浮起为圆角岛）。
-   颜色全部走 koi 令牌（color-mix + var），不写 hex 字面量。 */
+/* 外壳：透明继承 koi `.main-content` 自带底色（--koi-surface-page）与 8px 内边距，
+   页面最外层容器不再自加 padding/margin 或自定义画布背景（2026-12-23 用户定版）。
+   颜色全部走 koi 令牌，不写 hex 字面量。 */
 .oc-wrap {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background:
-    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 26%, transparent), transparent 68%),
-    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 18%, transparent), transparent 62%),
-    color-mix(in srgb, var(--brand-500) 16%, var(--bg-page));
+  background: transparent;
 }
 
 .oc-canvas {
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
-  padding: 10px;
 }
 
 .oc-band {
