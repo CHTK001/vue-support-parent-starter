@@ -70,6 +70,21 @@ function errMsg(e: unknown, fallback: string): string {
   return msg && msg.trim() ? msg : fallback;
 }
 
+/**
+ * 按任务选择的转换器保留真实输入形态。
+ *
+ * <p>json 转换器的契约入口是 JSON 文本；map/bean 以及自动选择入口使用已经解析的对象，
+ * 否则页面先 JSON.parse 再把对象交给 json 转换器会被后端按失败数据计数。</p>
+ *
+ * @param converter 选择的转换器名
+ * @param text      原始 JSON 文本
+ * @param parsed    解析后的 JSON 值
+ * @return 交给后端的真实输入
+ */
+function lazyInputForConverter(converter: string | undefined, text: string, parsed: unknown): unknown {
+  return converter?.trim().toLowerCase() === "json" ? text : parsed;
+}
+
 function statsSummary(stats?: LazyTaskView["stats"]): string {
   const s = stats ?? {};
   return `收 ${Number(s.received ?? 0)} · 去重 ${Number(s.duplicates ?? 0)} · 失败 ${Number(s.failed ?? 0)} · 出 ${Number(s.emitted ?? 0)} · 待 ${Number(s.pending ?? 0)}`;
@@ -445,7 +460,10 @@ async function handleAddRecords() {
   }
   submitting.value = true;
   try {
-    const view = await addLazyRecords(id, parsed);
+    const view = await addLazyRecords(
+      id,
+      lazyInputForConverter(activeDetail.value?.converter, text, parsed),
+    );
     activeDetail.value = view;
     message.success(`已投递数据，当前窗口待输出 ${Number(view.stats?.pending ?? 0)} 条`);
     await loadDetail(true);
@@ -617,7 +635,7 @@ async function handleAggregate() {
     const records = await aggregateLazy({
       plugin: onceForm.plugin || undefined,
       converter: onceForm.converter || undefined,
-      data: parsed,
+      data: lazyInputForConverter(onceForm.converter, text, parsed),
     });
     onceRecords.value = Array.isArray(records) ? records : [];
     onceCompleted.value = true;

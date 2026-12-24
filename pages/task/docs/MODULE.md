@@ -14,7 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 异步任务监控页（`/task/async`）：6 张引擎统计卡 / 处理器指标表 / 状态分段与处理器下拉与关键词筛选 / 最近条数下拉 / 详情抽屉与复制任务 ID / 取消（确认框取消与确认双路径）/ 指标刷新 / 暗色 | 支持 | 原始验收 54/54；2026-12-21 复验 54/54，42 张新截图与 `results-replay-20261221T105551Z.json`；报告 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` |
-| Lazy 聚合任务页（`/task/lazy`）：插件/转换器发现、创建任务、投递 JSON、窗口 peek/输出、批次选择查看、关闭/移除确认、一次性聚合弹窗、自动窗口 2s 轮询、加载/空/错误态 | 支持（接口与类型检查通过，浏览器待部署后验收） | `src/views/LazyTaskMonitor.vue`、`src/api/lazyTaskApi.ts`、`src/api/types.ts`；定向 `vue-tsc` `pages/task` 0 错误（仅 `packages/core/src/httpCrypto.ts` 既有 2 条）；见 §4/§6 |
+| Lazy 聚合任务页（`/task/lazy`）：插件/转换器发现、创建任务、投递 JSON、窗口 peek/输出、批次选择查看、关闭/移除确认、一次性聚合弹窗、自动窗口 2s 轮询、加载/空/错误态 | 支持 | `src/views/LazyTaskMonitor.vue`、`src/api/lazyTaskApi.ts`、`src/api/types.ts`；定向 `vue-tsc` EXIT=0；194 真实浏览器验收已覆盖清单、创建、失败态、一次性聚合、自动窗口输出、关闭最终批次、确认删除与清理；报告 `D:\验收报告\02-监控\Lazy聚合任务中心\Lazy聚合任务中心.md` |
 | 异步任务实时流（`/v2/asynctask/stream` 原始 `SseEmitter`） | 不支持（浏览器） | 该端点鉴权走请求头，浏览器 `EventSource` 无法带 Bearer；页面按「活跃任务 3s 轮询 + 手动刷新 + 界面标注」实现，不伪造实时 |
 | 任务中心菜单与路由（`/task` 分组 → `/task/async`、`/task/lazy` 叶子；`redirect` 指异步任务） | 支持 | `src/routes/index.ts` 的 `taskRoutes`/`taskMenus`；monitor 与 system 宿主均经 `@pages/task` 安装 |
 | F2 页面命令（命令面板「任务中心 → 异步任务 / Lazy 聚合」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`、`/task/lazy`） |
@@ -31,6 +31,7 @@
 ## 4. 任务：已完成
 
 - ~~Lazy 聚合任务页（`/task/lazy`）与 `/v2/task/lazy/**` 接入~~（2026-12-24，证据：新增 `src/views/LazyTaskMonitor.vue`、`src/api/lazyTaskApi.ts`，`src/api/types.ts` 补 `LazyTaskView`/`LazyTaskStats`/`LazyRecord`/`LazyTaskRecordsView`/`LazyTaskBatchView` 等；`routes/index.ts` 增 `/task/lazy`（菜单「Lazy 聚合」）、`index.ts` 增 `views/task/lazy/index.vue` 映射与 API 导出、`commands.ts` 增「Lazy 聚合」F2 命令；页面覆盖插件/转换器清单、新建任务（插件/转换器/窗口/上限/自动窗口）、投递 JSON、peek/输出窗口、输出批次选择查看、关闭/移除确认、一次性聚合弹窗与自动窗口 2s 轮询；`node node_modules/.pnpm/vue-tsc@2.2.12_typescript@5.9.3/node_modules/vue-tsc/bin/vue-tsc.js -p temp/task-lazy-tsconfig/tsconfig.json --noEmit` 仅 `packages/core/src/httpCrypto.ts` 既有 2 条错误，`pages/task` 0 错误；文件 BOM=0 / U+FFFD=0）
+- ~~Lazy 聚合 JSON 输入形态修复与真实浏览器验收~~（2026-12-24，证据：真实 8848 + 194 链路验证页面投递在显式 `json` 转换器下保留原始文本，自动/map/bean 保持对象输入；修复后回读 `received=1/normalized=1/accepted=1/failed=0`、自动窗口 `emitted=1`、批次 `1/1`，关闭后最终批次保留，移除后列表为空；定向 `vue-tsc` EXIT=0；报告 `D:\验收报告\02-监控\Lazy聚合任务中心\Lazy聚合任务中心.md`）
 - ~~任务派发人机面退役（前端侧）~~（2026-12-19，证据：删除 `views/DispatchManage.vue`、`api/taskApi.ts`、`composables/useTaskRealtime.ts`；`api/types.ts` 去掉 `DispatchTask/DispatchTaskDetail/DispatchMeta/DispatchNode/DispatchCreateRequest`；`routes/index.ts` 只留 `/task/async` 且 `redirect` 改指异步任务；`index.ts` 去掉 `views/task/dispatch` 菜单映射与 `taskApi` 导出；`commands.ts` 命令改「异步任务」；`apps/vue-support-monitor-starter` 的 vite/tsconfig/router 三处注释同步；全仓 grep `DispatchManage|taskApi|useTaskRealtime|DispatchTask|/task/dispatch` 在源码内为 0（仅保留退役说明注释））
 - ~~异步任务监控页生产级逐控件浏览器验收（54/54）~~（2026-12-18，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同目录 51 张断言截图与 `results.json`；探针 `temp/asy-accept/fast.mjs` + 驱动 `fast-run.ps1`）
 - ~~异步任务监控页真实浏览器完整复验（54/54）~~（2026-12-21，证据：同一报告 §七、42 张 `复验-20261221T105551Z-*` 截图及 `results-replay-20261221T105551Z.json`；真实 GROOVY 成功、dispatch 无执行器失败、排队/取消状态与四任务终态清理均已回读）
@@ -47,7 +48,7 @@
 
 ## 6. 任务：未完成
 
-- 浏览器复验：Lazy 聚合页 `/task/lazy` 的逐控件真实浏览器验收未跑（前置：后端 `spring-support-asynctask-starter` 新增 `/v2/task/lazy/**` 端点尚未部署到 194/共享 8848 环境）；部署后需验证创建/投递/peek/flush/batches/关闭/移除/一次性聚合、自动窗口轮询与暗色主题，并确认 `/task` 菜单含「异步任务 + Lazy 聚合」、`#/task/dispatch` 走路由兜底。
+- 暗色主题：本轮共享 8848 会话未暴露独立主题切换控件，Lazy 页暗色状态未实测；其它适用控件与真实数据链路已在报告中记录。
 - 异步任务 SSE 的浏览器侧仍不支持（Bearer 头限制），如需实时化要后端提供 Cookie/查询参数鉴权或前端网关代理，未排期。
 
 ## 7. 上下文说明（大任务后必更新）
@@ -61,6 +62,7 @@
 - 易踩坑：
   - **`@repo/utils` 链式 `http().post(url)` 只接 URL**，请求体必须 `.data(body)`（历史事故，写 `post(url, body)` 会静默丢体）。
   - 后端返回 `ResponseEntity` 时不会套 `{code,data}` 信封；本包异步任务页读 asynctask 的 record/Map 端点按 `res.data` 读取，Lazy 页统一用 `unwrapResult` 直接拿业务数据并在失败信封上抛出后端 `msg`。
-  - Lazy 页投递数据按 JSON 文本解析后以 `{data: 解析结果}` 提交；窗口到期/手动输出/关闭收尾都会经批次监听器保留在 `batches`（后端只保留最近 20 批、累计数在 `batchTotal`），选中自动窗口任务时每 2s 静默刷新列表/详情（失败保留上次数据并标 stale）。
+  - Lazy 页按转换器保留输入形态：显式 `json` 提交原始 JSON 文本，`map`/`bean`/自动选择提交解析后的对象；窗口到期/手动输出/关闭收尾都会经批次监听器保留在 `batches`（后端只保留最近 20 批、累计数在 `batchTotal`），选中自动窗口任务时每 2s 静默刷新列表/详情（失败保留上次数据并标 stale）。
   - ReTable 勾选模型与 `selectedTasks` 不同步：批量操作后要重进页面再勾选（历史实测）。
+- 当前 Lazy 验收结论（覆盖本节早期待部署记录）：194 后端与 8848 页面已完成真实链路验收；补齐 `utils-support-common-starter` 后 SPI 清单恢复，修复显式 `json` 转换器保留原始文本输入后，任务投递、自动窗口批次、关闭最终批次、移除清理均通过；报告：`D:\验收报告\02-监控\Lazy聚合任务中心\Lazy聚合任务中心.md`。
 - 最近一次大任务结论：2026-12-24 新增 Lazy 聚合任务页 `/task/lazy` 与 `/v2/task/lazy/**` API 接入，定向 `vue-tsc` 仅 `packages/core/src/httpCrypto.ts` 既有 2 条错误、`pages/task` 0 错误；后端控制器 `LazyTaskControllerTest` 6/6 已过，浏览器逐控件验收待部署后补。2026-12-21 复验 `/task/async` 全部 54 项通过。真实 GROOVY 脚本成功；dispatch 真实失败与排队/取消状态均有后端回读；4 条夹具收尾全部为终态。报告及本轮 42 张截图见 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` §七。此前 2026-12-19 的派发人机面退役结论仍有效，后端 `TaskDistributionController` 只保留 4 个机器端点。
