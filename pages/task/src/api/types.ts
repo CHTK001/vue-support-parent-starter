@@ -1,7 +1,7 @@
 /**
  * 任务模块类型定义（@pages/task）
  *
- * 只覆盖异步任务底座（/v2/asynctask）。
+ * 覆盖异步任务底座（/v2/asynctask）与 Lazy 聚合任务中心（/v2/task/lazy）。
  * 任务派发的人机管理页已退役（2026-12-18），后端只保留四个机器端点
  * （submit / status / cancel / result），不再有对应的前端类型；
  * 调度中心与调度控制台的类型已迁至 @pages/job。
@@ -87,4 +87,89 @@ export interface AsyncTaskHandlerMetric {
   /** 后端派生：ok / (ok + fail)，0~1 */
   successRate?: number;
   [key: string]: unknown;
+}
+
+/* ================== Lazy 聚合任务 /v2/task/lazy ================== */
+
+/** Lazy 聚合统计快照（后端 LazyTaskStats） */
+export interface LazyTaskStats {
+  /** 接收的原始输入条数 */
+  received?: number;
+  /** 事件插件规范化出的记录条数 */
+  normalized?: number;
+  /** 进入窗口的唯一记录条数（去重后） */
+  accepted?: number;
+  /** 窗口内因 id + event + 幂等键重复而丢弃的条数 */
+  duplicates?: number;
+  /** 数据转换/事件规范化失败次数 */
+  failed?: number;
+  /** 已通过 flush/窗口刷新/溢出轮转输出的记录条数 */
+  emitted?: number;
+  /** 非空输出批次数 */
+  flushes?: number;
+  /** 当前窗口内待输出记录数 */
+  pending?: number;
+  [key: string]: unknown;
+}
+
+/** Lazy 聚合输出记录（后端 LazyRecord） */
+export interface LazyRecord {
+  id?: string;
+  event?: string;
+  idempotencyKey?: string;
+  timestamp?: number;
+  source?: string | null;
+  attributes?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** Lazy 聚合任务视图（GET/POST /v2/task/lazy/tasks） */
+export interface LazyTaskView {
+  taskId?: string;
+  plugin?: string;
+  converter?: string;
+  windowMillis?: number;
+  maxRecords?: number;
+  autoFlush?: boolean;
+  closed?: boolean;
+  createdAt?: number;
+  stats?: LazyTaskStats;
+  batchCount?: number;
+  batchTotal?: number;
+  [key: string]: unknown;
+}
+
+/** Lazy 窗口记录视图（peek / flush） */
+export interface LazyTaskRecordsView {
+  taskId?: string;
+  records?: LazyRecord[];
+  stats?: LazyTaskStats;
+  [key: string]: unknown;
+}
+
+/** Lazy 输出批次（GET /tasks/{taskId}/batches） */
+export interface LazyTaskBatchView {
+  seq?: number;
+  capturedAt?: number;
+  records?: LazyRecord[];
+  [key: string]: unknown;
+}
+
+/** 创建 Lazy 聚合任务请求体 */
+export interface LazyTaskCreatePayload {
+  taskId?: string;
+  plugin?: string;
+  converter?: string;
+  windowMillis?: number;
+  maxRecords?: number;
+  autoFlush?: boolean;
+}
+
+/** 一次性 Lazy 聚合请求体 */
+export interface LazyTaskAggregatePayload {
+  plugin?: string;
+  converter?: string;
+  windowMillis?: number;
+  maxRecords?: number;
+  data: unknown;
 }

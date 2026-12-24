@@ -1,22 +1,23 @@
-模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-21
+模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-24
 
 ## 1. 模块说明
 
-- 一句话定位：任务中心前端包，只承载异步任务监控页 `/task/async`（数据全部来自 `/v2/asynctask/**`）。
+- 一句话定位：任务中心前端包，承载异步任务监控页 `/task/async`（`/v2/asynctask/**`）与 Lazy 聚合任务页 `/task/lazy`（`/v2/task/lazy/**`）。
 - 依赖方向：上游 `@repo/core`、`@repo/utils`、`@repo/pinia`、`@repo/ui`、`@repo/theme`（命令面板契约）；下游为宿主应用（monitor / system）经 `taskRoutes` / `taskMenus` 与 `@pages/task` 包入口装配。
-- 边界：归属本模块的只有异步任务监控的展示与交互；定时调度（cron / 选主 / misfire）归 `@pages/job`，任务执行语义归后端 asynctask 底座。**任务派发的人机管理面已于 2026-12-18 退役**，本包不再持有派发页面、派发 API 与派发类型。
+- 边界：归属本模块的只有异步任务与 Lazy 聚合任务的展示与交互；定时调度（cron / 选主 / misfire）归 `@pages/job`，任务执行语义归后端 asynctask 底座，Lazy 窗口去重/排序/插件规范化规则归 utils `TaskPortal`/`LazyTask`。**任务派发的人机管理面已于 2026-12-18 退役**，本包不再持有派发页面、派发 API 与派发类型。
 - 装配入口：包入口 `src/index.ts`（`registerMenuViewModules` + 导出 `taskRoutes`/`taskMenus`/类型/API）。
 - 协作契约：提供 SPI：无；消费 SPI：无（前端包，`ServiceProvider` 命中 0 处）。
-- 协作契约（与相邻模块）：`/v2/asynctask/**` 归 `spring-support-asynctask-starter`；`@pages/job` 负责调度域页面。
+- 协作契约（与相邻模块）：`/v2/asynctask/**` 与 `/v2/task/lazy/**` 均归 `spring-support-asynctask-starter`；`@pages/job` 负责调度域页面。
 
 ## 2. 功能矩阵
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 异步任务监控页（`/task/async`）：6 张引擎统计卡 / 处理器指标表 / 状态分段与处理器下拉与关键词筛选 / 最近条数下拉 / 详情抽屉与复制任务 ID / 取消（确认框取消与确认双路径）/ 指标刷新 / 暗色 | 支持 | 原始验收 54/54；2026-12-21 复验 54/54，42 张新截图与 `results-replay-20261221T105551Z.json`；报告 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` |
+| Lazy 聚合任务页（`/task/lazy`）：插件/转换器发现、创建任务、投递 JSON、窗口 peek/输出、批次选择查看、关闭/移除确认、一次性聚合弹窗、自动窗口 2s 轮询、加载/空/错误态 | 支持（接口与类型检查通过，浏览器待部署后验收） | `src/views/LazyTaskMonitor.vue`、`src/api/lazyTaskApi.ts`、`src/api/types.ts`；定向 `vue-tsc` `pages/task` 0 错误（仅 `packages/core/src/httpCrypto.ts` 既有 2 条）；见 §4/§6 |
 | 异步任务实时流（`/v2/asynctask/stream` 原始 `SseEmitter`） | 不支持（浏览器） | 该端点鉴权走请求头，浏览器 `EventSource` 无法带 Bearer；页面按「活跃任务 3s 轮询 + 手动刷新 + 界面标注」实现，不伪造实时 |
-| 任务中心菜单与路由（`/task` 分组 → `/task/async` 叶子；`redirect` 指异步任务） | 支持 | `src/routes/index.ts` 的 `taskRoutes`/`taskMenus`；monitor 与 system 宿主均经 `@pages/task` 安装 |
-| F2 页面命令（命令面板「任务中心 → 异步任务」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`） |
+| 任务中心菜单与路由（`/task` 分组 → `/task/async`、`/task/lazy` 叶子；`redirect` 指异步任务） | 支持 | `src/routes/index.ts` 的 `taskRoutes`/`taskMenus`；monitor 与 system 宿主均经 `@pages/task` 安装 |
+| F2 页面命令（命令面板「任务中心 → 异步任务 / Lazy 聚合」） | 支持 | `src/commands.ts`（`matchPaths: ["/task"]`，path `/task/async`、`/task/lazy`） |
 | 任务派发管理页（`/task/dispatch`）、派发/节点/元信息 API、派发实时 SSE | 不支持（2026-12-18 已退役） | 后端 `/v2/taskdistribution` 只保留 submit/status/cancel/result 四个机器端点；页面、`api/taskApi.ts`、`composables/useTaskRealtime.ts`、派发类型已删除 |
 
 | 异步任务页 UI 与调度中心统一（`.sched-center` + `.sc-head` + `.collect-stats`/`ReStatCard` + `.sc-card` + 胶囊 CTA） | 支持 | 2026-12-19 重构：根容器 `sched-center at-page`、页头 `sc-head__title`（46×5 主色标尺）、6 张 `ReStatCard`、筛选/列表/指标三张 `sc-card`；共享基线来自 `@repo/theme/styles/scheduler.css`，task/job 两包同源；`vue-tsc` 定向检查 `pages/task` 0 错误（仅 `packages/ui` 既有 1 条）；报告 `D:\ch\验收报告\02-监控\异步任务页UI重构\` |
@@ -29,6 +30,7 @@
 
 ## 4. 任务：已完成
 
+- ~~Lazy 聚合任务页（`/task/lazy`）与 `/v2/task/lazy/**` 接入~~（2026-12-24，证据：新增 `src/views/LazyTaskMonitor.vue`、`src/api/lazyTaskApi.ts`，`src/api/types.ts` 补 `LazyTaskView`/`LazyTaskStats`/`LazyRecord`/`LazyTaskRecordsView`/`LazyTaskBatchView` 等；`routes/index.ts` 增 `/task/lazy`（菜单「Lazy 聚合」）、`index.ts` 增 `views/task/lazy/index.vue` 映射与 API 导出、`commands.ts` 增「Lazy 聚合」F2 命令；页面覆盖插件/转换器清单、新建任务（插件/转换器/窗口/上限/自动窗口）、投递 JSON、peek/输出窗口、输出批次选择查看、关闭/移除确认、一次性聚合弹窗与自动窗口 2s 轮询；`node node_modules/.pnpm/vue-tsc@2.2.12_typescript@5.9.3/node_modules/vue-tsc/bin/vue-tsc.js -p temp/task-lazy-tsconfig/tsconfig.json --noEmit` 仅 `packages/core/src/httpCrypto.ts` 既有 2 条错误，`pages/task` 0 错误；文件 BOM=0 / U+FFFD=0）
 - ~~任务派发人机面退役（前端侧）~~（2026-12-19，证据：删除 `views/DispatchManage.vue`、`api/taskApi.ts`、`composables/useTaskRealtime.ts`；`api/types.ts` 去掉 `DispatchTask/DispatchTaskDetail/DispatchMeta/DispatchNode/DispatchCreateRequest`；`routes/index.ts` 只留 `/task/async` 且 `redirect` 改指异步任务；`index.ts` 去掉 `views/task/dispatch` 菜单映射与 `taskApi` 导出；`commands.ts` 命令改「异步任务」；`apps/vue-support-monitor-starter` 的 vite/tsconfig/router 三处注释同步；全仓 grep `DispatchManage|taskApi|useTaskRealtime|DispatchTask|/task/dispatch` 在源码内为 0（仅保留退役说明注释））
 - ~~异步任务监控页生产级逐控件浏览器验收（54/54）~~（2026-12-18，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同目录 51 张断言截图与 `results.json`；探针 `temp/asy-accept/fast.mjs` + 驱动 `fast-run.ps1`）
 - ~~异步任务监控页真实浏览器完整复验（54/54）~~（2026-12-21，证据：同一报告 §七、42 张 `复验-20261221T105551Z-*` 截图及 `results-replay-20261221T105551Z.json`；真实 GROOVY 成功、dispatch 无执行器失败、排队/取消状态与四任务终态清理均已回读）
@@ -45,18 +47,20 @@
 
 ## 6. 任务：未完成
 
-- 浏览器复验：退役后需要在宿主（monitor 8848 / system 8096）里确认「任务中心」只剩「异步任务」一项、直接访问 `#/task/dispatch` 走路由兜底而非白屏。当前未跑（共享 8848 属主易主 + 后端未部署本次改动）。
+- 浏览器复验：Lazy 聚合页 `/task/lazy` 的逐控件真实浏览器验收未跑（前置：后端 `spring-support-asynctask-starter` 新增 `/v2/task/lazy/**` 端点尚未部署到 194/共享 8848 环境）；部署后需验证创建/投递/peek/flush/batches/关闭/移除/一次性聚合、自动窗口轮询与暗色主题，并确认 `/task` 菜单含「异步任务 + Lazy 聚合」、`#/task/dispatch` 走路由兜底。
 - 异步任务 SSE 的浏览器侧仍不支持（Bearer 头限制），如需实时化要后端提供 Cookie/查询参数鉴权或前端网关代理，未排期。
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：`src/views/AsyncTaskMonitor.vue`（唯一页面）、`src/api/asyncTaskApi.ts`（全部 `/v2/asynctask` 调用）、`src/api/types.ts`（`AsyncTaskSnapshot`/`AsyncTaskStats`/`AsyncTaskHandlerMetric`）、`src/routes/index.ts`（`/task/async`）、`src/index.ts`（菜单映射与导出）、`src/commands.ts`（F2 命令）。
+- 关键类/入口：`src/views/AsyncTaskMonitor.vue`（`/task/async`）、`src/views/LazyTaskMonitor.vue`（`/task/lazy`）、`src/api/asyncTaskApi.ts`（`/v2/asynctask/**`）、`src/api/lazyTaskApi.ts`（`/v2/task/lazy/**`）、`src/api/types.ts`（异步任务与 Lazy 聚合类型）、`src/routes/index.ts`（`/task/async` + `/task/lazy`）、`src/index.ts`（菜单映射与导出）、`src/commands.ts`（F2 命令）。
 - 当前有效口径：
-  - 任务中心只有一个叶子页「异步任务」；`/task` 的 `redirect` 指向 `/task/async`，不再有 `/task/dispatch`。
-  - 数据口径全部是 `/v2/asynctask/**`：统计/指标/最近/详情/取消；活跃任务 3s 轮询，SSE 仅作后端能力保留，浏览器不用。
-  - 菜单映射键必须与后端菜单 `component` 一致（`views/task/async/index.vue`）；派发页的映射键已删除，若某库 `sys_menu` 仍留 `views/task/dispatch/index.vue` 行会解析不到组件，需清理数据侧菜单行。
+  - 任务中心有两个叶子页「异步任务」与「Lazy 聚合」；`/task` 的 `redirect` 指向 `/task/async`，不再有 `/task/dispatch`。
+  - 异步任务数据口径全部是 `/v2/asynctask/**`：统计/指标/最近/详情/取消；活跃任务 3s 轮询，SSE 仅作后端能力保留，浏览器不用。
+  - Lazy 聚合数据口径全部是 `/v2/task/lazy/**`：`GET /plugins`、`GET /converters`、`GET/POST /tasks`、`GET/DELETE /tasks/{taskId}`、`POST /tasks/{taskId}/records`、`GET /tasks/{taskId}/peek`、`POST /tasks/{taskId}/flush`、`GET /tasks/{taskId}/batches`、`POST /tasks/{taskId}/close`、`POST /aggregate`；任务为后端进程内存态，重启即清空，多实例不共享。
+  - 菜单映射键必须与后端菜单 `component` 一致（`views/task/async/index.vue`、`views/task/lazy/index.vue`）；派发页的映射键已删除，若某库 `sys_menu` 仍留 `views/task/dispatch/index.vue` 行会解析不到组件，需清理数据侧菜单行。
 - 易踩坑：
   - **`@repo/utils` 链式 `http().post(url)` 只接 URL**，请求体必须 `.data(body)`（历史事故，写 `post(url, body)` 会静默丢体）。
-  - 后端返回 `ResponseEntity` 时不会套 `{code,data}` 信封；本包只读 asynctask 的 `Map`/record 端点，均已按 `res.data` 读取。
+  - 后端返回 `ResponseEntity` 时不会套 `{code,data}` 信封；本包异步任务页读 asynctask 的 record/Map 端点按 `res.data` 读取，Lazy 页统一用 `unwrapResult` 直接拿业务数据并在失败信封上抛出后端 `msg`。
+  - Lazy 页投递数据按 JSON 文本解析后以 `{data: 解析结果}` 提交；窗口到期/手动输出/关闭收尾都会经批次监听器保留在 `batches`（后端只保留最近 20 批、累计数在 `batchTotal`），选中自动窗口任务时每 2s 静默刷新列表/详情（失败保留上次数据并标 stale）。
   - ReTable 勾选模型与 `selectedTasks` 不同步：批量操作后要重进页面再勾选（历史实测）。
-- 最近一次大任务结论：2026-12-21 复验 `/task/async` 全部 54 项通过。真实 GROOVY 脚本成功；dispatch 真实失败与排队/取消状态均有后端回读；4 条夹具收尾全部为终态。报告及本轮 42 张截图见 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` §七。此前 2026-12-19 的派发人机面退役结论仍有效，后端 `TaskDistributionController` 只保留 4 个机器端点。
+- 最近一次大任务结论：2026-12-24 新增 Lazy 聚合任务页 `/task/lazy` 与 `/v2/task/lazy/**` API 接入，定向 `vue-tsc` 仅 `packages/core/src/httpCrypto.ts` 既有 2 条错误、`pages/task` 0 错误；后端控制器 `LazyTaskControllerTest` 6/6 已过，浏览器逐控件验收待部署后补。2026-12-21 复验 `/task/async` 全部 54 项通过。真实 GROOVY 脚本成功；dispatch 真实失败与排队/取消状态均有后端回读；4 条夹具收尾全部为终态。报告及本轮 42 张截图见 `D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` §七。此前 2026-12-19 的派发人机面退役结论仍有效，后端 `TaskDistributionController` 只保留 4 个机器端点。
