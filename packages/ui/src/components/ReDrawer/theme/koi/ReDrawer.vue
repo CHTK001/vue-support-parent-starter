@@ -8,7 +8,6 @@
 import { message } from "@repo/core";
 import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component, type CSSProperties } from "vue";
 import { ElDrawer, ElButton, ElMessageBox } from "element-plus";
-import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
 import {
   useKoiWindowResize,
@@ -26,7 +25,13 @@ defineOptions({ name: "ReDrawer", inheritAttrs: false });
 const props = withDefaults(
   defineProps<{
     title?: string;
-    /** 标题栏图标（Element Plus 图标组件） */
+    /** 眉标说明文案（标题上方小字，可选；配合 badge 形成站点式头部） */
+    eyebrow?: string;
+    /** 眉标徽章文案（标题上方等宽小徽标，可选） */
+    badge?: string;
+    /** 标题下方副文案（可选） */
+    subtitle?: string;
+    /** 标题栏图标（Element Plus 图标组件）；默认不传即无图标盒（站点式头部），传了才渲染 */
     icon?: Component;
     size?: number | string;
     destroyOnClose?: boolean;
@@ -88,7 +93,9 @@ const props = withDefaults(
   }>(),
   {
     title: "ReDrawer",
-    icon: Aim,
+    eyebrow: "",
+    badge: "",
+    subtitle: "",
     size: "450",
     destroyOnClose: true,
     closeOnClickModal: false,
@@ -553,15 +560,23 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :modal-class="modalClass"
   >
     <template v-if="showWindowShell" #header="{ titleId, titleClass }">
-      <div class="koi-drawer-custom-header" :class="{ 'is-maximized': drawerMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick" @pointerdown="onMaximizedHeaderPointerDown">
-        <span class="koi-drawer-header-left">
-          <span v-if="icon" class="koi-drawer-header-icon-wrap">
-            <el-icon class="koi-drawer-header-icon"><component :is="icon" /></el-icon>
+      <div class="koi-drawer-custom-header" :class="{ 'is-maximized': drawerMaximized, 'is-dirty': hasUnsavedChanges, 'is-site': !icon }" @dblclick="onHeaderDblClick" @pointerdown="onMaximizedHeaderPointerDown">
+        <div class="koi-drawer-heading">
+          <div v-if="eyebrow || badge" class="koi-drawer-eyebrow">
+            <span v-if="badge" class="koi-drawer-badge">{{ badge }}</span>
+            <span v-if="eyebrow">{{ eyebrow }}</span>
+          </div>
+          <span class="koi-drawer-header-left">
+            <span v-if="icon" class="koi-drawer-header-icon-wrap">
+              <el-icon class="koi-drawer-header-icon"><component :is="icon" /></el-icon>
+            </span>
+            <span :id="titleId" :class="titleClass">{{ title }}</span>
+            <span v-if="hasUnsavedChanges" class="koi-drawer-dirty-dot" role="img" aria-label="未保存" title="未保存" />
           </span>
-          <span :id="titleId" :class="titleClass">{{ title }}</span>
-          <span v-if="hasUnsavedChanges" class="koi-drawer-dirty-dot" role="img" aria-label="未保存" title="未保存" />
-        </span>
+          <p v-if="subtitle" class="koi-drawer-subtitle">{{ subtitle }}</p>
+        </div>
         <KoiShellHeaderActions
+          class="koi-drawer-actions"
           :is-maximized="drawerMaximized"
           :is-fullscreen="drawerMaximized"
           size="md"
@@ -652,6 +667,52 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   width: 100%;
   min-width: 0;
 
+  /* 站点式头部（默认）：左侧 heading 纵向堆叠 eyebrow / title / subtitle，右侧放窗口动作 */
+  .koi-drawer-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .koi-drawer-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: var(--font-size-caption, 12px);
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+    letter-spacing: 0.04em;
+  }
+
+  .koi-drawer-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid var(--brand-300, var(--el-color-primary-light-5));
+    border-radius: var(--radius-xs, 6px);
+    background: var(--brand-50, var(--el-color-primary-light-9));
+    color: var(--brand-600, var(--el-color-primary));
+    font-family: var(--font-family-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .koi-drawer-subtitle {
+    margin: 4px 0 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-small, 13px);
+    line-height: 1.4;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+  }
+
   /* 最大化视觉提示：标题栏左缘品牌色条（与弹窗同口径，最大化时出现、还原即消失） */
   &.is-maximized {
     &::before {
@@ -703,12 +764,17 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   }
 
   /* 只约束标题，不能误命中右侧操作区（含 KoiShellHeaderActions） */
-  > .koi-drawer-header-left > .el-drawer__title {
+  .koi-drawer-header-left > .el-drawer__title {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* 站点式（默认无图标盒）头部：标题字重对齐站点 .xd-title（700） */
+  &.is-site .koi-drawer-header-left > .el-drawer__title {
+    font-weight: 700;
   }
 }
 
@@ -762,7 +828,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 <style lang="scss">
 .el-drawer.koi-drawer-shell .el-drawer__header {
   margin-bottom: 0;
-  padding: 20px 24px 16px;
+  padding: 16px 24px 14px;
+  border-bottom: 1px solid var(--rm-border, var(--el-border-color-lighter));
   color: var(--rm-text);
 }
 .el-drawer.koi-drawer-shell .el-drawer__title { font-size: 16px; font-weight: 600; }
@@ -798,6 +865,27 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 .el-drawer.koi-drawer-shell {
   transition: width 0.18s, height 0.18s, left 0.18s, top 0.18s;
 }
+
+/**
+ * 默认水平抽屉：悬浮圆角卡片（对齐站点「JSON 解析」节点抽屉 .xd-drawer）——
+ * 四周留 8px 间距 + 统一圆角（--rm-radius-xl=16px）+ 细边 + 投影。
+ * 仅作用于 rtl / ltr 且非最大化态：
+ *  - 最大化（is-window-maximized）自带 inset/radius，交给它，避免与 !important 打架；
+ *  - ttb / btt 竖向抽屉保持贴边原样，不受影响；
+ *  - 只改面板几何/圆角，不碰正文与输入框（避开输入边框红线）。
+ */
+.el-drawer.koi-drawer-shell.rtl:not(.is-window-maximized),
+.el-drawer.koi-drawer-shell.ltr:not(.is-window-maximized) {
+  top: 8px !important;
+  bottom: 8px !important;
+  height: auto !important;
+  border: 1px solid var(--rm-border, var(--border-default));
+  border-radius: var(--rm-radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.el-drawer.koi-drawer-shell.rtl:not(.is-window-maximized) { right: 8px !important; }
+.el-drawer.koi-drawer-shell.ltr:not(.is-window-maximized) { left: 8px !important; }
 
 /* 缩放中：关掉尺寸过渡，避免尺寸变化比指针慢半拍 */
 .el-drawer.koi-drawer-shell.is-resizing {
