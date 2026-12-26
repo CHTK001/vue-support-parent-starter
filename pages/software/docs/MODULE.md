@@ -1,4 +1,4 @@
-模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-19
+模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-24
 
 ## 1. 模块说明
 
@@ -44,6 +44,7 @@
 - ~~界面五项整改（枚举中文化 / view 通用多选 / 提供商分页左上 / 配置间距 / modern 数字框）~~（2026-12-17，证据：`display.ts` 新增 `categoryText/vendorText/platformText/architectureText` 并接入软件管理 meta、提供商卡片与分类分段、平台/架构筛选选项；`ReTableView` 新增 `selectedRowKeys` 外同步、移除选中态左缘竖条，`ReTable` 的 view/card `selectable` 纳入 `config.selection.enable`，软件管理改用通用勾选（勾 1 项→批量检查（1）、全选→50/50 且按钮 50）；提供商分页移到筛选行下方靠左（`pager(y=224) < grid(y=260)`，x 对齐）；配置管理 row `padding-top:14px`、分组 10px；数字项 `layout="modern"`（`.rm-number` 5 个、`.el-input-number` 0）。验证探针 `temp/software-rebuild/probe-ui6.cjs` **16/16 PASS**（`temp/software-shots2/results.json`），截图 `生产级全控件\ui6-01-*.png`、`ui6-04-*.png`（providers/settings/jobs 截图在 21:26 失败重跑中被覆盖已删除，结论以 `temp/software-shots2/results.json` 断言值为准）；dist 于 20:05 重建。主报告 §20.13）
 - ~~界面审计两项落地（色块令牌化 + 版本弹窗换 ReSegmented）~~（2026-12-18，证据：新建 `pages/software/src/utils/tile.ts`（`TILE_TOKENS = --el-color-primary/success/warning/danger/info` + 名称散列）并在软件管理/提供商两处引用，删除 `SoftwareCatalogView` 的 hex 调色板与两处重复 `tileColor`；版本弹窗 `el-segmented` 换 `ReSegmented v-model="versionFilter"`（`size="small"`、同三档 options）。静态闸门：`pages/software/src` 的 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处；三个改动 SFC `@vue/compiler-sfc` 解析/编译 `BAD=0`。两仓 `design-plans/` 计划：`software-catalog-tile-token.md`、`software-version-filter-segmented.md`。**浏览器复验与产物构建被环境阻塞（见 §5）**；主报告 §20.14）
 - ~~提供商「类型」software/suite 展示链路确认~~（2026-12-19，证据：`SoftwareProvidersView.vue` 类型徽标（套件 `suite` 用 suite 徽标 L416）、表单类型 `ReSegmented`（L438-444 三档、内部为 el-segmented）、payload 原样透传（L210 `providerType`）均已就位；后端 `provider_type` 列 194 手工补列后，6 个套装行（libreoffice/wps/onlyoffice/navicat/360软件宝库/qqpcmgr）`POST /ms/software/providers` GET→PUT 全量回写为 `suite` 并经 `list` 回读确认（hit=6 changed=6 fail=0）。前端无需改码即显示徽标；浏览器复验仍受 §5 环境阻塞，主报告 §20.16）
+- ~~版本弹窗统一改为 `ReTable layout="view"`~~（2026-12-24，证据：`SoftwareCatalogView.vue` 与 `SoftwareLibrariesView.vue` 使用 `ReTable layout="view"` + `#view` 卡片；真实 8848 源码 dev + Playwright 完整 Chromium 验收 10/10，结果与截图在主报告 §20.19；筛选/勾选/批量/删除取消/长列表滚动/动态库真实版本请求均通过）
 
 ## 5. 任务：进行中
 
@@ -54,6 +55,7 @@
 
 ## 6. 任务：未完成
 
+- 动态库版本弹窗「删除下载文件」浏览器写路径未实测：当前真实 onnxruntime 版本全部 `downloaded=0`，需存在真实已下载动态库版本后补验确认框取消/确认与文件状态回读。
 - batch3 十一条控件断言待跑（ReTable 刷新/列设置/布局切换、提供商查询按钮与分类「库」、配置数字与枚举写回还原、任务详情关闭）——同上阻塞。
 - 计划 #1/#2 的浏览器复验（色块在明暗主题下的取色、版本弹窗分段切换）——同上阻塞。
 
@@ -63,3 +65,4 @@
 - 当前有效口径：前端包 @pages/software；入口 src/index.ts；依赖内部包 4 个
 - 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核。2026-12-19 补：① 提供商「类型」仅由后端 `providerType` 决定展示——徽标（suite 显「套件」）与表单 `ReSegmented` 都在 `SoftwareProvidersView.vue`，payload 原样透传 providerType；② 后端 PUT 提供商是全量覆盖，前端保存必须 GET 后 `{...cur, 改动}` 回写，漏字段会清空；③ 版本弹窗筛选已换 `ReSegmented`（`el-segmented` 计数应恒为 0）。
 - 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）。2026-12-19 补：提供商类型 software/suite 展示链路确认（无前端改码），6 个套装存量行经后端 API 标 `suite` 并回读；lap 提供商经后端接入并真实检查更新（latest 0.4.1 / 20 版本）；DDL 缺列根因定案与 194 手工补列（详见后端 MODULE.md §7 与主报告 §20.16）。
+- 2026-12-24 版本弹窗已统一使用 `ReTable layout="view"`：软件管理与动态库管理均通过真实 8848 浏览器验收 10/10；长列表内部滚动、筛选、勾选/批量与删除取消路径均符合预期。动态库删除文件因真实数据无已下载版本暂未触发，已登记到 §6。

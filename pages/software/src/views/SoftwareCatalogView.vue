@@ -7,7 +7,7 @@
  * 名称、平台/架构、最新版本、版本数与「可升级 / 已备份 / 未检查」角标，行内保留
  * 查看版本、检查更新、下载最新、编辑、删除。</p>
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { isAdmin, message } from "@repo/core";
 import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
@@ -45,7 +45,7 @@ defineOptions({ name: "SoftwareCatalogView" });
 
 const canManage = computed(() => isAdmin());
 
-const tableRef = ref<{ reload: () => void }>();
+const tableRef = ref<{ reload: () => void; clearSelection?: () => void }>();
 const scanning = ref(false);
 const searchModel = ref<Record<string, unknown>>({ keyword: "", platform: "", architecture: "", tag: "" });
 
@@ -173,6 +173,7 @@ const versionsOf = ref<SwSoftware | null>(null);
 const versionFilter = ref<"" | "downloaded" | "pending">("");
 const versionSelection = ref<SwVersion[]>([]);
 const versionBusy = ref(false);
+const versionTableRef = ref<{ clearAllSelection?: () => void }>();
 
 const visibleVersions = computed(() => {
   if (versionFilter.value === "downloaded") return versions.value.filter((v) => v.downloaded === 1);
@@ -183,16 +184,15 @@ const visibleVersions = computed(() => {
 /** ReTable 统一宽类型入口（与原 el-table 同一份版本数据，不做分页截断） */
 const visibleVersionRows = computed(() => visibleVersions.value as unknown as Array<Record<string, unknown>>);
 
-/** 版本弹窗列定义与原 el-table 逐列对齐；操作列仅管理账号可见 */
-const versionColumns = computed<ReTableColumn[]>(() => [
-  { prop: "version", label: "版本", width: 140 },
-  { prop: "fileName", label: "文件", minWidth: 180, showOverflowTooltip: true },
-  { prop: "sizeBytes", label: "大小", slot: "sizeBytes", width: 100 },
-  { prop: "sha256", label: "SHA256", slot: "sha256", width: 150 },
-  { prop: "downloaded", label: "已下载", slot: "downloaded", width: 90 },
-  { prop: "publishedAt", label: "发布时间", width: 150 },
-  ...(canManage.value ? [{ prop: "actions", label: "操作", slot: "actions", width: 168, fixed: "right" } as ReTableColumn] : []),
-]);
+/** 版本视图字段（卡片内容由 #view 插槽接管，这里只保留字段标题元数据） */
+const versionColumns: ReTableColumn[] = [
+  { prop: "version", label: "版本" },
+  { prop: "fileName", label: "文件" },
+  { prop: "sizeBytes", label: "大小" },
+  { prop: "sha256", label: "SHA256" },
+  { prop: "downloaded", label: "已下载" },
+  { prop: "publishedAt", label: "发布时间" },
+];
 
 function shortSha(sha?: string): string {
   const value = (sha ?? "").trim();
@@ -219,6 +219,8 @@ async function openVersions(row: SwSoftware) {
     message.error((e as Error)?.message ?? "版本列表加载失败");
   } finally {
     versionsLoading.value = false;
+    await nextTick();
+    versionTableRef.value?.clearAllSelection?.();
   }
 }
 
@@ -228,6 +230,8 @@ async function refreshVersions() {
   try {
     versions.value = await softwareVersions(versionsOf.value.id);
     versionSelection.value = [];
+    await nextTick();
+    versionTableRef.value?.clearAllSelection?.();
   } catch (e) {
     message.error((e as Error)?.message ?? "版本列表加载失败");
   } finally {
@@ -380,7 +384,7 @@ async function batchCheck() {
     const job = await checkSoftwaresBatch(ids, false);
     message.success(`已提交批量检查任务：${job.title || `${ids.length} 个软件`}`);
     // 提交后清空勾选：不清会留下「已勾但已提交过」的假待办（ReTable 是勾选真相，必须由它清）。
-    tableRef.value?.clearSelection();
+    tableRef.value?.clearSelection?.();
     softwareSelection.value = [];
   } catch (e) {
     message.error((e as Error)?.message ?? "批量检查提交失败");
@@ -502,41 +506,41 @@ onMounted(() => {
       </template>
 
       <template #view="{ row }">
-        <div class="sw-soft-item" @vue:mounted="ensureLogo(row as SwSoftware)">
+        <div class="sw-soft-item" @vue:mounted="ensureLogo(row as unknown as SwSoftware)">
           <span class="sw-soft-item__logo" aria-hidden="true">
             <img
-              v-if="logoOf(row as SwSoftware)"
+              v-if="logoOf(row as unknown as SwSoftware)"
               class="sw-soft-item__logo-img"
-              :src="logoOf(row as SwSoftware)"
+              :src="logoOf(row as unknown as SwSoftware)"
               alt=""
             />
             <span
               v-else
               class="sw-soft-item__monogram"
-              :style="{ background: tileColor((row as SwSoftware).name || '') }"
-            >{{ displayName((row as SwSoftware).name, '?').slice(0, 1).toUpperCase() }}</span>
+              :style="{ background: tileColor((row as unknown as SwSoftware).name || '') }"
+            >{{ displayName((row as unknown as SwSoftware).name, '?').slice(0, 1).toUpperCase() }}</span>
           </span>
           <div class="sw-soft-item__main">
             <div class="sw-soft-item__title">
-              <b>{{ displayName((row as SwSoftware).displayName || (row as SwSoftware).name, "软件信息不可用") }}</b>
-              <ReTag :type="badgeOf(row as SwSoftware).type" size="small" :title="badgeHint(row as unknown as SwSoftware)">{{ badgeOf(row as SwSoftware).text }}</ReTag>
-              <ReTag size="small" :type="(row as SwSoftware).status === 1 ? 'success' : 'info'">
-                {{ (row as SwSoftware).status === 1 ? "启用" : "停用" }}
+              <b>{{ displayName((row as unknown as SwSoftware).displayName || (row as unknown as SwSoftware).name, "软件信息不可用") }}</b>
+              <ReTag :type="badgeOf(row as unknown as SwSoftware).type" size="small" :title="badgeHint(row as unknown as SwSoftware)">{{ badgeOf(row as unknown as SwSoftware).text }}</ReTag>
+              <ReTag size="small" :type="(row as unknown as SwSoftware).status === 1 ? 'success' : 'info'">
+                {{ (row as unknown as SwSoftware).status === 1 ? "启用" : "停用" }}
               </ReTag>
             </div>
             <div class="sw-soft-item__meta">
-              <span>{{ platformText((row as SwSoftware).platform) }} · {{ architectureText((row as SwSoftware).architecture) }}</span>
-              <span>最新版本 <b>{{ displayName((row as SwSoftware).latestVersion, "—") }}</b></span>
-              <span>版本数 {{ (row as SwSoftware).fileCount ?? 0 }}</span>
+              <span>{{ platformText((row as unknown as SwSoftware).platform) }} · {{ architectureText((row as unknown as SwSoftware).architecture) }}</span>
+              <span>最新版本 <b>{{ displayName((row as unknown as SwSoftware).latestVersion, "—") }}</b></span>
+              <span>版本数 {{ (row as unknown as SwSoftware).fileCount ?? 0 }}</span>
             </div>
             <div class="sw-soft-item__tags">
-              <ReTag v-for="t in splitTags((row as SwSoftware).tags)" :key="t" size="small" type="info">{{ t }}</ReTag>
-              <span v-if="!splitTags((row as SwSoftware).tags).length" class="sw-dim">—</span>
+              <ReTag v-for="t in splitTags((row as unknown as SwSoftware).tags)" :key="t" size="small" type="info">{{ t }}</ReTag>
+              <span v-if="!splitTags((row as unknown as SwSoftware).tags).length" class="sw-dim">—</span>
             </div>
           </div>
           <div class="sw-soft-item__actions">
-            <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as SwSoftware)" />
-            <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[(row as SwSoftware).id]" @click="check(row as SwSoftware)" />
+            <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as unknown as SwSoftware)" />
+            <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[(row as unknown as SwSoftware).id]" @click="check(row as unknown as SwSoftware)" />
             <ReButton
               v-if="canManage"
               layout="square"
@@ -544,11 +548,11 @@ onMounted(() => {
               type="primary"
               icon="Download"
               tip="下载最新版本"
-              :disabled="busy[(row as SwSoftware).id] || !(row as SwSoftware).latestVersion || (row as SwSoftware).latestDownloaded === true"
-              @click="downloadLatest(row as SwSoftware)"
+              :disabled="busy[(row as unknown as SwSoftware).id] || !(row as unknown as SwSoftware).latestVersion || (row as unknown as SwSoftware).latestDownloaded === true"
+              @click="downloadLatest(row as unknown as SwSoftware)"
             />
-            <ReButton v-if="canManage" layout="square" size="small" icon="Edit" tip="编辑" @click="openEdit(row as SwSoftware)" />
-            <ReButton v-if="canManage" layout="square" size="small" type="danger" icon="Delete" tip="删除" :disabled="busy[(row as SwSoftware).id]" @click="remove(row as SwSoftware)" />
+            <ReButton v-if="canManage" layout="square" size="small" icon="Edit" tip="编辑" @click="openEdit(row as unknown as SwSoftware)" />
+            <ReButton v-if="canManage" layout="square" size="small" type="danger" icon="Delete" tip="删除" :disabled="busy[(row as unknown as SwSoftware).id]" @click="remove(row as unknown as SwSoftware)" />
           </div>
         </div>
       </template>
@@ -568,34 +572,45 @@ onMounted(() => {
       </div>
       <div v-if="versionsLoading" class="sw-empty">正在加载版本…</div>
       <div v-else-if="!visibleVersions.length" class="sw-empty">{{ versions.length ? "当前筛选下暂无版本。" : "该软件暂无版本记录。" }}</div>
-      <ReTable
-        v-else
-        :data="visibleVersionRows"
-        :columns="versionColumns"
-        :pagination="false"
-        :toolbar="false"
-        :virtual-scroll="true"
-        :layout-table="{ fill: false, height: 420 }"
-        :config="{ selection: { enable: canManage } }"
-        stripe
-        row-key="id"
-        table-id="sw-software-versions"
-        empty-text="暂无版本"
-        @selection-change="versionSelection = $event as unknown as SwVersion[]"
-      >
-        <template #col-sizeBytes="{ row }">{{ formatBytes((row as unknown as SwVersion).sizeBytes) }}</template>
-        <template #col-sha256="{ row }"><span :title="(row as unknown as SwVersion).sha256 || ''">{{ shortSha((row as unknown as SwVersion).sha256) }}</span></template>
-        <template #col-downloaded="{ row }">
-          <ReTag size="small" :type="versionIntegrity(row as unknown as SwVersion).type">{{ versionIntegrity(row as unknown as SwVersion).text }}</ReTag>
-        </template>
-        <template #col-actions="{ row }">
-          <div class="sw-versions-ops">
-            <ReButton v-if="(row as unknown as SwVersion).downloaded !== 1" layout="square" size="small" type="primary" icon="Download" tip="下载此版本" :disabled="versionBusy" @click="downloadOneVersion(row as unknown as SwVersion)" />
-            <ReButton v-if="(row as unknown as SwVersion).downloaded === 1" layout="square" size="small" type="warning" icon="Delete" tip="删除落盘文件" :disabled="versionBusy" @click="removeVersionFile(row as unknown as SwVersion)" />
-            <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除版本记录" :disabled="versionBusy" @click="removeVersion(row as unknown as SwVersion)" />
-          </div>
-        </template>
-      </ReTable>
+      <div v-else class="sw-versions-body">
+        <ReTable
+          ref="versionTableRef"
+          :data="visibleVersionRows"
+          :columns="versionColumns"
+          layout="view"
+          :layout-view="{ minHeight: 64, gap: 8, showIndex: false, hoverable: false }"
+          :layout-table="{ fill: true }"
+          :pagination="false"
+          :toolbar="false"
+          :config="{ selection: { enable: canManage } }"
+          row-key="id"
+          table-id="sw-software-versions"
+          empty-text="暂无版本"
+          @selection-change="versionSelection = $event as unknown as SwVersion[]"
+        >
+          <template #view="{ row }">
+            <div class="sw-version-item">
+              <div class="sw-version-item__main">
+                <div class="sw-version-item__title">
+                  <b :title="(row as unknown as SwVersion).version">{{ displayName((row as unknown as SwVersion).version, "版本不可用") }}</b>
+                  <ReTag size="small" :type="versionIntegrity(row as unknown as SwVersion).type">{{ versionIntegrity(row as unknown as SwVersion).text }}</ReTag>
+                </div>
+                <div class="sw-version-item__meta">
+                  <span class="sw-version-item__file" :title="(row as unknown as SwVersion).fileName">文件 <b>{{ displayName((row as unknown as SwVersion).fileName, "文件名不可用") }}</b></span>
+                  <span>大小 <b>{{ formatBytes((row as unknown as SwVersion).sizeBytes) }}</b></span>
+                  <span :title="(row as unknown as SwVersion).sha256 || ''">SHA256 <b>{{ shortSha((row as unknown as SwVersion).sha256) }}</b></span>
+                  <span>发布时间 <b>{{ displayName((row as unknown as SwVersion).publishedAt, "—") }}</b></span>
+                </div>
+              </div>
+              <div v-if="canManage" class="sw-versions-ops">
+                <ReButton v-if="(row as unknown as SwVersion).downloaded !== 1" layout="square" size="small" type="primary" icon="Download" tip="下载此版本" :disabled="versionBusy" @click="downloadOneVersion(row as unknown as SwVersion)" />
+                <ReButton v-if="(row as unknown as SwVersion).downloaded === 1" layout="square" size="small" type="warning" icon="Delete" tip="删除落盘文件" :disabled="versionBusy" @click="removeVersionFile(row as unknown as SwVersion)" />
+                <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除版本记录" :disabled="versionBusy" @click="removeVersion(row as unknown as SwVersion)" />
+              </div>
+            </div>
+          </template>
+        </ReTable>
+      </div>
     </ReDialog>
 
     <ReDialog v-model="editVisible" title="编辑软件" width="520" :footer-hidden="false" confirm-text="保存" cancel-text="取消" @ok="saveEdit" @cancel="editVisible = false">
@@ -724,6 +739,59 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   justify-content: flex-end;
+}
+.sw-versions-body {
+  height: 420px;
+}
+.sw-versions-body :deep(.re-table__view-list) {
+  gap: 8px;
+}
+.sw-versions-body :deep(.re-table__view-list > div) {
+  flex: 0 0 auto;
+}
+.sw-version-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+.sw-version-item__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sw-version-item__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sw-version-item__title b {
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-version-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.sw-version-item__meta b {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
+}
+.sw-version-item__file {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
 <style src="../styles/software.css"></style>

@@ -16,7 +16,9 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReInput from "@repo/ui/re-input";
+import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import { useSoftwareEvents } from "../api/softwareEvents";
 import {
   checkProvider,
@@ -145,6 +147,19 @@ const versionsOf = ref<SwProvider | null>(null);
 const versionsList = ref<SwVersion[]>([]);
 const versionsLoading = ref(false);
 const versionBusy = ref<Record<number, boolean>>({});
+
+/** 版本视图字段（卡片内容由 #view 插槽接管） */
+const libraryVersionColumns: ReTableColumn[] = [
+  { prop: "version", label: "版本" },
+  { prop: "sizeBytes", label: "大小" },
+  { prop: "publishedAt", label: "发布时间" },
+  { prop: "downloaded", label: "状态" },
+];
+
+/** ReTable 统一宽类型入口 */
+const libraryVersionRows = computed(
+  () => versionsList.value as unknown as Array<Record<string, unknown>>,
+);
 
 async function openVersions(provider: SwProvider) {
   versionsOf.value = provider;
@@ -481,54 +496,76 @@ onMounted(() => {
       <div v-else-if="!versionsList.length" class="sw-empty">
         该动态库还没有版本记录，请先在列表点「检查」生成版本清单，再下载到库目录。
       </div>
-      <div v-else class="sw-lib-table">
-        <div class="sw-lib-row sw-lib-row--head">
-          <span class="sw-lib-version">版本</span>
-          <span class="sw-lib-size">大小</span>
-          <span class="sw-lib-mod">发布时间</span>
-          <span class="sw-lib-state">状态</span>
-          <span class="sw-lib-ops">操作</span>
-        </div>
-        <div
-          v-for="version in versionsList"
-          :key="version.id"
-          class="sw-lib-row"
+      <div v-else class="sw-lib-versions-body">
+        <ReTable
+          :data="libraryVersionRows"
+          :columns="libraryVersionColumns"
+          layout="view"
+          :layout-view="{ minHeight: 60, gap: 8, showIndex: false, hoverable: false }"
+          :layout-table="{ fill: true }"
+          :pagination="false"
+          :toolbar="false"
+          :config="{ selection: { enable: false } }"
+          row-key="id"
+          table-id="sw-library-versions"
+          empty-text="暂无版本"
         >
-          <span class="sw-lib-version" :title="version.version">{{
-            version.version || "版本不可用"
-          }}</span>
-          <span class="sw-lib-size">{{ formatBytes(version.sizeBytes) }}</span>
-          <span class="sw-lib-mod">{{ formatTime(version.publishedAt) }}</span>
-          <span class="sw-lib-state">
-            <ReTag v-if="version.downloaded === 1" size="small" type="success"
-              >已下载</ReTag
-            >
-            <ReTag v-else size="small" type="info">未下载</ReTag>
-          </span>
-          <span class="sw-lib-ops">
-            <ReButton
-              layout="square"
-              size="small"
-              type="primary"
-              icon="Download"
-              tip="下载到库目录"
-              aria-label="下载到库目录"
-              :loading="versionBusy[version.id]"
-              @click="doDownload(version)"
-            />
-            <ReButton
-              v-if="version.downloaded === 1"
-              layout="square"
-              size="small"
-              type="danger"
-              icon="Delete"
-              tip="删除下载文件"
-              aria-label="删除下载文件"
-              :loading="versionBusy[version.id]"
-              @click="removeVersionFile(version)"
-            />
-          </span>
-        </div>
+          <template #view="{ row }">
+            <div class="sw-lib-version-item">
+              <div class="sw-lib-version-item__main">
+                <div class="sw-lib-version-item__title">
+                  <b :title="(row as unknown as SwVersion).version">{{
+                    (row as unknown as SwVersion).version || "版本不可用"
+                  }}</b>
+                  <ReTag
+                    v-if="(row as unknown as SwVersion).downloaded === 1"
+                    size="small"
+                    type="success"
+                    >已下载</ReTag
+                  >
+                  <ReTag v-else size="small" type="info">未下载</ReTag>
+                </div>
+                <div class="sw-lib-version-item__meta">
+                  <span
+                    >大小
+                    <b>{{
+                      formatBytes((row as unknown as SwVersion).sizeBytes)
+                    }}</b></span
+                  >
+                  <span
+                    >发布时间
+                    <b>{{
+                      formatTime((row as unknown as SwVersion).publishedAt)
+                    }}</b></span
+                  >
+                </div>
+              </div>
+              <span class="sw-lib-ops">
+                <ReButton
+                  layout="square"
+                  size="small"
+                  type="primary"
+                  icon="Download"
+                  tip="下载到库目录"
+                  aria-label="下载到库目录"
+                  :loading="versionBusy[(row as unknown as SwVersion).id]"
+                  @click="doDownload(row as unknown as SwVersion)"
+                />
+                <ReButton
+                  v-if="(row as unknown as SwVersion).downloaded === 1"
+                  layout="square"
+                  size="small"
+                  type="danger"
+                  icon="Delete"
+                  tip="删除下载文件"
+                  aria-label="删除下载文件"
+                  :loading="versionBusy[(row as unknown as SwVersion).id]"
+                  @click="removeVersionFile(row as unknown as SwVersion)"
+                />
+              </span>
+            </div>
+          </template>
+        </ReTable>
       </div>
     </ReDialog>
   </div>
@@ -697,6 +734,53 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.sw-lib-versions-body {
+  height: 420px;
+}
+.sw-lib-versions-body :deep(.re-table__view-list) {
+  gap: 8px;
+}
+.sw-lib-versions-body :deep(.re-table__view-list > div) {
+  flex: 0 0 auto;
+}
+.sw-lib-version-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+}
+.sw-lib-version-item__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sw-lib-version-item__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sw-lib-version-item__title b {
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-lib-version-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.sw-lib-version-item__meta b {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
 }
 
 .sw-provider-list {
